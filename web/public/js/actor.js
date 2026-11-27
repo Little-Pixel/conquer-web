@@ -138,6 +138,7 @@ export class Actor {
 
   /* ---------------------------------------------------------------- look */
   async setPlayerLook({ lookface, hair = 0, helmet = 0, armor = 0, garment = 0, right = 0, left = 0 }) {
+    this.lookArgs = { lookface, hair, helmet, armor, garment, right, left };
     const body = lookface % 10;
     this.body = body;
     this.motions.clear();

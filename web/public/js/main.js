@@ -40,7 +40,7 @@ const state = window.__state = {
   conn: null, user: null, hero: null, catalogs: null, mapId: 0,
   entities: new Map(), equip: {}, account: '', password: '', portalLock: false,
 };
-const project = (x, y) => mapView.project(x, y);
+const project = (x, y) => (mapView.data ? mapView.project(x, y) : [0, 0]);
 const sound = new Sound();
 state.ground = new Map();       // ground items: id -> {itemtype, x, y, mesh}
 const groundGeo = new THREE.PlaneGeometry(1, 1);
@@ -484,6 +484,7 @@ function refreshHeroLook() {
     const e = state.equip;
     try {
       await state.hero.setPlayerLook({ lookface: state.user.mesh % 10000, hair: state.user.hair, helmet: e[1], armor: e[3], right: e[4], left: e[5], garment: e[9] });
+      state.windows?.renderChar();
     } catch (err) { console.warn('équipement', err.message); }
   }, 200);
 }
@@ -549,6 +550,7 @@ async function enterWorld(mapId, x, y, direction) {
         send: (buf) => state.conn.send(buf),
         gm: (text) => state.conn.send(msgTalk({ id: state.user.id, mesh: state.user.mesh, sender: state.user.name, message: text })),
         isAdmin: () => state.admin,
+        getPreview: () => ({ cat: state.catalogs, look: state.hero?.lookArgs }),
       });
       state.classic = new ClassicBar({
         ui, data: state.data, chat, onChar: (tab) => state.windows.toggleChar(tab),

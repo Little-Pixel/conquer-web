@@ -38,11 +38,27 @@ for sec in sections:
     for vpath in ani_frames(control, sec):
         n += save(vpath, os.path.splitext(os.path.basename(vpath))[0])
 
-for name in ('DialogMpcGoods', 'DialogQuery', 'DialogFuse', 'DialogImprove'):
+for name in ('DialogMpcGoods', 'DialogQuery', 'DialogFuse', 'DialogImprove', 'DialogQuery_Role', 'DialogQuery_Mission'):
     n += save(f'data/main/{name}.dds', name)
 os.makedirs(os.path.join(out, 'num'), exist_ok=True)
 for d in range(10):
     n += save(f'data/pic/Num/{d}.dds', f'num/{d}')
+
+# Lueurs animées des objets de qualité (ani/effect.ani, 8 images 64×64) → une bande horizontale par couleur.
+effect = parse_ini(client.read('ani/effect.ani'))
+os.makedirs(os.path.join(out, 'light'), exist_ok=True)
+for sec in ('firelight', 'redlight', 'bluelight', 'royalbluelight', 'yellowlight', 'goldenlight'):
+    frames = []
+    for vpath in ani_frames(effect, sec):
+        data = client.read(vpath)
+        if data:
+            frames.append(Image.open(io.BytesIO(data)).convert('RGBA').resize((64, 64)))
+    if frames:
+        strip = Image.new('RGBA', (64 * len(frames), 64))
+        for i, f in enumerate(frames):
+            strip.paste(f, (i * 64, 0))
+        strip.save(os.path.join(out, 'light', sec + '.webp'), lossless=True)
+        n += 1
 
 magic = parse_ini(client.read('ani/Magic.Ani'))
 s = 0

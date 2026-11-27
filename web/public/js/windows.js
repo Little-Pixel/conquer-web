@@ -2,6 +2,7 @@
 // fiche du personnage (DialogQuery), entrepôt (DialogMpcGoods), forge (DialogFuse), amélioration (DialogImprove),
 // plus VIP et boutique en CPs (Shopping Mall = PNJ virtuel 2888).
 import { slotFor } from './ui.js';
+import { CharPreview } from './preview.js';
 
 const MALL_NPC = 2888;
 const STONES = [730001, 730002, 730003, 730004, 730005, 730006, 730007, 730008];
@@ -13,17 +14,35 @@ const CSS = `
 #cw-char .tab { position: absolute; left: 2px; width: 36px; height: 36px; border-radius: 50%; cursor: pointer; }
 #cw-char .tab.on { box-shadow: 0 0 0 2px #ffe27a, 0 0 10px #ffe27a; }
 #cw-char .tab span { position: absolute; left: 6px; top: 9px; width: 24px; text-align: center; color: #fff; font: bold 13px Verdana; text-shadow: 1px 1px 0 #000; pointer-events: none; }
-#cw-char .body { position: absolute; left: 50px; top: 58px; width: 190px; height: 308px; overflow-y: auto; }
+#cw-char .body { position: absolute; left: 43px; top: 53px; width: 204px; height: 322px; overflow: hidden; background-repeat: no-repeat; }
+#cw-char .body.t0 { background-image: url(/ui/DialogQuery_Role.webp); }
+#cw-char .body.t1 { background-image: url(/ui/DialogQuery_Mission.webp); }
+#cw-char .body.t2 { left: 50px; top: 58px; width: 190px; height: 308px; overflow-y: auto; }
+#cw-char .rv { position: absolute; height: 16px; line-height: 16px; color: #ffe9a8; font: 11px Verdana; text-shadow: 1px 1px 0 #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#cw-char .rv.r { text-align: right; }
+#cw-char .rplus { position: absolute; width: 19px; height: 19px; padding: 0; margin: 0; font: bold 13px Verdana; line-height: 17px;
+  background: linear-gradient(#3f8a3a, #1f4f1c); border: 1px solid #c9a94a; color: #fff; border-radius: 3px; cursor: pointer; }
+#cw-char .rbtn { position: absolute; width: 61px; height: 19px; padding: 0; margin: 0; font: 10px Verdana; letter-spacing: 0;
+  background: linear-gradient(#2f5a70, #183444); border: 1px solid #c9a94a; color: #f3e2a8; border-radius: 3px; cursor: pointer; }
+#cw-char .rbtn.on { background: linear-gradient(#6b5420, #3a2c0e); }
+#cw-char .rmore { position: absolute; left: 9px; top: 196px; width: 186px; height: 82px; background: #0f2633; padding: 2px 6px; box-sizing: border-box; }
+#cw-char .rmore div { display: flex; justify-content: space-between; height: 13px; line-height: 13px; font-size: 10px; color: #cfe6f5; }
+#cw-char .rmore b { color: #ffe9a8; font-weight: normal; }
+#cw-char canvas.pv { position: absolute; left: 38px; top: 4px; width: 100px; height: 248px; cursor: grab; }
+#cw-char .pvrot { position: absolute; top: 228px; width: 18px; height: 18px; padding: 0; margin: 0; font: 11px Verdana; line-height: 16px; letter-spacing: 0;
+  background: rgba(15,38,51,.85); border: 1px solid #7d6a35; color: #f3e2a8; border-radius: 50%; cursor: pointer; z-index: 2; }
 #cw-char .name { position: absolute; left: 120px; top: 18px; width: 100px; text-align: center; color: #f3e2a8; font: bold 11px Verdana; text-shadow: 1px 1px 0 #000;
   background: #1b3644; border: 1px solid #a88a3a; border-radius: 3px; padding: 1px 0; }
 .crow { display: flex; justify-content: space-between; align-items: center; padding: 3px 2px; border-bottom: 1px solid rgba(120,170,200,.18); }
 .crow b { color: #ffe9a8; font-weight: normal; } .crow .plus { width: 18px; height: 18px; margin: 0 0 0 6px; padding: 0; font: bold 12px Verdana; line-height: 16px;
   background: linear-gradient(#3f8a3a, #1f4f1c); border: 1px solid #c9a94a; color: #fff; border-radius: 3px; cursor: pointer; }
 .csec { color: #9fd8f5; margin: 8px 0 3px; font-weight: bold; }
-#inv-equip { display: grid; grid-template-columns: repeat(3, 56px); gap: 8px 9px; justify-content: center; margin-top: 6px; }
-#inv-equip .slot { width: 56px; height: 56px; background: rgba(8,24,34,.75); border: 1px solid #5e8aa0; box-shadow: inset 0 0 0 1px #1a3140; }
-#inv-equip .slot img { width: 40px; height: 40px; max-width: none; max-height: none; }
-#inv-equip .slot span { font-size: 9px; color: #8fb3c6; }
+#inv-equip { position: absolute; inset: 0; }
+#inv-equip .slot { position: absolute; background: none; border: 0; box-sizing: border-box; }
+#inv-equip .slot.bare { border: 1px solid rgba(120,170,200,.35); background: rgba(8,24,34,.35); }
+#inv-equip .slot img { width: 36px; height: 36px; max-width: none; max-height: none; }
+#inv-equip .slot.big img { width: 54px; height: 54px; }
+#inv-equip .slot span { display: none; }
 .cskill2 { display: flex; gap: 6px; align-items: center; padding: 3px; cursor: pointer; border: 1px solid transparent; }
 .cskill2 img { width: 32px; height: 32px; } .cskill2.on { border-color: #ffe27a; } .cskill2 small { display: block; color: #9fc0d3; }
 #cw-wh { left: 300px; top: 60px; width: 268px; height: 492px; background-image: url(/ui/DialogMpcGoods.webp); }
@@ -44,8 +63,8 @@ const CSS = `
 `;
 
 export class Windows {
-  constructor({ ui, data, send, P, chat, gm, isAdmin }) {
-    Object.assign(this, { ui, data, send, P, chat, gm, isAdmin });
+  constructor({ ui, data, send, P, chat, gm, isAdmin, getPreview }) {
+    Object.assign(this, { ui, data, send, P, chat, gm, isAdmin, getPreview });
     this.tab = 0;
     this.wh = { npc: 0, items: [], money: 0 };
     this.craft = { target: null, mats: [] };
@@ -93,8 +112,12 @@ export class Windows {
       <div class="body" id="cw-body"></div>`);
     c.addEventListener('click', (e) => {
       const tb = e.target.closest('.tab'); if (tb) return this.showChar(Number(tb.dataset.i));
-      const plus = e.target.closest('.plus');
+      const plus = e.target.closest('.plus, .rplus');
       if (plus) this.send(this.P.msgAllot({ [plus.dataset.k]: 1 }));
+      const rb = e.target.closest('.rbtn');
+      if (rb) { this.roleMore = rb.dataset.m === '1'; this.renderChar(); }
+      const rot = e.target.closest('.pvrot');
+      if (rot) this.preview?.rotate(Number(rot.dataset.d));
       const sk = e.target.closest('.cskill2');
       if (sk) { this.ui.selectSkill(Number(sk.dataset.t)); this.renderChar(); }
     });
@@ -201,21 +224,51 @@ export class Windows {
     if (!this.isOpen('cw-char')) return;
     const u = this.ui.u ?? {}, body = this.$('cw-body');
     this.$('cw-name').textContent = u.name ?? '';
+    body.className = `body t${this.tab}`;
+    if (this.tab !== 1) this.preview?.stop();
     if (this.tab === 0) {
+      // Panneau « Role » d'origine (DialogQuery_Role) : valeurs aux emplacements de GUI.ini (dialogue 132).
       const need = this.data.levexp[u.level] ?? 0, pts = u.points ?? 0;
-      const row = (k, v, plus) => `<div class="crow"><span>${k}</span><span><b>${v ?? '—'}</b>${plus && pts ? `<button class="plus" data-k="${plus}" data-tip="+1 (${pts} point${pts > 1 ? 's' : ''} restant${pts > 1 ? 's' : ''})">+</button>` : ''}</span></div>`;
-      body.innerHTML = [
-        row('Classe', u.className), row('Niveau', u.level),
-        row('Expérience', need ? `${((u.exp / need) * 100).toFixed(2)} %` : '—'),
-        row('PV', `${u.hp} / ${u.maxHp}`), row('PM', `${u.mp} / ${u.maxMp}`), row('Endurance', u.stamina ?? 100),
-        `<div class="csec">Caractéristiques${pts ? ` · ${pts} à répartir` : ''}</div>`,
-        row('Force', u.str, 'str'), row('Agilité', u.agi, 'agi'), row('Vitalité', u.vit, 'vit'), row('Esprit', u.spi, 'spi'),
-        `<div class="csec">Divers</div>`,
-        row('Points PK', u.pk ?? 0), row('VIP', u.vip ?? 0),
-        row('Argent', (u.silver ?? 0).toLocaleString('fr-FR')), row('CPs', (u.cps ?? 0).toLocaleString('fr-FR')),
-      ].join('');
+      const v = (x, y, w, text, r) => `<div class="rv${r ? ' r' : ''}" style="left:${x}px;top:${y}px;width:${w}px">${esc(text ?? '—')}</div>`;
+      const plus = (x, y, k) => (pts ? `<button class="rplus" data-k="${k}" style="left:${x}px;top:${y}px" data-tip="+1 (${pts} point${pts > 1 ? 's' : ''} à répartir)">+</button>` : '');
+      const rows = [u.name, u.level, u.className, u.pk ?? 0, u.spouse && u.spouse !== 'None' ? u.spouse : '—', '—', '—', '—'];
+      let html = rows.map((t, i) => v(72, [10, 33, 56, 79, 102, 125, 148, 171][i], 124, t)).join('');
+      if (!this.roleMore) {
+        html += v(54, 202, 25, u.str, true) + plus(81, 199, 'str') + v(146, 202, 27, u.agi, true) + plus(175, 199, 'agi')
+          + v(54, 231, 25, u.vit, true) + plus(81, 230, 'vit') + v(146, 231, 27, u.spi, true) + plus(175, 230, 'spi')
+          + v(102, 261, 90, pts);
+      } else {
+        const r = (k, val) => `<div><span>${k}</span><b>${esc(val)}</b></div>`;
+        html += `<div class="rmore">${[
+          r('PV', `${u.hp} / ${u.maxHp}`), r('PM', `${u.mp} / ${u.maxMp}`),
+          r('Expérience', need ? `${((u.exp / need) * 100).toFixed(2)} %` : '—'), r('Endurance', u.stamina ?? 100),
+          r('VIP', u.vip ?? 0), r('Argent / CPs', `${(u.silver ?? 0).toLocaleString('fr-FR')} / ${(u.cps ?? 0).toLocaleString('fr-FR')}`),
+        ].join('')}</div>`;
+      }
+      html += `<button class="rbtn${this.roleMore ? '' : ' on'}" data-m="0" style="left:24px;top:282px">Base</button>`
+        + `<button class="rbtn${this.roleMore ? ' on' : ''}" data-m="1" style="left:119px;top:282px">Détails</button>`;
+      body.innerHTML = html;
     } else if (this.tab === 1) {
-      body.innerHTML = '<div id="inv-equip"></div><div class="cw-hint" style="position:static;margin-top:10px">Clic gauche ou droit sur une pièce : la retirer.</div>';
+      // Panneau d'équipement d'origine (DialogQuery_Mission) avec l'aperçu du personnage au centre.
+      if (!body.querySelector('canvas.pv')) {
+        // Un seul contexte WebGL pour l'aperçu, réutilisé d'une ouverture à l'autre.
+        const cv = this.pvCanvas ??= Object.assign(document.createElement('canvas'), { className: 'pv' });
+        cv.dataset.tip = 'Aperçu · glisser pour tourner';
+        body.innerHTML = '<div id="inv-equip"></div>'
+          + '<button class="pvrot" data-d="1" style="left:50px">◀</button><button class="pvrot" data-d="-1" style="left:108px">▶</button>';
+        body.prepend(cv);
+        this.preview ??= new CharPreview(cv);
+        cv.onmousedown = (e) => {
+          e.preventDefault();
+          let x0 = e.clientX;
+          const move = (ev) => { const d = Math.trunc((ev.clientX - x0) / 25); if (d) { this.preview.rotate(-d); x0 = ev.clientX; } };
+          const up = () => { removeEventListener('mousemove', move); removeEventListener('mouseup', up); };
+          addEventListener('mousemove', move); addEventListener('mouseup', up);
+        };
+      }
+      const pv = this.getPreview?.();
+      if (pv) this.preview.show(pv.cat, pv.look);
+      this.preview.start();
       this.ui.renderEquip();
     } else {
       const list = [...this.ui.skills.entries()];

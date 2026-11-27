@@ -2,6 +2,9 @@
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
+// Emplacements du panneau d'équipement d'origine (GUI.ini, dialogue 135) : x, y, taille, sans cadre dessiné.
+const EQUIP_POS = { 1: [153, 14, 40], 2: [153, 67, 40], 6: [153, 116, 40], 4: [129, 170, 65], 3: [129, 245, 65],
+  5: [55, 253, 65, 1], 9: [7, 164, 40], 7: [7, 217, 40], 8: [7, 269, 40] };
 export const SLOT_NAMES = { 1: 'Casque', 2: 'Collier', 3: 'Armure', 4: 'Main droite', 5: 'Main gauche', 6: 'Anneau', 8: 'Bottes', 9: 'Costume' };
 
 /** Equipment slot for an item type (0 = consumable / not equippable). */
@@ -16,6 +19,41 @@ export function slotFor(type) {
   if (t === 900 || t === 1050) return 5;                     // shields, arrows
   if ((t >= 400 && t <= 699) || t === 500 || t === 601) return 4;
   return 0;
+}
+
+// Lueur animée des objets de qualité (ani/effect.ani) sur leur icône, partout où elle s'affiche
+// (inventaire, équipement, entrepôt, forge…). Qualité = dernier chiffre du type pour l'équipement.
+const QUALITY_LIGHT = { 6: 'royalbluelight', 7: 'bluelight', 8: 'redlight', 9: 'goldenlight' };
+export function qualityLight(type) {
+  type = Number(type);
+  if (!slotFor(type) || Math.floor(type / 1000) === 1050) return null;
+  return QUALITY_LIGHT[type % 10] ?? null;
+}
+{
+  const st = document.createElement('style');
+  st.textContent = `:where(.ql) { position: relative; }
+.ql > i.qlight { position: absolute; inset: 0; pointer-events: none; background-size: 800% 100%; background-repeat: no-repeat;
+  animation: qlight 0.8s steps(8) infinite; z-index: 1; }
+@keyframes qlight { from { background-position: 0 0; } to { background-position: 114.2857% 0; } }`;
+  document.head.append(st);
+  const mark = (img) => {
+    const m = /\/icon\/(\d+)\.webp/.exec(img.getAttribute('src') ?? '');
+    const host = img.parentElement;
+    if (!m || !host || host === document.body || host.querySelector(':scope > i.qlight')) return;
+    const light = qualityLight(m[1]);
+    if (!light) return;
+    host.classList.add('ql');
+    const i = document.createElement('i');
+    i.className = 'qlight';
+    i.style.backgroundImage = `url(/ui/light/${light}.webp)`;
+    host.append(i);
+  };
+  new MutationObserver((list) => {
+    for (const r of list) for (const n of r.addedNodes) {
+      if (n.nodeType !== 1) continue;
+      if (n.tagName === 'IMG') mark(n); else n.querySelectorAll?.('img[src*="/icon/"]').forEach(mark);
+    }
+  }).observe(document.documentElement, { childList: true, subtree: true });
 }
 
 export class UI {
@@ -114,10 +152,13 @@ export class UI {
     const eq = $('inv-equip');
     if (!eq) return;
     eq.innerHTML = '';
-    for (const [pos, name] of Object.entries(SLOT_NAMES)) {
+    for (const [pos, name] of Object.entries({ ...SLOT_NAMES, 7: 'Gourde' })) {
       const it = this.equipped(Number(pos));
+      const at = EQUIP_POS[pos];
+      if (Number(pos) === 7 && !it) continue;
       const cell = document.createElement('div');
-      cell.className = 'slot eq';
+      cell.className = 'slot eq' + (at[2] > 40 ? ' big' : '') + (at[3] ? ' bare' : '');
+      cell.style.cssText = `left:${at[0]}px;top:${at[1]}px;width:${at[2]}px;height:${at[2]}px`;
       cell.innerHTML = it ? `<img src="/icon/${it.itemtype}.webp" alt="">` : `<span>${name}</span>`;
       cell.title = it ? this.tooltip(it) + '\n\nClic : retirer' : name;
       if (it) {
