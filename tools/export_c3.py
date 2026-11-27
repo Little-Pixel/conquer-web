@@ -11,6 +11,7 @@ Binary arrays are stored as base64 little-endian typed arrays.
 """
 import base64
 import io
+import re
 import json
 import math
 import os
@@ -195,9 +196,18 @@ def main():
         os.replace(dst + '.tmp.webp', dst)
     elif kind == 'icon':
         data = None
+        # D'abord la table officielle ani/ItemMinIcon.Ani ([Item<type>] → Frame0), puis les variantes de couleur.
+        ani = client.read('ani/ItemMinIcon.Ani') or b''
+        i = ani.find(f'[Item{key}]'.encode())
+        if i >= 0:
+            m = re.search(rb'Frame0=([^\r\n]+)', ani[i:i + 400])
+            if m:
+                data = client.read(m.group(1).decode('latin1').strip().replace('\\', '/'))
         base, level = key // 1000 * 1000, (key // 10) % 10
         color = (key // 100) % 10 or 3
         for cand in (key, key // 10 * 10, base + color * 100 + level * 10, base + 300 + level * 10, base + 300, base):
+            if data:
+                break
             data = client.read(f'data/ItemMinIcon/{cand}.dds')
             if data:
                 break

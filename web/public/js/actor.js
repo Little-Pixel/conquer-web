@@ -95,7 +95,7 @@ function weaponAction(right, left) {
   return 0;
 }
 
-function makeLabel(text, color = '#fff') {
+export function makeLabel(text, color = '#fff') {
   const c = document.createElement('canvas');
   const ctx = c.getContext('2d');
   ctx.font = 'bold 13px Verdana';

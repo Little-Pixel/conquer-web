@@ -15,3 +15,10 @@ INSERT IGNORE INTO cq_npc SELECT * FROM tmp_npc;
 UPDATE cq_npc SET task0 = 8003804 WHERE id = 1062;
 DROP TEMPORARY TABLE tmp_npc;
 UPDATE cq_task SET id_next = 8003800 WHERE id = 8003804;
+
+-- Twin City : le PNJ qui envoie au terrain d'entraînement (carte 1039, script 16200) n'existait pas.
+DROP TEMPORARY TABLE IF EXISTS tmp_npc;
+CREATE TEMPORARY TABLE tmp_npc AS SELECT * FROM cq_npc WHERE id = 1060;
+UPDATE tmp_npc SET id = 1063, name = 'BoxerLi', mapid = 1002, cellx = 446, celly = 296, lookface = 6440, task0 = 16200;
+INSERT IGNORE INTO cq_npc SELECT * FROM tmp_npc;
+DROP TEMPORARY TABLE tmp_npc;

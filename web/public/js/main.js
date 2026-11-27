@@ -6,7 +6,7 @@ import { AdminPanel } from './admin.js';
 import { ClassicBar } from './classic.js';
 import { Sound } from './sound.js';
 import { MapView } from './mapview.js';
-import { Actor, ACT, DX, DY, dirTo } from './actor.js';
+import { Actor, ACT, DX, DY, dirTo, makeLabel } from './actor.js';
 import { findPath } from './path.js';
 
 const $ = (id) => document.getElementById(id);
@@ -57,12 +57,16 @@ function addGroundItem(p) {
   mesh.scale.set(48, 48, 1);
   mesh.renderOrder = (p.x + p.y) * 10 + 1;
   scene.add(mesh);
-  state.ground.set(p.id, { ...p, mesh });
+  const name = state.data?.items[p.itemtype]?.n;
+  const label = name ? makeLabel(name, '#ffe9a8') : null;
+  if (label) { label.position.set(x, -y + 22, 0); label.scale.set(0.85, 0.85, 1); scene.add(label); }
+  state.ground.set(p.id, { ...p, mesh, label });
 }
 function removeGroundItem(id) {
   const g = state.ground.get(id);
   if (!g) return;
   scene.remove(g.mesh); g.mesh.material.dispose();
+  if (g.label) { scene.remove(g.label); g.label.material.map?.dispose(); g.label.material.dispose(); }
   state.ground.delete(id);
 }
 function clearGround() { for (const id of [...state.ground.keys()]) removeGroundItem(id); }
@@ -401,12 +405,29 @@ function refreshHeroLook() {
   }, 200);
 }
 
+// Les portails de la carte (passages DMap) : anneau lumineux au sol, comme le tourbillon du client.
+const portalMarkers = [];
+function addPortalMarkers(m) {
+  for (const mk of portalMarkers.splice(0)) { scene.remove(mk); mk.geometry.dispose(); mk.material.dispose(); }
+  for (const p of m?.portals ?? []) {
+    const [x, y] = project(p.x, p.y);
+    const mk = new THREE.Mesh(new THREE.RingGeometry(14, 30, 40),
+      new THREE.MeshBasicMaterial({ color: 0x7fd8ff, transparent: true, opacity: 0.55, depthTest: false }));
+    mk.scale.set(1, 0.5, 1);
+    mk.position.set(x, -y, 0);
+    mk.renderOrder = (p.x + p.y) * 10;
+    scene.add(mk);
+    portalMarkers.push(mk);
+  }
+}
+
 async function loadMap(mapId) {
   $('loading').style.display = 'flex';
   $('loading').textContent = 'Chargement de la carte…';
   clearEntities();
   await mapView.load(mapId);
   state.mapId = mapId;
+  addPortalMarkers(mapView.data);
   state.portalLock = false;
   $('loading').style.display = 'none';
 }
@@ -502,9 +523,11 @@ function cellAt(clientX, clientY) {
 canvas.addEventListener('contextmenu', (e) => {
   e.preventDefault();
   const hero = state.hero, skill = state.ui?.activeSkill;
-  if (!hero || hero.dead || !skill) return;
+  if (!hero || hero.dead) return;
   const cell = cellAt(e.clientX, e.clientY);
   const ent = pickEntity(cell);
+  // Sans compétence active, le clic droit agit comme le clic gauche sur une cible (attaquer / parler).
+  if (!skill) { if (ent?.kind === 'monster') attack(ent); else if (ent?.kind === 'npc') talkTo(ent); return; }
   castSkill(skill, ent && ent.kind !== 'npc' ? ent : null, cell);
 });
 
@@ -588,6 +611,7 @@ function frame(now) {
     camera.left = view.left; camera.right = view.right; camera.top = -view.top; camera.bottom = -view.bottom;
     camera.updateProjectionMatrix();
     mapView.update(view, now);
+    for (const mk of portalMarkers) { mk.material.opacity = 0.35 + 0.25 * Math.sin(now / 300); }
     for (const a of state.entities.values()) {
       const far = Math.max(Math.abs(a.pos[0] - hero.pos[0]), Math.abs(a.pos[1] - hero.pos[1])) > VIEW_RANGE;
       a.group.visible = !far;

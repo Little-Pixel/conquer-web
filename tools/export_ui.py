@@ -38,6 +38,10 @@ for sec in sections:
     for vpath in ani_frames(control, sec):
         n += save(vpath, os.path.splitext(os.path.basename(vpath))[0])
 
+os.makedirs(os.path.join(out, 'num'), exist_ok=True)
+for d in range(10):
+    n += save(f'data/pic/Num/{d}.dds', f'num/{d}')
+
 magic = parse_ini(client.read('ani/Magic.Ani'))
 s = 0
 for sec in magic:

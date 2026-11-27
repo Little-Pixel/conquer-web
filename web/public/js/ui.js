@@ -95,6 +95,7 @@ export class UI {
         cell.title = this.tooltip(it) + '\n\nClic : utiliser / équiper';
         cell.title = this.tooltip(it) + (this.shopNpc ? `\n\nClic : vendre (${Math.floor((this.data.items[it.itemtype]?.p ?? 0) / 3)} argent)` : '\n\nClic : utiliser / équiper');
         cell.onclick = () => (this.shopNpc ? this.onSell(this.shopNpc, it) : this.onUse(it, slotFor(it.itemtype)));
+        cell.oncontextmenu = (e) => { e.preventDefault(); cell.onclick(); };
       }
       grid.appendChild(cell);
     }
@@ -106,7 +107,7 @@ export class UI {
       cell.className = 'slot eq';
       cell.innerHTML = it ? `<img src="/icon/${it.itemtype}.webp" alt="">` : `<span>${name}</span>`;
       cell.title = it ? this.tooltip(it) + '\n\nClic : retirer' : name;
-      if (it) cell.onclick = () => this.onUnequip(it, Number(pos));
+      if (it) cell.onclick = cell.oncontextmenu = (e) => { e.preventDefault(); this.onUnequip(it, Number(pos)); };
       eq.appendChild(cell);
     }
   }
@@ -205,9 +206,18 @@ export class UI {
   damage(screenX, screenY, value, color) {
     const el = document.createElement('div');
     el.className = 'dmg';
-    el.textContent = value > 0 ? `-${value}` : 'Raté';
+    // Chiffres d'origine du client (data/pic/Num), teintés : jaune = dégâts infligés, rouge = subis.
+    const tint = color ?? '#ffd23a';
+    if (value > 0) {
+      for (const d of String(value)) {
+        const s = document.createElement('span');
+        s.className = 'dmgd';
+        s.style.setProperty('--d', `url(/ui/num/${d}.webp)`);
+        s.style.background = tint;
+        el.appendChild(s);
+      }
+    } else { el.textContent = 'Miss'; el.classList.add('miss'); }
     el.style.left = `${screenX}px`; el.style.top = `${screenY}px`;
-    if (color) el.style.color = color;
     document.body.appendChild(el);
     setTimeout(() => el.remove(), 1100);
   }
