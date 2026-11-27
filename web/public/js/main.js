@@ -2,6 +2,7 @@ import * as THREE from '../vendor/three.module.js';
 import { Connection } from './net.js';
 import { T, Action, Interact, ItemAction, Attr, msgAction, msgRegister, msgTalk, msgWalk, msgInteract, msgNpc, msgDialogAnswer, msgItem, msgItemEx, msgMapItem, professionName } from './packets.js';
 import { UI } from './ui.js';
+import { AdminPanel } from './admin.js';
 import { Sound } from './sound.js';
 import { MapView } from './mapview.js';
 import { Actor, ACT, DX, DY, dirTo } from './actor.js';
@@ -81,7 +82,8 @@ async function connect(account, password) {
   state.conn = conn;
   conn.addEventListener('packet', (e) => onPacket(e.packet).catch((err) => console.error(err)));
   conn.addEventListener('close', () => { if (state.conn === conn && state.user) chat('Déconnecté du serveur.', 'sys'); });
-  await conn.login(account, password);
+  conn.addEventListener('json', (e) => state.adminPanel?.onJson(e.msg));
+  state.admin = Boolean((await conn.login(account, password))?.admin);
 }
 
 /* ------------------------------------------------------------------ entities */
@@ -399,6 +401,12 @@ async function enterWorld(mapId, x, y, direction) {
       onRevive: () => state.conn.send(msgAction({ id: state.user.id, action: Action.CharacterRevive })),
       onBuy: (npc, type) => state.conn.send(msgItemEx({ id: npc, command: type, action: ItemAction.ShopPurchase, argument: 1 })),
       onSell: (npc, it) => state.conn.send(msgItemEx({ id: npc, command: it.uid, action: ItemAction.ShopSell })),
+    });
+    if (state.admin) state.adminPanel ??= new AdminPanel({
+      data: state.data,
+      sendJson: (obj) => state.conn.sendJson(obj),
+      gm: (text) => state.conn.send(msgTalk({ id: state.user.id, mesh: state.user.mesh, sender: state.user.name, message: text })),
+      where: () => ({ map: state.mapId, x: state.hero?.cell[0] ?? 0, y: state.hero?.cell[1] ?? 0 }),
     });
     for (const it of state.pendingItems ?? []) state.ui.setItem(it);
     for (const sk of state.pendingSkills ?? []) state.ui.setSkill(sk.magic, sk.level, sk.exp);

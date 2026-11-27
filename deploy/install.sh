@@ -136,7 +136,7 @@ After=conquer-game.service
 [Service]
 User=conquer
 WorkingDirectory=$APP/bridge
-Environment=BRIDGE_PORT=8080 STATIC_DIR=$PUB CLIENT_DIR=$CLIENT REALM=Pixel
+Environment=BRIDGE_PORT=8080 STATIC_DIR=$PUB CLIENT_DIR=$CLIENT REALM=Pixel ADMIN_USERS=$GAME_USER RATES_FILE=$APP/rates.conf
 ExecStart=/usr/bin/node src/server.js
 Restart=always
 [Install]

@@ -1,0 +1,171 @@
+// Panneau d'administration (visible seulement pour les comptes listés dans ADMIN_USERS).
+// Donner / téléporter passent par les commandes GM du serveur, les taux par la passerelle.
+
+const CITIES = [
+  ['Twin City', 1002, 430, 378],
+  ['Phoenix Castle', 1011, 188, 264],
+  ['Ape Mountain', 1020, 565, 562],
+  ['Desert City', 1000, 500, 650],
+  ['Bird Island', 1015, 717, 571],
+];
+const QUALITY = { 9: 'Super', 8: 'Elite', 7: 'Unique', 6: 'Refined' };
+
+const CSS = `
+#admin-btn { margin-left: 6px; }
+#admin { position: fixed; right: 12px; top: 200px; width: min(360px, 94vw); max-height: 70vh; display: none; flex-direction: column;
+  background: var(--panel); border: 1px solid var(--gold-dim); border-radius: 6px; z-index: 40; font-size: 13px; }
+#admin.open { display: flex; }
+#admin .bar { display: flex; align-items: center; border-bottom: 1px solid #4a3a22; }
+#admin .bar button { flex: 1; margin: 0; border: 0; border-radius: 0; background: none; color: #cdbb95; padding: 8px 4px; }
+#admin .bar button.on { color: var(--gold); border-bottom: 2px solid var(--gold); }
+#admin .bar .x { flex: 0 0 34px; }
+#admin .body { overflow-y: auto; padding: 10px 12px; }
+#admin .tab { display: none; } #admin .tab.on { display: block; }
+#admin h4 { margin: 10px 0 4px; color: var(--gold); font-weight: normal; }
+#admin .line { display: flex; gap: 6px; align-items: center; margin: 4px 0; }
+#admin .line input { padding: 5px 6px; }
+#admin .line input.n { width: 80px; flex: none; }
+#admin .line button, #admin .city { margin: 0; padding: 5px 9px; white-space: nowrap; }
+#admin .res { max-height: 180px; overflow-y: auto; border: 1px solid #3a2e1c; margin: 4px 0; }
+#admin .res div { padding: 4px 6px; cursor: pointer; display: flex; justify-content: space-between; gap: 6px; }
+#admin .res div:hover, #admin .res div.on { background: #3a2e1c; }
+#admin .res small { color: #9a8a6a; }
+#admin .cities { display: flex; flex-wrap: wrap; gap: 5px; }
+#admin .rate label { margin: 0; flex: 1; color: var(--ink); font-size: 13px; }
+#admin .rate small { display: block; color: #9a8a6a; }
+#admin .msg { color: #9fd08a; min-height: 18px; margin-top: 6px; }
+`;
+
+export class AdminPanel {
+  constructor({ data, sendJson, gm, where }) {
+    this.data = data; this.sendJson = sendJson; this.gm = gm; this.where = where;
+    this.selected = null;
+    const style = document.createElement('style'); style.textContent = CSS; document.head.append(style);
+
+    const btn = document.createElement('button');
+    btn.id = 'admin-btn'; btn.className = 'small'; btn.textContent = 'Admin';
+    btn.onclick = () => this.toggle();
+    document.getElementById('inv-btn').after(btn);
+
+    const el = this.el = document.createElement('div');
+    el.id = 'admin';
+    el.innerHTML = `
+      <div class="bar"><button data-t="give" class="on">Donner</button><button data-t="tp">Téléport</button>
+        <button data-t="rates">Taux</button><button class="x" title="Fermer">✕</button></div>
+      <div class="body">
+        <div class="tab on" data-t="give">
+          <h4>Objet</h4>
+          <div class="line"><input id="adm-q" placeholder="Nom (ex. Meteor, Blade…) ou ID"></div>
+          <div class="res" id="adm-res"></div>
+          <div class="line">Quantité <input id="adm-qty" class="n" type="number" min="1" max="40" value="1"><button id="adm-give">Donner</button></div>
+          <h4>Ressources</h4>
+          <div class="line">Argent <input id="adm-money" class="n" type="number" min="1" value="100000"><button id="adm-money-b">+</button></div>
+          <div class="line">CPs <input id="adm-cps" class="n" type="number" min="1" value="1000"><button id="adm-cps-b">+</button></div>
+          <div class="line">Niveaux <input id="adm-lvl" class="n" type="number" min="1" max="130" value="1"><button id="adm-lvl-b">+</button></div>
+          <div class="line"><button id="adm-life">Vie pleine</button><button id="adm-mana">Mana pleine</button></div>
+        </div>
+        <div class="tab" data-t="tp">
+          <h4>Villes</h4>
+          <div class="cities">${CITIES.map(([n, m, x, y]) => `<button class="city" data-m="${m}" data-x="${x}" data-y="${y}">${n}</button>`).join('')}</div>
+          <h4>Coordonnées</h4>
+          <div class="line">Carte <input id="adm-map" class="n" type="number"> X <input id="adm-x" class="n" type="number"> Y <input id="adm-y" class="n" type="number"></div>
+          <div class="line"><button id="adm-here">Position actuelle</button><button id="adm-go">Y aller</button></div>
+        </div>
+        <div class="tab" data-t="rates">
+          <div id="adm-rates">Chargement…</div>
+          <div class="line"><button id="adm-save">Enregistrer</button></div>
+          <small>1 = taux d'origine · 2 = double · 0 = désactivé. Appliqué en quelques secondes.</small>
+        </div>
+        <div class="msg" id="adm-msg"></div>
+      </div>`;
+    document.body.append(el);
+    const $ = (id) => el.querySelector('#' + id);
+    this.$ = $;
+
+    el.querySelector('.bar').onclick = (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.classList.contains('x')) return this.toggle(false);
+      for (const x of el.querySelectorAll('[data-t]')) x.classList.toggle('on', x.dataset.t === b.dataset.t);
+      if (b.dataset.t === 'rates') this.sendJson({ op: 'rates_get' });
+    };
+    // Les touches tapées dans le panneau ne doivent pas déclencher le chat ou les raccourcis du jeu.
+    el.addEventListener('keydown', (e) => e.stopPropagation());
+
+    $('adm-q').oninput = () => this.search($('adm-q').value);
+    $('adm-res').onclick = (e) => {
+      const d = e.target.closest('[data-id]'); if (!d) return;
+      this.selected = Number(d.dataset.id);
+      for (const x of $('adm-res').children) x.classList.toggle('on', x === d);
+    };
+    $('adm-give').onclick = () => this.give();
+    const num = (id) => Math.max(0, Math.floor(Number($(id).value) || 0));
+    $('adm-money-b').onclick = () => num('adm-money') && this.cmd(`/awardmoney ${num('adm-money')}`, 'Argent ajouté');
+    $('adm-cps-b').onclick = () => num('adm-cps') && this.cmd(`/awardemoney ${num('adm-cps')}`, 'CPs ajoutés');
+    $('adm-lvl-b').onclick = () => num('adm-lvl') && this.cmd(`/uplev ${Math.min(255, num('adm-lvl'))}`, 'Niveaux ajoutés');
+    $('adm-life').onclick = () => this.cmd('/life', 'Vie restaurée');
+    $('adm-mana').onclick = () => this.cmd('/mana', 'Mana restaurée');
+
+    el.querySelector('.cities').onclick = (e) => {
+      const b = e.target.closest('.city'); if (!b) return;
+      this.cmd(`/chgmap ${b.dataset.m} ${b.dataset.x} ${b.dataset.y}`, `Téléporté à ${b.textContent}`);
+    };
+    $('adm-here').onclick = () => { const w = this.where(); $('adm-map').value = w.map; $('adm-x').value = w.x; $('adm-y').value = w.y; };
+    $('adm-go').onclick = () => {
+      const [m, x, y] = ['adm-map', 'adm-x', 'adm-y'].map(num);
+      if (m && x && y) this.cmd(`/chgmap ${m} ${x} ${y}`, `Téléporté en ${m} (${x}, ${y})`);
+    };
+
+    $('adm-save').onclick = () => {
+      const values = {};
+      for (const i of $('adm-rates').querySelectorAll('input')) values[i.dataset.k] = Number(String(i.value).replace(',', '.'));
+      this.saving = true;
+      this.sendJson({ op: 'rates_set', values });
+    };
+  }
+
+  onJson(msg) { if (msg.op === 'rates') this.showRates(msg); }
+
+  toggle(open = !this.el.classList.contains('open')) { this.el.classList.toggle('open', open); }
+
+  say(text) { this.$('adm-msg').textContent = text; }
+
+  cmd(text, done) { this.gm(text); if (done) this.say(done); }
+
+  search(q) {
+    q = q.trim().toLowerCase();
+    const res = this.$('adm-res');
+    if (!q) { res.innerHTML = ''; return; }
+    // Nom exact d'abord, puis « commence par », puis le reste ; 60 résultats maximum.
+    const rank = (id, n) => (id === q || n === q ? 0 : n.startsWith(q) ? 1 : 2);
+    const out = Object.entries(this.data.items)
+      .filter(([id, it]) => id === q || it.n.toLowerCase().includes(q))
+      .sort((a, b) => rank(a[0], a[1].n.toLowerCase()) - rank(b[0], b[1].n.toLowerCase()) || a[1].n.length - b[1].n.length || a[0] - b[0])
+      .slice(0, 60);
+    res.innerHTML = out.length
+      ? out.map(([id, it]) => `<div data-id="${id}"><span>${it.n}${QUALITY[id % 10] ? ` <small>${QUALITY[id % 10]}</small>` : ''}</span><small>niv ${it.lv} · ${id}</small></div>`).join('')
+      : '<div><small>Aucun objet trouvé</small></div>';
+    this.selected = out.length === 1 ? Number(out[0][0]) : null;
+  }
+
+  async give() {
+    const id = this.selected ?? (Number(this.$('adm-q').value) || 0);
+    if (!id) return this.say('Choisis un objet dans la liste.');
+    const qty = Math.min(40, Math.max(1, Math.floor(Number(this.$('adm-qty').value) || 1)));
+    const name = this.data.items[id]?.n ?? `objet ${id}`;
+    for (let i = 0; i < qty; i++) {
+      this.gm(`/awarditem ${id}`);
+      if (qty > 1) await new Promise((r) => setTimeout(r, 120));
+    }
+    this.say(`${qty} × ${name} donné${qty > 1 ? 's' : ''}`);
+  }
+
+  showRates({ rates = [], error }) {
+    const box = this.$('adm-rates');
+    if (!rates.length) { box.textContent = 'Fichier de taux introuvable (lance sudo conquer-update).'; return; }
+    box.innerHTML = rates.map((r) => `<div class="line rate"><label>${r.key}<small>${r.comment}</small></label>
+      <input class="n" data-k="${r.key}" type="number" min="0" step="0.1" value="${r.value}"></div>`).join('');
+    if (error) this.say(`Erreur : ${error}`);
+    else if (this.saving) this.say('Taux enregistrés');
+    this.saving = false;
+  }
+}

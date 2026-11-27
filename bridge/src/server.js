@@ -19,6 +19,8 @@ const cfg = {
   realm: process.env.REALM ?? 'Pixel',
   staticDir: process.env.STATIC_DIR ?? '',
   clientDir: process.env.CLIENT_DIR ?? '',
+  admins: (process.env.ADMIN_USERS ?? '').toLowerCase().split(',').map((s) => s.trim()).filter(Boolean),
+  ratesFile: process.env.RATES_FILE ?? '/opt/conquer/rates.conf',
   exporter: process.env.C3_EXPORTER ?? path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../tools/export_c3.py'),
 };
 
@@ -35,6 +37,28 @@ function exportC3(kind, id) {
     }));
   }
   return pending.get(key);
+}
+
+// ---- rates.conf (panneau admin) : lignes « CLE = valeur  # commentaire »
+const RATE_LINE = /^\s*([A-Za-z_][A-Za-z0-9_]{0,31})\s*=\s*([^#]*?)\s*(#.*)?$/;
+function readRates() {
+  let text = '';
+  try { text = fs.readFileSync(cfg.ratesFile, 'utf8'); } catch { return []; }
+  return text.split('\n').map((l) => RATE_LINE.exec(l)).filter(Boolean)
+    .map((m) => ({ key: m[1].toUpperCase(), value: Number(m[2].replace(',', '.')), comment: (m[3] ?? '').replace(/^#\s*/, '') }));
+}
+function writeRates(values) {
+  let lines = [];
+  try { lines = fs.readFileSync(cfg.ratesFile, 'utf8').split('\n'); } catch { /* nouveau fichier */ }
+  for (const [rawKey, rawVal] of Object.entries(values ?? {})) {
+    const key = String(rawKey).toUpperCase(), val = Number(rawVal);
+    if (!/^[A-Z_][A-Z0-9_]{0,31}$/.test(key) || !Number.isFinite(val) || val < 0 || val > 10000) continue;
+    const i = lines.findIndex((l) => RATE_LINE.exec(l)?.[1].toUpperCase() === key);
+    if (i < 0) { lines.push(`${key} = ${val}`); continue; }
+    const m = RATE_LINE.exec(lines[i]);
+    lines[i] = `${m[1]} = ${val}`.padEnd(20) + (m[3] ? ` ${m[3]}` : '');
+  }
+  fs.writeFileSync(cfg.ratesFile, lines.join('\n'));
 }
 
 const MIME = { '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.webp': 'image/webp', '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png' };
@@ -62,6 +86,7 @@ wss.on('connection', (ws, req) => {
   const who = req.socket.remoteAddress;
   let game = null;
   let token = 0n;
+  let isAdmin = false;
 
   const fail = (message) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ op: 'error', message })); ws.close(); };
 
@@ -77,7 +102,15 @@ wss.on('connection', (ws, req) => {
     }
     let msg;
     try { msg = JSON.parse(data.toString()); } catch { return fail('Message invalide'); }
-    if (msg.op !== 'login' || game) return;
+    if (msg.op !== 'login') {
+      if (!isAdmin) return;
+      try {
+        if (msg.op === 'rates_set') writeRates(msg.values);
+        if (msg.op === 'rates_get' || msg.op === 'rates_set') ws.send(JSON.stringify({ op: 'rates', rates: readRates(), file: cfg.ratesFile }));
+      } catch (e) { ws.send(JSON.stringify({ op: 'rates', error: e.message, rates: readRates() })); }
+      return;
+    }
+    if (game) return;
     try {
       const auth = await accountLogin({
         host: cfg.accountHost, port: cfg.accountPort, realm: cfg.realm,
@@ -89,7 +122,8 @@ wss.on('connection', (ws, req) => {
       game.on('close', () => ws.close());
       game.on('error', () => ws.close());
       await game.connect(auth.token);
-      ws.send(JSON.stringify({ op: 'login_ok' }));
+      isAdmin = cfg.admins.includes(String(msg.username ?? '').toLowerCase());
+      ws.send(JSON.stringify({ op: 'login_ok', admin: isAdmin }));
       console.log(`[bridge] ${who} connecté en tant que ${msg.username}`);
     } catch (e) {
       console.log(`[bridge] ${who} échec : ${e.message}`);

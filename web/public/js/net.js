@@ -17,8 +17,9 @@ export class Connection extends EventTarget {
       ws.onmessage = (ev) => {
         if (typeof ev.data === 'string') {
           const msg = JSON.parse(ev.data);
-          if (msg.op === 'login_ok') { settled = true; resolve(); }
+          if (msg.op === 'login_ok') { settled = true; resolve(msg); }
           else if (msg.op === 'error') { settled = true; reject(new Error(msg.message)); }
+          else this.dispatchEvent(Object.assign(new Event('json'), { msg }));
           return;
         }
         const pkt = parse(ev.data);
@@ -33,6 +34,10 @@ export class Connection extends EventTarget {
 
   send(buf) {
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(buf);
+  }
+
+  sendJson(obj) {
+    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(obj));
   }
 
   close() { this.ws?.close(); }

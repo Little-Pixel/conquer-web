@@ -24,6 +24,12 @@ patch("States/Character.cs", [
      "                nExp *= BATTLE_EXP_TAX;\n\n            nExp = (long) (nExp * Rates.Get(\"XP\"));\n"),
 ])
 
+# Le compte administrateur (AuthorityID 3) a les commandes GM sans [PM] dans le nom du personnage.
+patch("States/Character.cs", [
+    ('            return Name.Contains("[PM]");\n',
+     '            return Name.Contains("[PM]") || (Client?.AuthorityLevel ?? 0) >= 3;\n'),
+])
+
 patch("States/Monster.cs", [
     ("            if (await Kernel.ChanceCalcAsync(chanceAdjust))\n",
      "            if (await Kernel.ChanceCalcAsync(Math.Min(100d, chanceAdjust * Rates.Get(\"ARGENT_CHANCE\"))))\n"),

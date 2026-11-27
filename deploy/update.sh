@@ -34,6 +34,11 @@ cp "$KEEP"/*.config "$APP/server/"; rm -rf "$KEEP"
 chown -R conquer:conquer "$APP"
 
 say "Redémarrage"
+ADMINS="$(mariadb -N -e "SELECT GROUP_CONCAT(Username) FROM account_zf.account WHERE AuthorityID>=3" 2>/dev/null || true)"
+mkdir -p /etc/systemd/system/conquer-bridge.service.d
+printf '[Service]\nEnvironment=ADMIN_USERS=%s RATES_FILE=%s/rates.conf\n' "${ADMINS//NULL/}" "$APP" \
+  > /etc/systemd/system/conquer-bridge.service.d/admin.conf
+systemctl daemon-reload
 systemctl restart conquer-account
 sleep 3
 systemctl restart conquer-game conquer-bridge
