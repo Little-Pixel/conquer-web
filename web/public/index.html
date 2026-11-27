@@ -83,15 +83,21 @@
   #dialog { left: 50%; top: 18%; transform: translateX(-50%); width: min(440px, 92vw); }
   .dlg-text { margin-bottom: 10px; line-height: 1.5; } .dlg-opt { margin-top: 6px; text-align: left; padding: 7px 10px; }
   .dlg-input { display: flex; gap: 6px; margin-top: 6px; } .dlg-input button { margin: 0; width: auto; }
-  .dmg { position: fixed; pointer-events: none; display: flex; transform: translate(-50%, -50%); transform-origin: 50% 50%;
-    animation: zoomnum 1.3s ease-out forwards; filter: drop-shadow(1px 1px 0 #000) drop-shadow(-1px -1px 0 rgba(0,0,0,.6)); z-index: 15; }
-  .dmg.miss { font: bold 15px Verdana, sans-serif; color: #fff; letter-spacing: 0; }
-  .dmgd { width: 15px; height: 26px; margin-right: -2px; -webkit-mask: var(--d) no-repeat -1px -1px / 28px 28px; mask: var(--d) no-repeat -1px -1px / 28px 28px; }
-  @keyframes zoomnum {
-    0% { transform: translate(-50%, -50%) scale(2.4); opacity: .2; }
-    14% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
-    65% { transform: translate(-50%, -60%) scale(1); opacity: 1; }
-    100% { transform: translate(-50%, -160%) scale(.9); opacity: 0; } }
+  .dmg { position: fixed; pointer-events: none; display: flex; transform: translate(-50%, -50%); z-index: 15;
+    animation: zoomnum-down 1.52s linear forwards; mix-blend-mode: screen; mix-blend-mode: plus-lighter; }
+  .dmg.up { animation-name: zoomnum-up; }
+  .dmg img { height: 30px; width: auto; margin-right: -7px; }
+  .dmg.miss { font: italic bold 16px Georgia, serif; color: #9fd0ff; text-shadow: 0 0 3px #1d5fb0, 0 0 6px #1d5fb0; }
+  @keyframes zoomnum-down {
+    0% { transform: translate(-50%, -50%) scale(.4); opacity: 1; }
+    22% { transform: translate(calc(-50% + 18px), -50%) scale(1); }
+    44% { transform: translate(calc(-50% + 18px), -50%) scale(1); opacity: 1; }
+    100% { transform: translate(calc(-50% + 18px), calc(-50% + 45px)) scale(1); opacity: 0; } }
+  @keyframes zoomnum-up {
+    0% { transform: translate(-50%, -50%) scale(.4); opacity: 1; }
+    22% { transform: translate(calc(-50% + 18px), -50%) scale(1); }
+    44% { transform: translate(calc(-50% + 18px), -50%) scale(1); opacity: 1; }
+    100% { transform: translate(calc(-50% + 18px), calc(-50% - 45px)) scale(1); opacity: 0; } }
   #revive { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(60,0,0,.35); }
   #shop { left: 14px; top: 60px; }
   #shop-grid { max-height: 344px; overflow-y: auto; overflow-x: hidden; padding-right: 2px; }

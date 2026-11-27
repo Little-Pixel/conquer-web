@@ -45,6 +45,25 @@ for d in range(10):
     n += save(f'data/pic/Num/{d}.dds', f'num/{d}')
 n += save('data/pic/ko/ko.dds', 'ko')
 
+# Chiffres de dégâts d'origine (3DEffect.ini « upnumeber » rouges = subis, « downnumber » bleus = infligés),
+# recadrés sur le chiffre : ui/dmg/r<n>.webp et ui/dmg/b<n>.webp.
+fx3d = parse_ini(client.read('ini/3DEffect.ini'))
+tex3d = {}
+for line in (client.read('ini/3dtexture.ini') or b'').decode('latin1').splitlines():
+    if '=' in line:
+        k, v = line.split('=', 1)
+        if k.strip().isdigit():
+            tex3d[int(k)] = v.strip().replace('\\', '/')
+os.makedirs(os.path.join(out, 'dmg'), exist_ok=True)
+for prefix, tag in (('upnumeber', 'r'), ('downnumber', 'b')):
+    for d in range(10):
+        sec = fx3d.get(f'{prefix}{d}')
+        data = sec and client.read(tex3d.get(int(sec.get('textureid0', 0)), ''))
+        if data:
+            im = Image.open(io.BytesIO(data)).convert('RGBA').crop((20, 10, 108, 118))
+            im.save(os.path.join(out, 'dmg', f'{tag}{d}.webp'), lossless=True)
+            n += 1
+
 # Lueurs animées des objets de qualité (ani/effect.ani, 8 images 64×64) → une bande horizontale par couleur.
 effect = parse_ini(client.read('ani/effect.ani'))
 os.makedirs(os.path.join(out, 'light'), exist_ok=True)

@@ -299,27 +299,20 @@ export class UI {
   closeDialog() { $('dialog').style.display = 'none'; }
 
   /* ---------------------------------------------------------------- effects */
-  // Chiffres de dégâts façon client d'origine (3DRole/ZoomNum) : les chiffres data/pic/Num apparaissent
-  // agrandis puis se resserrent à leur taille, restent un instant au-dessus de la cible et s'effacent en montant.
-  // Jaune : dégâts infligés · rouge : dégâts subis.
-  damage(screenX, screenY, value, color) {
+  // Chiffres de dégâts d'origine (3DEffect.ini « downnumber » bleus = infligés, « upnumeber » rouges = subis),
+  // en mélange additif comme dans le jeu. Animation reprise des modèles C3 (46 images à 33 ms) : le nombre grossit
+  // (×0,4 → ×1) en glissant un peu à droite, reste affiché, puis s'efface en descendant (bleu) ou en montant (rouge).
+  damage(screenX, screenY, value, received) {
     const el = document.createElement('div');
-    el.className = 'dmg';
-    const tint = color ?? '#ffd800';
+    el.className = `dmg ${received ? 'up' : 'down'}`;
     if (value > 0) {
-      for (const d of String(value)) {
-        const s = document.createElement('span');
-        s.className = 'dmgd';
-        s.style.setProperty('--d', `url(/ui/num/${d}.webp)`);
-        s.style.background = tint;
-        el.appendChild(s);
-      }
+      const tag = received ? 'r' : 'b';
+      el.innerHTML = String(value).split('').map((d) => `<img src="/ui/dmg/${tag}${d}.webp" alt="">`).join('');
     } else { el.textContent = 'Miss'; el.classList.add('miss'); }
-    // Décalage léger pour que des coups rapprochés ne se recouvrent pas complètement.
     const n = (this.dmgSeq = ((this.dmgSeq ?? 0) + 1) % 4);
-    el.style.left = `${screenX + (n - 1.5) * 6}px`; el.style.top = `${screenY - 8 - n * 4}px`;
+    el.style.left = `${screenX + (n - 1.5) * 5}px`; el.style.top = `${screenY - 6 - n * 5}px`;
     document.body.appendChild(el);
-    setTimeout(() => el.remove(), 1300);
+    setTimeout(() => el.remove(), 1550);
   }
 
   // Infobulle immédiate (remplace la bulle native du navigateur, lente à apparaître).

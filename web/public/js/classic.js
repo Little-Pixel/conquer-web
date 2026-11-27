@@ -54,11 +54,11 @@ const CSS = `
 #cxpsk { position: fixed; display: none; gap: 4px; z-index: 21; padding: 4px; background: rgba(10,20,28,.75); border: 1px solid #c9a94a; border-radius: 4px; }
 #cxpsk div { width: 36px; height: 36px; cursor: pointer; box-shadow: 0 0 6px #ffd34a; border: 1px solid #ffe27a; }
 #cxpsk img { width: 36px; height: 36px; display: block; }
-#cko { position: fixed; right: 8px; display: none; z-index: 19; min-width: 120px; padding: 2px 6px 4px; pointer-events: auto; text-align: right;
+#cko { position: fixed; right: 8px; display: none; z-index: 19; padding: 2px 6px 4px; pointer-events: auto; text-align: right; mix-blend-mode: screen; mix-blend-mode: plus-lighter;
   font: 11px Verdana, sans-serif; color: #ffe9a8; text-shadow: 1px 1px 0 #000, 0 0 3px #000; }
-#cko .ko { display: flex; align-items: center; justify-content: flex-end; gap: 2px; }
-#cko .ko img { height: 34px; }
-#cko .kd { width: 15px; height: 26px; margin-right: -2px; background: #ffd800; -webkit-mask: var(--d) no-repeat -1px -1px / 28px 28px; mask: var(--d) no-repeat -1px -1px / 28px 28px; }
+#cko .ko { display: flex; align-items: center; justify-content: flex-end; }
+#cko .kd { height: 54px; margin-right: -12px; }
+#cko .ko img.kl { height: 46px; margin-left: 10px; }
 #cko .row { line-height: 15px; } #cko .row b { color: #fff; font-weight: normal; margin-left: 6px; }
 #cadmin { position: fixed; left: 10px; top: 10px; z-index: 30; width: auto; margin: 0; padding: 5px 12px; font-size: 13px; display: none; }
 `;
@@ -163,8 +163,9 @@ export class ClassicBar {
     if (!n) { el.style.display = 'none'; return; }
     el.style.display = 'block';
     el.title = `${this.lastKill} : ${n} tué${n > 1 ? 's' : ''} cette session`;
-    const digits = String(n).split('').map((d) => `<span class="kd" style="--d:url(${U('num/' + d)})"></span>`).join('');
-    el.innerHTML = `<div class="ko"><img src="${U('ko')}" alt="Ko">${digits}</div>`;
+    // Comme le client d'origine : grands chiffres bleus en mélange additif, suivis du logo « Ko ».
+    const digits = String(n).split('').map((d) => `<img class="kd" src="${U('dmg/b' + d)}" alt="">`).join('');
+    el.innerHTML = `<div class="ko">${digits}<img class="kl" src="${U('ko')}" alt="Ko"></div>`;
   }
 
   win(key, title) {

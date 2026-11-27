@@ -286,7 +286,7 @@ function hit(id, damage) {
   const t = actorById(id);
   if (!t) return;
   const [sx, sy] = toScreen(t);
-  state.ui?.damage(sx, sy, damage, id === state.user.id ? '#ff6a5a' : undefined);
+  state.ui?.damage(sx, sy, damage, id === state.user.id);
   if (damage > 0) t.playOnce(ACT.hurt);
   if (t !== state.hero && t.hp != null) t.setHp(t.hp - damage);
 }
