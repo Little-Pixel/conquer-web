@@ -33,7 +33,8 @@ const CSS = `
 #cbar .lvl { position: absolute; left: 30px; top: 0; width: 36px; text-align: center; color: #ffe9a8; font: bold 12px Verdana, sans-serif;
   text-shadow: 1px 1px 0 #000, 0 0 3px #000; pointer-events: none; }
 #cbar .cslot { position: absolute; width: 36px; height: 36px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
-#cbar .cslot img { width: 34px; height: 34px; }
+#cbar .cslot img { width: 36px; height: 36px; display: block; }
+#cbar .magic img { width: 40px; height: 40px; margin: 2px 0 0 3px; display: block; }
 #cbar .cslot span { color: #fff; font: 9px/1.05 Verdana, sans-serif; text-align: center; text-shadow: 1px 1px 0 #000; }
 #cbar .cslot.on { box-shadow: inset 0 0 0 2px #ffe27a, 0 0 6px #ffe27a; }
 #cbar .magic { position: absolute; left: 753px; top: 96px; width: 47px; height: 44px; cursor: pointer; }
@@ -182,6 +183,10 @@ export class ClassicBar {
       s.title = `F${i + 1} : ${name} (niv. ${sk.level})\nClic : sélectionner · clic droit sur une cible : lancer`;
       s.innerHTML = `<img src="${U('skill/' + type)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{textContent:${JSON.stringify(name.slice(0, 10))}}))">`;
     });
+    // La grande case « Skill » à droite affiche la compétence active, comme dans le client d'origine.
+    const act = this.ui.activeSkill, mg = this.el.querySelector('#cmagic');
+    mg.innerHTML = act ? `<img src="${U('skill/' + act)}" alt="" onerror="this.remove()">` : '';
+    mg.title = act ? `Compétence active : ${this.data.magic[act]?.n ?? act}\nClic droit sur une cible pour la lancer · clic ici : liste` : 'Compétences (K)';
     if (document.getElementById('cwin-skills').style.display === 'block') this.render('skills');
   }
 

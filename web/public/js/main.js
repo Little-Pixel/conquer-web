@@ -481,7 +481,12 @@ async function enterWorld(mapId, x, y, direction) {
       onSkill: (type) => castSkill(type, state.hero),
       onAnswer: (option, text) => state.conn.send(msgDialogAnswer({ option, text })),
       onRevive: () => state.conn.send(msgAction({ id: state.user.id, action: Action.CharacterRevive })),
-      onBuy: (npc, type) => state.conn.send(msgItemEx({ id: npc, command: type, action: ItemAction.ShopPurchase, argument: 1 })),
+      onBuy: (npc, type) => {
+        const d = state.data.items[type] ?? {}, cpShop = (state.data.shops[npc] ?? []).some(([g, m]) => g === type && m === 1);
+        if (cpShop && (state.user.cps ?? 0) < (d.cp ?? 0)) { chat(`Il faut ${d.cp} CPs pour ${d.n} (tu en as ${state.user.cps ?? 0}).`, 'err'); return; }
+        if (!cpShop && state.user.silver < (d.p ?? 0)) { chat(`Il faut ${d.p} argent pour ${d.n}.`, 'err'); return; }
+        state.conn.send(msgItemEx({ id: npc, command: type, action: ItemAction.ShopPurchase, argument: 1 }));
+      },
       onSell: (npc, it) => state.conn.send(msgItemEx({ id: npc, command: it.uid, action: ItemAction.ShopSell })),
       onDrop: (it) => state.conn.send(msgItem({ id: it.uid, action: 37 })),
     });

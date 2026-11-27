@@ -21,7 +21,7 @@ function c3Texture(id) {
   return texCache.get(id);
 }
 
-export const ACT = { idle: 100, walkL: 110, walkR: 111, runL: 120, runR: 121, jump: 130, attack: 401, hurt: 170, die: 270, sit: 260 };
+export const ACT = { idle: 100, walkL: 110, walkR: 111, runL: 120, runR: 121, jump: 130, attack: 401, hurt: 320, die: 330, sit: 260 };
 export const DX = [0, -1, -1, -1, 0, 1, 1, 1];
 export const DY = [1, 1, 0, -1, -1, -1, 0, 1];
 export function dirTo(dx, dy) {
@@ -157,7 +157,9 @@ export class Actor {
     };
     const head = helmet ? C.armet[body * 1e6 + Math.floor(helmet / 10) * 10] : null;
     await attach(head ?? C.armet[body * 1e6 + 119000 + hair], trackOf('v_armet'));
-    await attach(C.weapon[right] ?? C.weapon[Math.floor(right / 10) * 10], right ? trackOf('v_r_weapon') : -1);
+    // L'arc se tient dans la main gauche (le serveur le range pourtant dans l'emplacement « main droite »).
+    const bow = Math.floor(right / 1000) === 500;
+    await attach(C.weapon[right] ?? C.weapon[Math.floor(right / 10) * 10], right ? trackOf(bow ? 'v_l_weapon' : 'v_r_weapon') : -1);
     // Les flèches (1050xxx) occupent la main gauche côté serveur mais ne s'affichent pas en main.
     const showLeft = left && Math.floor(left / 1000) !== 1050;
     await attach(C.weapon[left] ?? C.weapon[Math.floor(left / 10) * 10], showLeft ? trackOf('v_l_weapon') : -1);

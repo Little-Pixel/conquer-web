@@ -125,6 +125,15 @@ wss.on('connection', (ws, req) => {
       await game.connect(auth.token);
       isAdmin = cfg.admins.includes(String(msg.username ?? '').toLowerCase());
       ws.send(JSON.stringify({ op: 'login_ok', admin: isAdmin }));
+      // Le serveur coupe une connexion silencieuse au bout de 30 s : la passerelle envoie un « ping » de jeu
+      // (MsgItem action 27) toutes les 10 s, même quand l'onglet du navigateur est en arrière-plan.
+      const keepAlive = setInterval(() => {
+        const ping = Buffer.alloc(28);
+        ping.writeUInt16LE(28, 0); ping.writeUInt16LE(1009, 2); ping.writeUInt32LE(27, 12);
+        ping.writeUInt32LE(Date.now() >>> 0, 16);
+        try { game.send(ping); } catch { clearInterval(keepAlive); }
+      }, 10000);
+      ws.on('close', () => clearInterval(keepAlive));
       console.log(`[bridge] ${who} connecté en tant que ${msg.username}`);
     } catch (e) {
       console.log(`[bridge] ${who} échec : ${e.message}`);
