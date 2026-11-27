@@ -16,9 +16,19 @@ def query(sql):
     return [line.split('\t') for line in res.stdout.splitlines() if line]
 
 
+def opt(**kw):
+    return {k: v for k, v in kw.items() if v}
+
+
 items = {r[0]: {'n': r[1], 'lv': int(r[2]), 'hp': int(r[3]), 'mp': int(r[4]), 'p': int(r[5]),
-                'amin': int(r[6]), 'amax': int(r[7]), 'def': int(r[8]), **({'cp': int(r[9])} if int(r[9]) else {})}
-         for r in query('select id,name,req_level,life,mana,price,attack_min,attack_max,defense,emoney_price from zf.cq_itemtype')}
+                'amin': int(r[6]), 'amax': int(r[7]), 'def': int(r[8]),
+                **opt(cp=int(r[9]), mat=int(r[10]), mdef=int(r[11]), dodge=int(r[12]))}
+         for r in query('select id,name,req_level,life,mana,price,attack_min,attack_max,defense,emoney_price,'
+                        'magic_atk,magic_def,dodge from zf.cq_itemtype')}
+
+# Bonus des objets « + » (cq_itemaddition) : « type de base.niveau » → [att min, att max, déf, att mag, déf mag, esquive, vie].
+addition = {f'{r[0]}.{r[1]}': [int(x) for x in r[2:]]
+            for r in query('select typeid,level,attack_min,attack_max,defense,magic_atk,magic_def,dodge,life from zf.cq_itemaddition')}
 
 magic = {}
 for t, name, level, sort, target, ground, use_mp, use_xp, distance in query(
@@ -44,6 +54,6 @@ levexp = {str(int(r[0])): int(r[1]) for r in query('select level+0,exp from zf.c
 
 os.makedirs(os.path.join(out, 'data'), exist_ok=True)
 with open(os.path.join(out, 'data', 'game.json'), 'w') as f:
-    json.dump({'allot': allot, 'shops': shops, 'levexp': levexp, 'items': items, 'magic': magic, 'monsters': {k: {'life': v[0], 'lv': v[1]} for k, v in monsters.items()}},
+    json.dump({'addition': addition, 'allot': allot, 'shops': shops, 'levexp': levexp, 'items': items, 'magic': magic, 'monsters': {k: {'life': v[0], 'lv': v[1]} for k, v in monsters.items()}},
               f, separators=(',', ':'), ensure_ascii=False)
 print(len(items), 'objets,', len(magic), 'compétences,', len(monsters), 'monstres')

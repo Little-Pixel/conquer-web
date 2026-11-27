@@ -2,6 +2,7 @@
 export class Sound {
   constructor() {
     this.enabled = true;
+    this.sfx = 1;          // volume des sons (Options)
     this.data = null;
     this.music = new Audio();
     this.music.loop = true;
@@ -32,7 +33,7 @@ export class Sound {
   play(file, volume = 0.6) {
     if (!this.enabled || !file) return;
     const a = new Audio(file.startsWith('/') ? file : `/${file}`);
-    a.volume = volume;
+    a.volume = Math.max(0, Math.min(1, volume * this.sfx));
     a.play().catch(() => {});
   }
 

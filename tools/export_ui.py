@@ -38,7 +38,7 @@ for sec in sections:
     for vpath in ani_frames(control, sec):
         n += save(vpath, os.path.splitext(os.path.basename(vpath))[0])
 
-for name in ('DialogMpcGoods', 'DialogQuery', 'DialogFuse', 'DialogImprove', 'DialogQuery_Role', 'DialogQuery_Mission'):
+for name in ('DialogMpcGoods', 'DialogQuery', 'DialogFuse', 'DialogImprove', 'DialogQuery_Role', 'DialogQuery_Mission', 'DialogSetup'):
     n += save(f'data/main/{name}.dds', name)
 os.makedirs(os.path.join(out, 'num'), exist_ok=True)
 for d in range(10):

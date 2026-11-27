@@ -244,7 +244,8 @@ export function parse(buf) {
       return { type, direction: v.getUint32(4, true) % 8, id: v.getUint32(8, true), mode: u8[12] };
     case T.MsgItemInfo:
       return { type, uid: v.getUint32(4, true), itemtype: v.getUint32(8, true), amount: v.getUint16(12, true),
-        amountLimit: v.getUint16(14, true), mode: v.getUint16(16, true), position: v.getUint16(18, true), plus: u8[28] };
+        amountLimit: v.getUint16(14, true), mode: v.getUint16(16, true), position: v.getUint16(18, true), plus: u8[28],
+        gem1: u8[24], gem2: u8[25] };
     case T.MsgPackage: {
       const items = [];
       if (u8.length >= 16 && u8[8] === 0) {

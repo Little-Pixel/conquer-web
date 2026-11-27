@@ -430,6 +430,10 @@ export class Actor {
       part.object.renderOrder = part.blend ? order + 1 : order;
     }
     if (top > 20) this.height = this.height * 0.9 + top * 0.1;
+    // Options « effets simples » : pas d'auras, de traînées ni d'effets d'état.
+    for (const inst of this.statusFx?.values() ?? []) inst.group.visible = !Actor.simpleFx;
+    for (const f of this.fx ?? []) f.inst.group.visible = !Actor.simpleFx;
+    if (Actor.simpleFx) return;
     if (this.statusFx?.size) {
       this.stAnchor = [ox, oy, order + 2, this.direction];
       for (const inst of this.statusFx.values()) inst.update(now);

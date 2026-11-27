@@ -56,18 +56,21 @@ const CSS = `
 #cxpsk { position: fixed; display: none; gap: 4px; z-index: 21; padding: 4px; background: rgba(10,20,28,.75); border: 1px solid #c9a94a; border-radius: 4px; }
 #cxpsk div { width: 36px; height: 36px; cursor: pointer; box-shadow: 0 0 6px #ffd34a; border: 1px solid #ffe27a; }
 #cxpsk img { width: 36px; height: 36px; display: block; }
-#cko { position: fixed; right: 8px; display: none; z-index: 19; padding: 2px 6px 4px; pointer-events: auto; text-align: right; mix-blend-mode: screen; mix-blend-mode: plus-lighter;
+#cko { position: fixed; right: 8px; display: none; z-index: 19; padding: 2px 6px 4px; pointer-events: auto; text-align: right;
   font: 11px Verdana, sans-serif; color: #ffe9a8; text-shadow: 1px 1px 0 #000, 0 0 3px #000; }
 #cko .ko { display: flex; align-items: center; justify-content: flex-end; }
-#cko .kd { height: 54px; margin-right: -12px; }
-#cko .ko img.kl { height: 46px; margin-left: 10px; }
+#cko .kd { width: 30px; height: 50px; margin-right: -3px; background: #fff; -webkit-mask: var(--d) no-repeat 0 0 / 56px 56px; mask: var(--d) no-repeat 0 0 / 56px 56px; }
+#cko .kn { display: flex; filter: drop-shadow(0 0 1px #2a2cff) drop-shadow(0 0 2px #3b30ff) drop-shadow(0 0 3px #5a3cff); transform-origin: 100% 60%; }
+#cko .kn.pop { animation: kopop .35s ease-out; }
+@keyframes kopop { 0% { transform: scale(1.8); opacity: .3; } 100% { transform: scale(1); opacity: 1; } }
+#cko .ko img.kl { height: 44px; margin-left: 6px; }
 #cko .row { line-height: 15px; } #cko .row b { color: #fff; font-weight: normal; margin-left: 6px; }
 #cadmin { position: fixed; left: 10px; top: 10px; z-index: 30; width: auto; margin: 0; padding: 5px 12px; font-size: 13px; display: none; }
 `;
 
 export class ClassicBar {
-  constructor({ ui, data, onPk, onWalk, onToggleMap, onSound, chat, onChar, onXpSkill, onHotSkill }) {
-    Object.assign(this, { ui, data, onPk, onWalk, onToggleMap, onSound, chat, onChar, onXpSkill, onHotSkill });
+  constructor({ ui, data, onPk, onWalk, onToggleMap, onSound, chat, onChar, onXpSkill, onHotSkill, onOptions }) {
+    Object.assign(this, { ui, data, onPk, onWalk, onToggleMap, onSound, chat, onChar, onXpSkill, onHotSkill, onOptions });
     this.kills = new Map();     // nom du monstre → nombre tué
     this.pk = 1;
     this.walk = false;
@@ -176,12 +179,13 @@ export class ClassicBar {
 
   renderKo() {
     const el = this.koEl, n = this.kills.get(this.lastKill) ?? 0;
-    if (!n) { el.style.display = 'none'; return; }
+    if (!n || this.koHidden) { el.style.display = 'none'; return; }
     el.style.display = 'block';
     el.title = `${this.lastKill} : ${n} tué${n > 1 ? 's' : ''} cette session`;
-    // Comme le client d'origine : grands chiffres bleus en mélange additif, suivis du logo « Ko ».
-    const digits = String(n).split('').map((d) => `<img class="kd" src="${U('dmg/b' + d)}" alt="">`).join('');
-    el.innerHTML = `<div class="ko">${digits}<img class="kl" src="${U('ko')}" alt="Ko"></div>`;
+    // Ressources d'origine du compteur (ani/Common.Ani : [Num] chiffres blancs, [Ko] logo), liseré bleu-violet
+    // et zoom à chaque mort comme le compteur du client (ZoomInImgString).
+    const digits = String(n).split('').map((d) => `<span class="kd" style="--d:url(${U('num/' + d)})"></span>`).join('');
+    el.innerHTML = `<div class="ko"><div class="kn pop">${digits}</div><img class="kl" src="${U('ko')}" alt="Ko"></div>`;
   }
 
   win(key, title) {
@@ -202,7 +206,7 @@ export class ClassicBar {
   press(key) {
     if (key === 'items') return this.ui.toggleInventory();
     if (key === 'status') return this.onChar(0);
-    if (key === 'options') return this.toggle(key);
+    if (key === 'options') return this.onOptions ? this.onOptions() : this.toggle(key);
     if (key === 'pk') { this.pk = (this.pk + 1) % PK.length; this.onPk(this.pk); this.setPk(this.pk); return; }
     this.chat('Cette fenêtre n\'est pas encore disponible.', 'sys');
   }

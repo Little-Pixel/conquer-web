@@ -7,6 +7,14 @@ import { CharPreview } from './preview.js';
 const MALL_NPC = 2888;
 const STONES = [730001, 730002, 730003, 730004, 730005, 730006, 730007, 730008];
 const DRAGONBALL = 1088000, METEOR = 1088001;
+// Réglages du joueur (panneau Options), gardés dans le navigateur.
+const OPT_KEY = 'co-options';
+function loadOptions() {
+  const def = { music: 0.35, sfx: 0.6, names: true, ko: true, fx: 'full' };
+  try { return { ...def, ...JSON.parse(localStorage.getItem(OPT_KEY) ?? '{}') }; } catch { return def; }
+}
+function saveOptions(o) { try { localStorage.setItem(OPT_KEY, JSON.stringify(o)); } catch { /* stockage indisponible */ } }
+function confirmQuit() { return true; }
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 const CSS = `
@@ -26,7 +34,7 @@ const CSS = `
   background: linear-gradient(#2f5a70, #183444); border: 1px solid #c9a94a; color: #f3e2a8; border-radius: 3px; cursor: pointer; }
 #cw-char .rbtn.on { background: linear-gradient(#6b5420, #3a2c0e); }
 #cw-char .rmore { position: absolute; left: 9px; top: 196px; width: 186px; height: 82px; background: #0f2633; padding: 2px 6px; box-sizing: border-box; }
-#cw-char .rmore div { display: flex; justify-content: space-between; height: 13px; line-height: 13px; font-size: 10px; color: #cfe6f5; }
+#cw-char .rmore div { display: flex; justify-content: space-between; height: 11px; line-height: 11px; font-size: 9.5px; color: #cfe6f5; }
 #cw-char .rmore b { color: #ffe9a8; font-weight: normal; }
 #cw-char canvas.pv { position: absolute; left: 38px; top: 4px; width: 100px; height: 248px; cursor: grab; }
 #cw-char .pvrot { position: absolute; top: 228px; width: 18px; height: 18px; padding: 0; margin: 0; font: 11px Verdana; line-height: 16px; letter-spacing: 0;
@@ -57,14 +65,23 @@ const CSS = `
   border: 2px solid #b8923a; border-radius: 6px; box-shadow: 0 10px 40px rgba(0,0,0,.6); }
 #cw-vip .lv { text-align: center; font: bold 22px Georgia, serif; color: #ffe27a; text-shadow: 1px 1px 0 #000; margin-bottom: 8px; }
 #cw-vip p { margin: 6px 0; color: #cfe6f5; line-height: 1.4; }
+#cw-opt { left: 50%; top: 90px; transform: translateX(-50%); width: 370px; height: 294px; background-image: url(/ui/DialogSetup.webp); }
+#cw-opt input[type=range] { position: absolute; width: 92px; height: 14px; margin: 0; accent-color: #c9a94a; }
+#cw-opt .ochk { position: absolute; display: flex; align-items: center; gap: 4px; height: 20px; cursor: pointer; color: #f3e2a8; font-size: 10px; }
+#cw-opt .ochk i { width: 12px; height: 12px; border: 1px solid #c9a94a; background: #0f2633; font-style: normal; line-height: 11px; text-align: center; color: #ffe27a; }
+#cw-opt .obtn { position: absolute; width: 62px; height: 20px; padding: 0; margin: 0; font: 10px Verdana; letter-spacing: 0;
+  background: linear-gradient(#2f5a70, #183444); border: 1px solid #c9a94a; color: #f3e2a8; border-radius: 3px; cursor: pointer; }
+#cw-opt .obtn.on { background: linear-gradient(#6b5420, #3a2c0e); }
+#cw-opt .ohelp { position: absolute; left: 24px; top: 186px; width: 322px; display: none; padding: 6px 8px; background: rgba(10,25,34,.95);
+  border: 1px solid #c9a94a; color: #cfe6f5; font-size: 10px; line-height: 1.5; z-index: 2; }
 #cside { position: fixed; right: 10px; display: none; flex-direction: column; gap: 4px; z-index: 30; }
 #cside button { width: 120px; margin: 0; padding: 5px 8px; font: 12px Verdana, sans-serif; letter-spacing: 0; text-align: left;
   background: linear-gradient(#2f5a70, #183444); border: 1px solid #c9a94a; color: #f3e2a8; border-radius: 3px; }
 `;
 
 export class Windows {
-  constructor({ ui, data, send, P, chat, gm, isAdmin, getPreview }) {
-    Object.assign(this, { ui, data, send, P, chat, gm, isAdmin, getPreview });
+  constructor({ ui, data, send, P, chat, gm, isAdmin, getPreview, onOptions }) {
+    Object.assign(this, { ui, data, send, P, chat, gm, isAdmin, getPreview, onOptions });
     this.tab = 0;
     this.wh = { npc: 0, items: [], money: 0 };
     this.craft = { target: null, mats: [] };
@@ -190,6 +207,40 @@ export class Windows {
     });
     document.body.append(vip);
 
+    // ---- Options (panneau système d'origine DialogSetup, positions de GUI.ini dialogue 138)
+    const o = this.opts = loadOptions();
+    const opt = this.frame('cw-opt', `
+      <input type="range" id="opt-music" min="0" max="100" style="left:81px;top:36px" data-tip="Volume de la musique">
+      <input type="range" id="opt-sfx" min="0" max="100" style="left:237px;top:36px" data-tip="Volume des sons">
+      <div class="ochk" data-o="names" style="left:62px;top:122px;width:80px;justify-content:flex-end" data-tip="Noms des joueurs et des PNJ"><i style="border:0;background:none;margin-right:2px"></i></div>
+      <div class="ochk" data-o="ko" style="left:208px;top:124px" data-tip="Compteur Ko en bas à droite"><i></i>Compteur Ko</div>
+      <div class="cw-lab" style="left:40px;top:186px;font-size:10px;color:#9fc0d3">Effets : </div>
+      <button class="obtn" data-fx="full" style="left:153px;top:156px" data-tip="Auras, traînées d'armes, effets d'état, poussière…">Complets</button>
+      <button class="obtn" data-fx="simple" style="left:244px;top:156px" data-tip="Seulement les sorts et les impacts (plus léger)">Simples</button>
+      <button class="obtn" data-a="keys" style="left:119px;top:200px">Raccourcis</button>
+      <button class="obtn" data-a="quit" style="left:267px;top:200px">Quitter</button>
+      <button class="obtn" data-a="close" style="left:244px;top:261px">Fermer</button>
+      <div class="ohelp" id="opt-keys">I : inventaire · S : statut · K : compétences · M : grande carte · F1–F10 : raccourcis (glisser une compétence ou un objet sur la barre)<br>
+        Clic : marcher / attaquer / parler · Ctrl + clic : sauter · clic droit : compétence active · Entrée : discussion · molette : zoom</div>`);
+    opt.querySelector('.cw-lab').remove();
+    const sync = () => {
+      opt.querySelector('#opt-music').value = Math.round(o.music * 100);
+      opt.querySelector('#opt-sfx').value = Math.round(o.sfx * 100);
+      for (const c of opt.querySelectorAll('.ochk')) c.querySelector('i').textContent = o[c.dataset.o] ? '✓' : '';
+      for (const b of opt.querySelectorAll('[data-fx]')) b.classList.toggle('on', o.fx === b.dataset.fx);
+      saveOptions(o); this.onOptions?.(o);
+    };
+    opt.addEventListener('input', (e) => { if (e.target.id === 'opt-music') o.music = e.target.value / 100; if (e.target.id === 'opt-sfx') o.sfx = e.target.value / 100; sync(); });
+    opt.addEventListener('click', (e) => {
+      const c = e.target.closest('.ochk'); if (c) { o[c.dataset.o] = !o[c.dataset.o]; sync(); }
+      const f = e.target.closest('[data-fx]'); if (f) { o.fx = f.dataset.fx; sync(); }
+      const a = e.target.closest('[data-a]')?.dataset.a;
+      if (a === 'close') this.close('cw-opt');
+      if (a === 'keys') { const k = this.$('opt-keys'); k.style.display = k.style.display === 'block' ? 'none' : 'block'; }
+      if (a === 'quit' && confirmQuit()) location.reload();
+    });
+    this.syncOptions = sync;
+
     // ---- boutons latéraux (sous la minimap)
     const side = document.createElement('div');
     side.id = 'cside';
@@ -211,6 +262,11 @@ export class Windows {
     const mm = document.getElementById('minimap');
     const place = () => { side.style.top = `${mm.getBoundingClientRect().bottom + 8}px`; };
     place(); new ResizeObserver(place).observe(mm);
+  }
+
+  toggleOptions() {
+    if (this.isOpen('cw-opt')) return this.close('cw-opt');
+    this.open('cw-opt'); this.syncOptions();
   }
 
   /* ---------------- fiche du personnage */
@@ -244,11 +300,12 @@ export class Windows {
           + v(102, 261, 40, pts)
           + (pts ? '<button class="rbtn auto" data-auto="1" style="left:142px;top:258px;width:52px" data-tip="Répartit les points comme le jeu d\'origine pour ta classe et ton niveau (table cq_point_allot)">Auto</button>' : '');
       } else {
-        const r = (k, val) => `<div><span>${k}</span><b>${esc(val)}</b></div>`;
+        // Mode « More » d'origine (GUI.ini 132-1152…1155) : attaque, défense, attaque et défense magiques.
+        const r = (k, val) => `<div><span>${k}</span><b>${esc(val)}</b></div>`, c = this.combat();
         html += `<div class="rmore">${[
-          r('PV', `${u.hp} / ${u.maxHp}`), r('PM', `${u.mp} / ${u.maxMp}`),
-          r('Expérience', need ? `${((u.exp / need) * 100).toFixed(2)} %` : '—'), r('Endurance', u.stamina ?? 100),
-          r('VIP', u.vip ?? 0), r('Argent / CPs', `${(u.silver ?? 0).toLocaleString('fr-FR')} / ${(u.cps ?? 0).toLocaleString('fr-FR')}`),
+          r('Attaque', `${c.amin} – ${c.amax}`), r('Défense', c.def), r('Attaque magique', c.mat), r('Défense magique', `${c.mdef} %`),
+          r('Esquive', c.dodge), r('PV · PM', `${u.hp} / ${u.maxHp} · ${u.mp} / ${u.maxMp}`),
+          r('Expérience', need ? `${((u.exp / need) * 100).toFixed(2)} %` : '—'),
         ].join('')}</div>`;
       }
       html += `<button class="rbtn${this.roleMore ? '' : ' on'}" data-m="0" style="left:24px;top:282px">Base</button>`
@@ -283,6 +340,39 @@ export class Windows {
         return `<div class="cskill2${this.ui.activeSkill === type ? ' on' : ''}" data-t="${type}"><img src="/ui/skill/${type}.webp" alt="" onerror="this.style.visibility='hidden'"><div>${esc(name)}<small>niv. ${sk.level}</small></div></div>`;
       }).join('') : '<div class="cw-hint" style="position:static">Aucune compétence pour l\'instant.</div>';
     }
+  }
+
+  /** Attaque, défense… calculées comme le serveur (Character.MinAttack etc.) : force + équipement + bonus « + »
+   *  (cq_itemaddition) + gemmes Dragon (attaque) et Phénix (attaque magique). */
+  combat() {
+    const u = this.ui.u ?? {}, items = this.data.items, add = this.data.addition ?? {};
+    const r = { amin: u.str ?? 0, amax: u.str ?? 0, def: 0, mat: 0, mdef: 0, dodge: 0 };
+    let dragon = 0, phoenix = 0;
+    const gem = (g) => { if (g >= 1 && g <= 3) phoenix += 5 * g; else if (g >= 11 && g <= 13) dragon += 5 * (g - 10); };
+    for (let pos = 1; pos <= 9; pos++) {
+      const it = this.ui.equipped(pos);
+      if (!it) continue;
+      const t = it.itemtype, d = items[t] ?? {}, sub = Math.floor(t / 1000);
+      let key;
+      if (Math.floor(t / 100000) === 4 && sub !== 421) key = Math.floor(t / 100000) * 100000 + (t % 1000) + 44000 - (t % 10);
+      else if (Math.floor(t / 100000) === 5 && sub !== 500) key = Math.floor(t / 100000) * 100000 + (t % 1000) + 55000 - (t % 10);
+      else key = sub * 1000 + (t % 1000) - (t % 10);
+      const a = (it.plus && add[`${key}.${it.plus}`]) || [0, 0, 0, 0, 0, 0, 0];
+      const shield = sub === 900;
+      let amax = (d.amax ?? 0);
+      if (pos === 5 && !shield) amax = Math.floor(amax / 2);
+      let imin = (d.amin ?? 0) + a[0], imax = amax + a[1];
+      if (pos === 5) { imin = Math.floor(imin / 2); imax = Math.floor(imax / 2); }
+      r.amin += imin; r.amax += imax;
+      r.def += (d.def ?? 0) + (sub === 1050 ? 0 : a[2]);
+      r.mat += (d.mat ?? 0) + a[3];
+      r.mdef += (d.mdef ?? 0) + a[4];
+      r.dodge += (d.dodge ?? 0) + a[5];
+      gem(it.gem1); gem(it.gem2);
+    }
+    r.amin = Math.floor(r.amin * (1 + dragon / 100)); r.amax = Math.floor(r.amax * (1 + dragon / 100));
+    r.mat = Math.floor(r.mat * (1 + phoenix / 100));
+    return r;
   }
 
   /** Répartition automatique : complète les caractéristiques jusqu'aux valeurs d'origine de la classe au niveau actuel

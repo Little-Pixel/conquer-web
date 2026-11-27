@@ -306,11 +306,20 @@ function anchorAt(cx, cy) {
   return () => { if (state.mapId !== mapId) return null; const [x, y] = project(cx, cy); return [x, y, (cx + cy) * 10 + 8, 0]; };
 }
 
+// Réglages du panneau Options : volumes, noms, compteur Ko, effets complets ou simples.
+function applyOptions(o) {
+  state.options = o;
+  sound.music.volume = o.music;
+  sound.sfx = o.sfx / 0.6;
+  Actor.simpleFx = o.fx === 'simple';
+  if (state.classic) { state.classic.koHidden = !o.ko; state.classic.renderKo(); }
+}
+
 // Effets au sol liés aux actions (ini/ActionMap3DEffect.ini « <corps><action><sol> ») : poussière de course,
 // éclaboussures dans l'eau, plumes ou sang à la mort. when : 0 = début de l'action, 1 = fin.
 Actor.ground = (a, action, [x, y], when) => {
   const g = effects.cat?.ground;
-  if (!g || a.kind === 'npc' || !mapView.data) return;
+  if (!g || a.kind === 'npc' || !mapView.data || Actor.simpleFx) return;
   const p3 = (v) => String(v).padStart(3, '0');
   const act = p3(action), surf = p3(mapView.surfaceAt(x, y));
   const body = a.kind === 'monster' && a.look ? p3(a.look % 1000) : '999';
@@ -558,6 +567,7 @@ async function enterWorld(mapId, x, y, direction) {
         gm: (text) => state.conn.send(msgTalk({ id: state.user.id, mesh: state.user.mesh, sender: state.user.name, message: text })),
         isAdmin: () => state.admin,
         getPreview: () => ({ cat: state.catalogs, look: state.hero?.lookArgs }),
+        onOptions: (o) => applyOptions(o),
       });
       state.classic = new ClassicBar({
         ui, data: state.data, chat, onChar: (tab) => state.windows.toggleChar(tab),
@@ -567,6 +577,7 @@ async function enterWorld(mapId, x, y, direction) {
         onSound: () => { const on = sound.toggle(); chat(on ? 'Son activé.' : 'Son coupé.', 'sys'); },
         // Compétence XP : sur soi (Superman, Cyclone…) elle part tout de suite ; sinon elle devient la compétence active.
         // Compétence d'un raccourci F1–F10 : sur soi elle part tout de suite, sinon elle devient la compétence active.
+        onOptions: () => state.windows.toggleOptions(),
         onHotSkill: (type) => {
           const m = state.data.magic[type];
           if (m?.target === 2 && m.xp !== 1) castSkill(type, state.hero);
@@ -578,6 +589,7 @@ async function enterWorld(mapId, x, y, direction) {
           else { ui.selectSkill(type); chat('Compétence XP prête : clic droit sur une cible.', 'sys'); }
         },
       });
+      applyOptions(state.windows.opts);
       const setStatus = ui.setStatus.bind(ui);
       ui.setStatus = (u) => {
         setStatus(u); state.classic.status(u); state.windows.renderChar();
@@ -776,6 +788,7 @@ function frame(now) {
   const hero = state.hero;
   if (hero && mapView.data) {
     hero.update(now, project);
+    if (hero.label) hero.label.visible = state.options?.names !== false;
     let [px, py] = project(hero.pos[0], hero.pos[1]);
     const w = innerWidth / zoom, h = innerHeight / zoom;
     const PW = mapView.data.pixelWidth, PH = mapView.data.pixelHeight;
@@ -791,6 +804,7 @@ function frame(now) {
       const far = Math.max(Math.abs(a.pos[0] - hero.pos[0]), Math.abs(a.pos[1] - hero.pos[1])) > VIEW_RANGE;
       a.group.visible = !far;
       if (!far) a.update(now, project);
+      if (a.label && a.kind !== 'monster') a.label.visible = state.options?.names !== false;
       if (a.label && a.kind === 'monster')   // monster names only on hover, like the original client
         a.label.visible = !!hoverCell && Math.abs(a.cell[0] - hoverCell[0]) <= 1 && Math.abs(a.cell[1] - hoverCell[1]) <= 1;
     }
