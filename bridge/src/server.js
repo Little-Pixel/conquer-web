@@ -70,7 +70,7 @@ const httpServer = http.createServer((req, res) => {
   if (!file.startsWith(path.resolve(cfg.staticDir))) { res.writeHead(403).end(); return; }
   const serve = (retry) => fs.readFile(file, async (err, data) => {
     if (!err) {
-      res.writeHead(200, { 'content-type': MIME[path.extname(file)] ?? 'application/octet-stream', 'cache-control': 'public, max-age=3600' }).end(data);
+      res.writeHead(200, { 'content-type': MIME[path.extname(file)] ?? 'application/octet-stream', 'cache-control': /\.(js|html|json)$/.test(file) ? 'no-cache' : 'public, max-age=3600' }).end(data);
       return;
     }
     const m = retry && cfg.clientDir && (rel.match(/^\/c3\/(obj|mot|tex)\/(\d{1,10})\.(json|webp)$/) ?? rel.match(/^\/(icon|mapicon)\/(\d{1,10})\.(webp)$/));

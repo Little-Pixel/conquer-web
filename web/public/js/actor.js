@@ -158,7 +158,9 @@ export class Actor {
     const head = helmet ? C.armet[body * 1e6 + Math.floor(helmet / 10) * 10] : null;
     await attach(head ?? C.armet[body * 1e6 + 119000 + hair], trackOf('v_armet'));
     await attach(C.weapon[right] ?? C.weapon[Math.floor(right / 10) * 10], right ? trackOf('v_r_weapon') : -1);
-    await attach(C.weapon[left] ?? C.weapon[Math.floor(left / 10) * 10], left ? trackOf('v_l_weapon') : -1);
+    // Les flèches (1050xxx) occupent la main gauche côté serveur mais ne s'affichent pas en main.
+    const showLeft = left && Math.floor(left / 1000) !== 1050;
+    await attach(C.weapon[left] ?? C.weapon[Math.floor(left / 10) * 10], showLeft ? trackOf('v_l_weapon') : -1);
     this.setParts(parts);
     this.motionFor = (action) => {
       const w = this.weaponAction;

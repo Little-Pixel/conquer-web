@@ -30,6 +30,12 @@ patch("States/Character.cs", [
      '            return Name.Contains("[PM]") || (Client?.AuthorityLevel ?? 0) >= 3;\n'),
 ])
 
+# Les traces de scripts NPC (« 10645: [10646,0]. type[104]… ») ne s'affichent qu'aux personnages [PM].
+patch("States/GameAction.cs", [
+    ('                if (user?.IsPm() == true)\n                {\n#else',
+     '                if (user?.Name.Contains("[PM]") == true)\n                {\n#else'),
+])
+
 patch("States/Monster.cs", [
     ("            if (await Kernel.ChanceCalcAsync(chanceAdjust))\n",
      "            if (await Kernel.ChanceCalcAsync(Math.Min(100d, chanceAdjust * Rates.Get(\"ARGENT_CHANCE\"))))\n"),

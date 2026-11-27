@@ -76,6 +76,18 @@ function chat(text, cls = '') {
   while (box.children.length > 12) box.firstChild.remove();
 }
 
+// Panneau admin : créé dès qu'on connaît à la fois le statut admin et les données du jeu
+// (les paquets du monde peuvent arriver avant la réponse de connexion).
+function ensureAdmin() {
+  if (!state.admin || !state.data || !state.user || state.adminPanel) return;
+  state.adminPanel = new AdminPanel({
+    data: state.data,
+    sendJson: (obj) => state.conn.sendJson(obj),
+    gm: (text) => state.conn.send(msgTalk({ id: state.user.id, mesh: state.user.mesh, sender: state.user.name, message: text })),
+    where: () => ({ map: state.mapId, x: state.hero?.cell[0] ?? 0, y: state.hero?.cell[1] ?? 0 }),
+  });
+}
+
 async function connect(account, password) {
   state.conn?.close();
   const conn = new Connection(wsUrl);
@@ -84,6 +96,7 @@ async function connect(account, password) {
   conn.addEventListener('close', () => { if (state.conn === conn && state.user) chat('Déconnecté du serveur.', 'sys'); });
   conn.addEventListener('json', (e) => state.adminPanel?.onJson(e.msg));
   state.admin = Boolean((await conn.login(account, password))?.admin);
+  ensureAdmin();
 }
 
 /* ------------------------------------------------------------------ entities */
@@ -402,12 +415,7 @@ async function enterWorld(mapId, x, y, direction) {
       onBuy: (npc, type) => state.conn.send(msgItemEx({ id: npc, command: type, action: ItemAction.ShopPurchase, argument: 1 })),
       onSell: (npc, it) => state.conn.send(msgItemEx({ id: npc, command: it.uid, action: ItemAction.ShopSell })),
     });
-    if (state.admin) state.adminPanel ??= new AdminPanel({
-      data: state.data,
-      sendJson: (obj) => state.conn.sendJson(obj),
-      gm: (text) => state.conn.send(msgTalk({ id: state.user.id, mesh: state.user.mesh, sender: state.user.name, message: text })),
-      where: () => ({ map: state.mapId, x: state.hero?.cell[0] ?? 0, y: state.hero?.cell[1] ?? 0 }),
-    });
+    ensureAdmin();
     for (const it of state.pendingItems ?? []) state.ui.setItem(it);
     for (const sk of state.pendingSkills ?? []) state.ui.setSkill(sk.magic, sk.level, sk.exp);
     state.pendingItems = state.pendingSkills = null;
