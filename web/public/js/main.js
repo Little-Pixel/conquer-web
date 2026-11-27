@@ -1,0 +1,590 @@
+import * as THREE from '../vendor/three.module.js';
+import { Connection } from './net.js';
+import { T, Action, Interact, ItemAction, Attr, msgAction, msgRegister, msgTalk, msgWalk, msgInteract, msgNpc, msgDialogAnswer, msgItem, msgItemEx, msgMapItem, professionName } from './packets.js';
+import { UI } from './ui.js';
+import { Sound } from './sound.js';
+import { MapView } from './mapview.js';
+import { Actor, ACT, DX, DY, dirTo } from './actor.js';
+import { findPath } from './path.js';
+
+const $ = (id) => document.getElementById(id);
+const wsUrl = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`;
+const VIEW_RANGE = 22;
+
+/* ------------------------------------------------------------------ rendering */
+const canvas = $('game');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x000000);
+const camera = new THREE.OrthographicCamera(0, 1, 0, -1, 0.1, 5000);
+camera.position.z = 2000;
+const mapView = window.__mapView = new MapView(scene);
+let zoom = 1;
+let view = { left: 0, right: 1, top: 0, bottom: 1 };
+
+const resize = () => renderer.setSize(innerWidth, innerHeight, false);
+addEventListener('resize', resize);
+resize();
+canvas.addEventListener('wheel', (e) => { zoom = Math.min(2, Math.max(0.5, zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1))); }, { passive: true });
+
+/* ------------------------------------------------------------------ state */
+const state = window.__state = {
+  conn: null, user: null, hero: null, catalogs: null, mapId: 0,
+  entities: new Map(), equip: {}, account: '', password: '', portalLock: false,
+};
+const project = (x, y) => mapView.project(x, y);
+const sound = new Sound();
+state.ground = new Map();       // ground items: id -> {itemtype, x, y, mesh}
+const groundGeo = new THREE.PlaneGeometry(1, 1);
+const groundTex = new Map();
+function groundTexture(type) {
+  if (!groundTex.has(type)) {
+    const t = new THREE.TextureLoader().load(`/mapicon/${type}.webp`);
+    t.colorSpace = THREE.SRGBColorSpace;
+    groundTex.set(type, t);
+  }
+  return groundTex.get(type);
+}
+function addGroundItem(p) {
+  removeGroundItem(p.id);
+  const mesh = new THREE.Mesh(groundGeo, new THREE.MeshBasicMaterial({ map: groundTexture(p.itemtype), transparent: true, depthTest: false }));
+  const [x, y] = project(p.x, p.y);
+  mesh.position.set(x, -y, 0);
+  mesh.scale.set(48, 48, 1);
+  mesh.renderOrder = (p.x + p.y) * 10 + 1;
+  scene.add(mesh);
+  state.ground.set(p.id, { ...p, mesh });
+}
+function removeGroundItem(id) {
+  const g = state.ground.get(id);
+  if (!g) return;
+  scene.remove(g.mesh); g.mesh.material.dispose();
+  state.ground.delete(id);
+}
+function clearGround() { for (const id of [...state.ground.keys()]) removeGroundItem(id); }
+
+function show(id) { for (const s of document.querySelectorAll('.screen')) s.classList.toggle('active', s.id === id); }
+
+function chat(text, cls = '') {
+  const box = $('chat');
+  const d = document.createElement('div');
+  d.textContent = text; if (cls) d.className = cls;
+  box.appendChild(d);
+  while (box.children.length > 12) box.firstChild.remove();
+}
+
+async function connect(account, password) {
+  state.conn?.close();
+  const conn = new Connection(wsUrl);
+  state.conn = conn;
+  conn.addEventListener('packet', (e) => onPacket(e.packet).catch((err) => console.error(err)));
+  conn.addEventListener('close', () => { if (state.conn === conn && state.user) chat('Déconnecté du serveur.', 'sys'); });
+  await conn.login(account, password);
+}
+
+/* ------------------------------------------------------------------ entities */
+function removeEntity(id, force = false) {
+  const a = state.entities.get(id);
+  if (!a) return;
+  if (a.dead && !force && !a.removing) { a.removing = true; setTimeout(() => removeEntity(id, true), 1600); return; }
+  if (a.removing && !force) return;
+  scene.remove(a.group);
+  a.dispose();
+  state.entities.delete(id);
+}
+
+function clearEntities() { for (const id of [...state.entities.keys()]) removeEntity(id, true); clearGround(); }
+
+async function spawn(p, kind) {
+  let a = state.entities.get(p.id);
+  if (a) {                                     // already known: resync position
+    const d = Math.max(Math.abs(a.cell[0] - p.x), Math.abs(a.cell[1] - p.y));
+    if (d > 2) a.teleport(p.x, p.y);
+    if (kind === 'monster') { a.setHp(p.monsterLife); if (a.dead && p.monsterLife > 0) a.revive(); }
+    return;
+  }
+  a = new Actor(state.catalogs, {
+    id: p.id, kind, name: p.name, x: p.x, y: p.y, direction: p.direction ?? 0,
+    labelColor: kind === 'monster' ? '#ffd27a' : kind === 'npc' ? '#9fe3ff' : '#ffffff',
+  });
+  state.entities.set(p.id, a);
+  scene.add(a.group);
+  try {
+    if (kind === 'player') await a.setPlayerLook({ lookface: p.mesh % 10000, hair: p.hair, helmet: p.helmet, armor: p.armor, garment: p.garment, right: p.right, left: p.left });
+    else if (kind === 'monster') {
+      a.setHp(p.monsterLife, state.data?.monsters[p.name]?.life);
+      await a.setMonsterLook(p.mesh % 10000);
+    }
+    else await a.setNpcLook(p.lookface);
+  } catch (e) { console.warn('modèle', kind, p.id, e.message); }
+}
+
+/* ------------------------------------------------------------------ packets */
+async function onPacket(p) {
+  switch (p.type) {
+    case T.MsgTalk:
+      if (p.channel === 2100 || p.channel === 2101) {
+        if (p.message === 'NEW_ROLE') { show('create'); $('cname').focus(); }
+        else if (p.message === 'ANSWER_OK' && p.channel === 2100) await connect(state.account, state.password);
+        else if (p.message !== 'ANSWER_OK') { $('create-error').textContent = p.message; $('create-btn').disabled = false; }
+      } else if (p.message && p.message.charCodeAt(0) >= 32) {   // skip GM debug traces
+        chat(p.sender && p.sender !== 'SYSTEM' ? `${p.sender} : ${p.message}` : p.message, p.sender === 'SYSTEM' ? 'sys' : '');
+      }
+      break;
+    case T.MsgUserInfo:
+      state.user = { ...p, maxHp: p.hp, maxMp: p.mp, className: professionName(p.profession) };
+      show(null);
+      $('loading').style.display = 'flex';
+      state.conn.send(msgAction({ id: p.id, action: Action.LoginSpawn }));
+      break;
+    case T.MsgItemInfo:
+      state.ui?.setItem(p) ?? (state.pendingItems ??= []).push(p);
+      syncEquipment();
+      break;
+    case T.MsgItem:
+      if (!state.ui) break;
+      if (p.action === ItemAction.EquipmentWear) state.ui.moveItem(p.id, p.command);
+      else if (p.action === ItemAction.EquipmentRemove) state.ui.moveItem(p.id, 0);
+      else if (p.action === ItemAction.InventoryRemove) state.ui.removeItem(p.id);
+      syncEquipment();
+      break;
+    case T.MsgUserAttrib:
+      onAttributes(p);
+      break;
+    case T.MsgInteract:
+      onInteract(p);
+      break;
+    case T.MsgMagicEffect: {
+      const att = actorById(p.attacker);
+      if (att) { att.playOnce(ACT.attack); if (p.targets[0]) faceTo(att, p.targets[0].id); }
+      for (const t of p.targets) hit(t.id, t.damage);
+      break;
+    }
+    case T.MsgMapItem:
+      if (p.mode === 1) addGroundItem(p);
+      else if (p.mode === 2 || p.mode === 3) removeGroundItem(p.id);
+      break;
+    case T.MsgMagicInfo:
+      state.ui?.setSkill(p.magic, p.level, p.exp) ?? (state.pendingSkills ??= []).push(p);
+      break;
+    case T.MsgTaskDialog:
+      state.ui?.dialogPacket(p);
+      break;
+    case T.MsgAction:
+      await onAction(p);
+      break;
+    case T.MsgPlayer:
+      if (state.hero && p.id !== state.user.id) await spawn(p, p.id >= 1000000 ? 'player' : 'monster');
+      break;
+    case T.MsgNpcInfo:
+    case T.MsgNpcInfoEx:
+      if (state.hero) await spawn(p, 'npc');
+      break;
+    case T.MsgWalk: {
+      if (p.id === state.user?.id) break;
+      const a = state.entities.get(p.id);
+      if (!a) break;
+      const last = a.steps.length ? a.steps[a.steps.length - 1].to : a.cell;
+      const n = p.mode >= 20 && p.mode <= 27 ? 2 : 1;
+      a.queueMove([last[0] + DX[p.direction] * n, last[1] + DY[p.direction] * n], { run: p.mode >= 1 });
+      break;
+    }
+  }
+}
+
+async function onAction(p) {
+  const hero = state.hero, me = state.user?.id;
+  switch (p.action) {
+    case Action.LoginSpawn:
+      await enterWorld(p.command, p.x, p.y, p.direction);
+      break;
+    case Action.MapTeleport:
+      if (p.id === me) await changeMap(p.command, p.x, p.y, p.direction);
+      break;
+    case Action.Kickback:
+      if (p.id === me && hero) hero.teleport(p.x, p.y);
+      else state.entities.get(p.id)?.teleport(p.x, p.y);
+      break;
+    case Action.RemoveEntity:
+      removeEntity(p.id);
+      break;
+    case Action.MapJump:
+      if (p.id !== me) {
+        const a = state.entities.get(p.id);
+        const tx = p.command & 0xffff, ty = p.command >>> 16;
+        if (a) a.queueMove(tx || ty ? [tx, ty] : [p.x, p.y], { jump: true });
+      }
+      break;
+  }
+}
+
+/* ------------------------------------------------------------------ combat */
+const actorById = (id) => (id === state.user?.id ? state.hero : state.entities.get(id));
+
+function faceTo(actor, targetId) {
+  const t = actorById(targetId);
+  if (!t || t === actor) return;
+  const dx = t.cell[0] - actor.cell[0], dy = t.cell[1] - actor.cell[1];
+  if (dx || dy) actor.direction = dirTo(dx, dy);
+}
+
+function toScreen(actor) {
+  const [wx, wy] = actor.screen ?? project(...actor.pos);
+  return [(wx - view.left) * innerWidth / (view.right - view.left), (wy - view.top) * innerHeight / (view.bottom - view.top)];
+}
+
+function hit(id, damage) {
+  const t = actorById(id);
+  if (!t) return;
+  const [sx, sy] = toScreen(t);
+  state.ui?.damage(sx, sy, damage, id === state.user.id ? '#ff6a5a' : undefined);
+  if (damage > 0) t.playOnce(ACT.hurt);
+  if (t !== state.hero && t.hp != null) t.setHp(t.hp - damage);
+}
+
+function onInteract(p) {
+  if (p.action === Interact.Attack || p.action === Interact.Shoot) {
+    const att = actorById(p.sender);
+    if (att) { att.playOnce(ACT.attack); faceTo(att, p.target); }
+    if (att === state.hero || p.target === state.user?.id) sound.play(`sound/attack00${1 + (p.data % 5)}.wav`, 0.35);
+    hit(p.target, p.data);
+  } else if (p.action === Interact.Kill) {
+    const t = actorById(p.target);
+    if (t) t.die();
+    if (p.target === state.user?.id) { state.ui?.setDead(true); chat('Vous avez été vaincu.', 'sys'); }
+    if (state.attackTarget === p.target) state.attackTarget = 0;
+  }
+}
+
+function onAttributes(p) {
+  if (p.id !== state.user?.id) {
+    const a = state.entities.get(p.id);
+    for (const [type, v] of p.attrs) if (type === Attr.Hp && a) a.setHp(v);
+    return;
+  }
+  const u = state.user;
+  for (const [type, v] of p.attrs) {
+    if (type === Attr.Hp) { u.hp = v; if (v > u.maxHp) u.maxHp = v; }
+    else if (type === Attr.MaxHp) u.maxHp = v;
+    else if (type === Attr.Mp) { u.mp = v; if (v > u.maxMp) u.maxMp = v; }
+    else if (type === Attr.MaxMp) u.maxMp = v;
+    else if (type === Attr.Money) { if (v > u.silver && state.hero) sound.play('sound/dropmoney.wav', 0.4); u.silver = v; }
+    else if (type === Attr.Exp) u.exp = v;
+    else if (type === Attr.Level) { if (v > u.level) { chat(`Niveau ${v} atteint !`, 'sys'); sound.play('sound/levelup.wav'); } u.level = v; }
+  }
+  if (state.hero) {
+    if (u.hp <= 0 && !state.hero.dead) { state.hero.die(); state.ui?.setDead(true); }
+    else if (u.hp > 0 && state.hero.dead) { state.hero.revive(); state.ui?.setDead(false); }
+  }
+  state.ui?.setStatus(u);
+}
+
+function syncEquipment() {
+  if (!state.ui) return;
+  const e = {};
+  for (const pos of [1, 3, 4, 5, 9]) e[pos] = state.ui.equipped(pos)?.itemtype ?? 0;
+  if (JSON.stringify(e) === JSON.stringify(state.equip)) return;
+  state.equip = e;
+  refreshHeroLook();
+}
+
+function attackRange() {
+  const right = state.equip[4] ?? 0;
+  return Math.floor(right / 1000) === 500 ? 10 : 1;
+}
+
+/** Walk next to `target` (within range) then run `then()`. */
+function approach(target, range, then) {
+  const hero = state.hero;
+  const start = hero.step ? hero.step.to : hero.cell;
+  const dist = Math.max(Math.abs(target.cell[0] - start[0]), Math.abs(target.cell[1] - start[1]));
+  hero.steps.length = 0;
+  if (dist <= range) { hero.onArrive = null; then(); hero.onArrive = checkPortal; return; }
+  let best = null;
+  for (let dx = -range; dx <= range; dx++) for (let dy = -range; dy <= range; dy++) {
+    const c = [target.cell[0] + dx, target.cell[1] + dy];
+    if (!mapView.walkable(...c)) continue;
+    const d = Math.max(Math.abs(c[0] - start[0]), Math.abs(c[1] - start[1]));
+    if (!best || d < best.d) best = { c, d };
+  }
+  const path = best && findPath(mapView, start, best.c, 80);
+  if (!path) return;
+  for (const c of path) hero.queueMove(c, { run: path.length > 2 });
+  hero.onArrive = () => { hero.onArrive = checkPortal; then(); };
+  if (!path.length) hero.onArrive();
+}
+
+function attack(target) {
+  state.attackTarget = target.id;
+  approach(target, attackRange(), () => {
+    const bow = attackRange() > 1;
+    faceTo(state.hero, target.id);
+    state.conn.send(msgInteract({ sender: state.user.id, target: target.id, x: target.cell[0], y: target.cell[1], action: bow ? Interact.Shoot : Interact.Attack }));
+  });
+}
+
+function castSkill(type, target, cell) {
+  const m = state.data.magic[type];
+  const range = Math.max(1, m?.range ?? 8);
+  const go = () => {
+    const [x, y] = target ? target.cell : cell;
+    if (target) faceTo(state.hero, target.id);
+    state.conn.send(msgInteract({ sender: state.user.id, target: target?.id ?? 0, x, y, action: Interact.MagicAttack, magic: type }));
+  };
+  if (target && target !== state.hero) approach(target, range, go); else go();
+}
+
+function talkTo(npc) {
+  const goods = state.data.shops[npc.id];
+  approach(npc, 3, () => {
+    faceTo(state.hero, npc.id);
+    if (goods) state.ui.openShop(npc, goods);
+    else state.conn.send(msgNpc(npc.id));
+  });
+}
+
+function pickUp(item) {
+  approach({ cell: [item.x, item.y] }, 0, () => {
+    state.conn.send(msgMapItem({ id: item.id, x: item.x, y: item.y }));
+    sound.play('sound/dropitem.wav', 0.4);
+  });
+}
+
+function pickEntity(cell) {
+  let best = null;
+  for (const a of state.entities.values()) {
+    if (a.dead || !a.group.visible) continue;
+    const d = Math.max(Math.abs(a.cell[0] - cell[0]), Math.abs(a.cell[1] - cell[1]));
+    if (d <= 1 && (!best || d < best.d || (d === best.d && a.kind === 'monster'))) best = { a, d };
+  }
+  return best?.a ?? null;
+}
+
+/* ------------------------------------------------------------------ hero */
+let lookTimer = 0;
+function refreshHeroLook() {
+  clearTimeout(lookTimer);
+  lookTimer = setTimeout(async () => {
+    if (!state.hero || !state.user) return;
+    const e = state.equip;
+    try {
+      await state.hero.setPlayerLook({ lookface: state.user.mesh % 10000, hair: state.user.hair, helmet: e[1], armor: e[3], right: e[4], left: e[5], garment: e[9] });
+    } catch (err) { console.warn('équipement', err.message); }
+  }, 200);
+}
+
+async function loadMap(mapId) {
+  $('loading').style.display = 'flex';
+  $('loading').textContent = 'Chargement de la carte…';
+  clearEntities();
+  await mapView.load(mapId);
+  state.mapId = mapId;
+  state.portalLock = false;
+  $('loading').style.display = 'none';
+}
+
+async function enterWorld(mapId, x, y, direction) {
+  const u = state.user;
+  try {
+    state.catalogs ??= await fetch('/c3/catalogs.json').then((r) => r.json());
+    state.data ??= await fetch('/data/game.json').then((r) => r.json());
+    state.ui ??= new UI({
+      data: state.data,
+      onUse: (it, slot) => state.conn.send(msgItem({ id: it.uid, command: slot, action: ItemAction.InventoryEquip })),
+      onUnequip: (it, pos) => state.conn.send(msgItem({ id: it.uid, command: pos, action: ItemAction.EquipmentRemove })),
+      onSkill: (type) => castSkill(type, state.hero),
+      onAnswer: (option, text) => state.conn.send(msgDialogAnswer({ option, text })),
+      onRevive: () => state.conn.send(msgAction({ id: state.user.id, action: Action.CharacterRevive })),
+      onBuy: (npc, type) => state.conn.send(msgItemEx({ id: npc, command: type, action: ItemAction.ShopPurchase, argument: 1 })),
+      onSell: (npc, it) => state.conn.send(msgItemEx({ id: npc, command: it.uid, action: ItemAction.ShopSell })),
+    });
+    for (const it of state.pendingItems ?? []) state.ui.setItem(it);
+    for (const sk of state.pendingSkills ?? []) state.ui.setSkill(sk.magic, sk.level, sk.exp);
+    state.pendingItems = state.pendingSkills = null;
+    await loadMap(mapId);
+    const hero = new Actor(state.catalogs, { id: u.id, kind: 'player', name: u.name, x, y, direction: direction % 8 });
+    await hero.setPlayerLook({ lookface: u.mesh % 10000, hair: u.hair });
+    hero.onStep = (s) => {
+      if (s.jump) return;
+      const d = dirTo(s.to[0] - s.from[0], s.to[1] - s.from[1]);
+      state.conn.send(msgWalk({ id: u.id, direction: d, mode: s.run ? 1 : 0 }));
+    };
+    hero.onArrive = checkPortal;
+    scene.add(hero.group);
+    state.hero = hero;
+  } catch (e) {
+    $('loading').style.display = 'flex';
+    $('loading').textContent = `Erreur : ${e.message}`;
+    return;
+  }
+  for (const a of [Action.LoginInventory, Action.LoginRelationships, Action.LoginProficiencies, Action.LoginSpells, Action.LoginGuild, Action.LoginComplete])
+    state.conn.send(msgAction({ id: u.id, action: a }));
+  $('hud').style.display = 'block';
+  $('chat').style.display = 'block';
+  state.ui.setStatus(u);
+  syncEquipment();
+}
+
+async function changeMap(mapId, x, y, direction) {
+  const hero = state.hero;
+  if (mapId !== state.mapId) {
+    try { await loadMap(mapId); }
+    catch { chat(`Carte ${mapId} pas encore exportée.`, 'sys'); $('loading').style.display = 'none'; }
+  }
+  hero.teleport(x, y);
+  hero.direction = direction % 8;
+  state.portalLock = false;
+}
+
+function checkPortal() {
+  const hero = state.hero, m = mapView.data;
+  if (!hero || !m || state.portalLock) return;
+  const [x, y] = hero.cell;
+  if (m.portals.some((p) => Math.abs(p.x - x) <= 1 && Math.abs(p.y - y) <= 1)) {
+    state.portalLock = true;
+    state.conn.send(msgAction({ id: state.user.id, action: Action.MapPortal, x, y }));
+    setTimeout(() => { state.portalLock = false; }, 3000);
+  }
+}
+
+/* ------------------------------------------------------------------ input */
+function cellAt(clientX, clientY) {
+  const wx = view.left + (clientX / innerWidth) * (view.right - view.left);
+  const wy = view.top + (clientY / innerHeight) * (view.bottom - view.top);
+  const [cx, cy] = mapView.unproject(wx, wy);
+  return [Math.round(cx), Math.round(cy)];
+}
+
+canvas.addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  const hero = state.hero, skill = state.ui?.activeSkill;
+  if (!hero || hero.dead || !skill) return;
+  const cell = cellAt(e.clientX, e.clientY);
+  const ent = pickEntity(cell);
+  castSkill(skill, ent && ent.kind !== 'npc' ? ent : null, cell);
+});
+
+let hoverCell = null;
+canvas.addEventListener('mousemove', (e) => { if (state.hero) hoverCell = cellAt(e.clientX, e.clientY); });
+
+canvas.addEventListener('mousedown', (e) => {
+  const hero = state.hero;
+  if (!hero || e.button !== 0) return;
+  state.ui?.closeDialog();
+  if (state.ui?.shopNpc) state.ui.closeShop();
+  const target = cellAt(e.clientX, e.clientY);
+  if (hero.dead) return;
+  const ent = pickEntity(target);
+  const near = (g, r) => Math.abs(g.x - target[0]) <= r && Math.abs(g.y - target[1]) <= r;
+  const loot = [...state.ground.values()].find((g) => near(g, 0)) ?? (!ent && [...state.ground.values()].find((g) => near(g, 1)));
+  if (loot) { pickUp(loot); return; }
+  if (ent?.kind === 'monster') { attack(ent); return; }
+  if (ent?.kind === 'npc') { talkTo(ent); return; }
+  state.attackTarget = 0;
+  hero.onArrive = checkPortal;
+  if (!mapView.walkable(...target)) return;
+  hero.steps.length = 0;                           // drop queued steps, finish the current one
+  const start = hero.step ? hero.step.to : hero.cell;
+  if (e.ctrlKey || e.shiftKey) {
+    const dist = Math.max(Math.abs(target[0] - start[0]), Math.abs(target[1] - start[1]));
+    if (dist === 0 || dist > 16) return;
+    state.conn.send(msgAction({ id: state.user.id, action: Action.MapJump, command: (target[1] << 16) | target[0], x: start[0], y: start[1], direction: hero.direction }));
+    hero.queueMove(target, { jump: true });
+    sound.play('sound/jump.wav', 0.4);
+    return;
+  }
+  const path = findPath(mapView, start, target, 80);
+  if (!path) return;
+  const run = path.length > 2;
+  for (const c of path) hero.queueMove(c, { run });
+});
+
+// Chat: Enter opens the input, Enter again sends (GM commands start with '/').
+addEventListener('keydown', (e) => {
+  const input = $('chat-input');
+  if (e.key !== 'Enter' || !state.hero) return;
+  if (document.activeElement !== input) { input.style.display = 'block'; input.focus(); e.preventDefault(); return; }
+  const text = input.value.trim();
+  input.value = '';
+  input.style.display = 'none';
+  input.blur();
+  if (!text) return;
+  state.conn.send(msgTalk({ id: state.user.id, mesh: state.user.mesh, sender: state.user.name, message: text }));
+  if (!text.startsWith('/')) chat(`${state.user.name} : ${text}`);
+});
+
+/* ------------------------------------------------------------------ minimap */
+const mini = { img: null, id: 0 };
+function drawMinimap() {
+  const m = mapView.data;
+  if (!m) return;
+  if (mini.id !== m.id) { mini.id = m.id; mini.img = new Image(); mini.img.src = `/maps/${m.id}.mini.webp`; $('minimap').style.display = 'block'; }
+  const c = $('minimap-c'), ctx = c.getContext('2d');
+  const [hx, hy] = project(...state.hero.pos);
+  const S = 16, ox = hx / S - c.width / 2, oy = hy / S - c.height / 2;
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, c.width, c.height);
+  if (mini.img.complete && mini.img.naturalWidth) ctx.drawImage(mini.img, -ox, -oy);
+  const dot = (cx, cy, color, r = 2) => { const [x, y] = project(cx, cy); ctx.fillStyle = color; ctx.fillRect(x / S - ox - r, y / S - oy - r, r * 2, r * 2); };
+  for (const p of m.portals) dot(p.x, p.y, '#b46bff', 3);
+  for (const g of state.ground.values()) dot(g.x, g.y, '#ffe27a', 1.5);
+  for (const a of state.entities.values()) if (!a.dead) dot(a.pos[0], a.pos[1], a.kind === 'monster' ? '#ff4a3a' : a.kind === 'npc' ? '#5ac8ff' : '#ffffff', 1.5);
+  dot(state.hero.pos[0], state.hero.pos[1], '#4dff6a', 2.5);
+}
+$('sound-btn').onclick = () => { $('sound-btn').style.opacity = sound.toggle() ? 1 : 0.4; };
+
+/* ------------------------------------------------------------------ frame loop */
+function frame(now) {
+  requestAnimationFrame(frame);
+  const hero = state.hero;
+  if (hero && mapView.data) {
+    hero.update(now, project);
+    const [px, py] = project(hero.pos[0], hero.pos[1]);
+    const w = innerWidth / zoom, h = innerHeight / zoom;
+    view = { left: px - w / 2, right: px + w / 2, top: py - h / 2, bottom: py + h / 2 };
+    camera.left = view.left; camera.right = view.right; camera.top = -view.top; camera.bottom = -view.bottom;
+    camera.updateProjectionMatrix();
+    mapView.update(view, now);
+    for (const a of state.entities.values()) {
+      const far = Math.max(Math.abs(a.pos[0] - hero.pos[0]), Math.abs(a.pos[1] - hero.pos[1])) > VIEW_RANGE;
+      a.group.visible = !far;
+      if (!far) a.update(now, project);
+      if (a.label && a.kind === 'monster')   // monster names only on hover, like the original client
+        a.label.visible = !!hoverCell && Math.abs(a.cell[0] - hoverCell[0]) <= 1 && Math.abs(a.cell[1] - hoverCell[1]) <= 1;
+    }
+    drawMinimap();
+    sound.updateMusic(state.mapId, hero.cell[0], hero.cell[1]);
+    $('hud-pos').textContent = `Carte ${state.mapId} · (${hero.cell[0]}, ${hero.cell[1]}) · ${state.entities.size} entités`;
+  }
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(frame);
+
+/* ------------------------------------------------------------------ forms */
+$('login-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('login-error').textContent = '';
+  $('login-btn').disabled = true;
+  state.account = $('user').value.trim();
+  state.password = $('pass').value;
+  try { await connect(state.account, state.password); }
+  catch (err) { $('login-error').textContent = err.message; }
+  finally { $('login-btn').disabled = false; }
+});
+
+for (const group of ['bodies', 'classes']) {
+  $(group).addEventListener('click', (e) => {
+    const c = e.target.closest('.choice'); if (!c) return;
+    for (const x of $(group).children) x.classList.toggle('on', x === c);
+  });
+}
+
+$('create-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  $('create-error').textContent = '';
+  $('create-btn').disabled = true;
+  const body = Number($('bodies').querySelector('.on').dataset.v);
+  const profession = Number($('classes').querySelector('.on').dataset.v);
+  state.conn.send(msgRegister({ account: state.account, name: $('cname').value.trim(), body, profession }));
+});

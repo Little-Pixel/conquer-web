@@ -1,0 +1,216 @@
+// HTML overlays: status bars, inventory/equipment, skill bar, NPC dialogs, floating damage.
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+export const SLOT_NAMES = { 1: 'Casque', 2: 'Collier', 3: 'Armure', 4: 'Main droite', 5: 'Main gauche', 6: 'Anneau', 8: 'Bottes', 9: 'Costume' };
+
+/** Equipment slot for an item type (0 = consumable / not equippable). */
+export function slotFor(type) {
+  const t = Math.floor(type / 1000);
+  if ((t >= 111 && t <= 118) || t === 123 || t === 141 || t === 142 || t === 143) return 1;
+  if (t === 120 || t === 121) return 2;
+  if (t >= 130 && t <= 139) return 3;
+  if (t === 150 || t === 151 || t === 152) return 6;
+  if (t === 160) return 8;
+  if (t >= 181 && t <= 194) return 9;
+  if (t === 900 || t === 1050) return 5;                     // shields, arrows
+  if ((t >= 400 && t <= 699) || t === 500 || t === 601) return 4;
+  return 0;
+}
+
+export class UI {
+  constructor({ data, onUse, onUnequip, onSkill, onAnswer, onRevive, onBuy, onSell }) {
+    this.data = data;
+    this.items = new Map();        // uid -> item
+    this.skills = new Map();       // magic type -> {level, exp}
+    this.activeSkill = 0;
+    Object.assign(this, { onUse, onUnequip, onSkill, onAnswer, onRevive, onBuy, onSell });
+    this.shopNpc = 0;
+    $('shop-close').onclick = () => this.closeShop();
+    this.dialog = null;
+    $('inv-btn').onclick = () => this.toggleInventory();
+    $('inv-close').onclick = () => this.toggleInventory(false);
+    $('revive-btn').onclick = () => this.onRevive();
+    addEventListener('keydown', (e) => {
+      if (document.activeElement?.tagName === 'INPUT') return;
+      if (e.key === 'i' || e.key === 'I') this.toggleInventory();
+      const f = /^F(\d+)$/.exec(e.key);
+      if (f) { e.preventDefault(); const k = [...this.skills.keys()][Number(f[1]) - 1]; if (k) this.selectSkill(k); }
+    });
+  }
+
+  itemName(type) { return this.data.items[type]?.n ?? `Objet ${type}`; }
+
+  /* ---------------------------------------------------------------- status */
+  setStatus(u) {
+    this.u = u;
+    const need = this.data.levexp[u.level] ?? 0;
+    $('hud-name').textContent = u.name;
+    $('hud-info').textContent = `${u.className} · niveau ${u.level} · ${u.silver.toLocaleString('fr-FR')} argent`;
+    const bar = (id, v, max, label) => {
+      $(id).style.width = `${max ? Math.min(100, (v / max) * 100) : 0}%`;
+      $(`${id}-t`).textContent = label;
+    };
+    bar('hp', u.hp, u.maxHp, `PV ${u.hp} / ${u.maxHp}`);
+    bar('mp', u.mp, u.maxMp, `PM ${u.mp} / ${u.maxMp}`);
+    bar('xp', u.exp, need, need ? `XP ${((u.exp / need) * 100).toFixed(1)} %` : 'XP');
+  }
+
+  /* ---------------------------------------------------------------- items */
+  setItem(it) { this.items.set(it.uid, it); this.renderInventory(); }
+  removeItem(uid) { this.items.delete(uid); this.renderInventory(); }
+  moveItem(uid, position) { const it = this.items.get(uid); if (it) { it.position = position; this.renderInventory(); } }
+  equipped(pos) { for (const it of this.items.values()) if (it.position === pos) return it; return null; }
+
+  toggleInventory(force) {
+    const w = $('inventory');
+    const open = force ?? w.style.display !== 'block';
+    w.style.display = open ? 'block' : 'none';
+    if (open) this.renderInventory();
+  }
+
+  tooltip(it) {
+    const d = this.data.items[it.itemtype] ?? {};
+    const parts = [this.itemName(it.itemtype) + (it.plus ? ` (+${it.plus})` : '')];
+    if (d.lv) parts.push(`Niveau requis : ${d.lv}`);
+    if (d.amax) parts.push(`Attaque : ${d.amin}–${d.amax}`);
+    if (d.def) parts.push(`Défense : ${d.def}`);
+    if (d.hp) parts.push(`Rend ${d.hp} PV`);
+    if (d.mp) parts.push(`Rend ${d.mp} PM`);
+    if (it.amountLimit > 1 && it.amount) parts.push(`Quantité : ${it.amount}`);
+    return parts.join('\n');
+  }
+
+  renderInventory() {
+    if ($('inventory').style.display !== 'block') return;
+    const bag = [...this.items.values()].filter((i) => i.position === 0);
+    const grid = $('inv-grid');
+    grid.innerHTML = '';
+    for (let i = 0; i < 40; i++) {
+      const it = bag[i];
+      const cell = document.createElement('div');
+      cell.className = 'slot';
+      if (it) {
+        cell.innerHTML = `<img src="/icon/${it.itemtype}.webp" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{textContent:'?'}))">`;
+        cell.title = this.tooltip(it) + '\n\nClic : utiliser / équiper';
+        cell.title = this.tooltip(it) + (this.shopNpc ? `\n\nClic : vendre (${Math.floor((this.data.items[it.itemtype]?.p ?? 0) / 3)} argent)` : '\n\nClic : utiliser / équiper');
+        cell.onclick = () => (this.shopNpc ? this.onSell(this.shopNpc, it) : this.onUse(it, slotFor(it.itemtype)));
+      }
+      grid.appendChild(cell);
+    }
+    const eq = $('inv-equip');
+    eq.innerHTML = '';
+    for (const [pos, name] of Object.entries(SLOT_NAMES)) {
+      const it = this.equipped(Number(pos));
+      const cell = document.createElement('div');
+      cell.className = 'slot eq';
+      cell.innerHTML = it ? `<img src="/icon/${it.itemtype}.webp" alt="">` : `<span>${name}</span>`;
+      cell.title = it ? this.tooltip(it) + '\n\nClic : retirer' : name;
+      if (it) cell.onclick = () => this.onUnequip(it, Number(pos));
+      eq.appendChild(cell);
+    }
+  }
+
+  /* ---------------------------------------------------------------- shop */
+  openShop(npc, goods) {
+    this.shopNpc = npc.id;
+    $('shop-name').textContent = npc.name;
+    const grid = $('shop-grid');
+    grid.innerHTML = '';
+    for (const [type] of goods) {
+      const d = this.data.items[type] ?? {};
+      const cell = document.createElement('div');
+      cell.className = 'slot';
+      cell.innerHTML = `<img src="/icon/${type}.webp" alt="">`;
+      cell.title = `${this.itemName(type)}\nPrix : ${(d.p ?? 0).toLocaleString('fr-FR')} argent` + (d.lv ? `\nNiveau requis : ${d.lv}` : '') + '\n\nClic : acheter';
+      cell.onclick = () => this.onBuy(npc.id, type);
+      grid.appendChild(cell);
+    }
+    $('shop').style.display = 'block';
+    this.toggleInventory(true);
+  }
+
+  closeShop() { this.shopNpc = 0; $('shop').style.display = 'none'; this.renderInventory(); }
+
+  /* ---------------------------------------------------------------- skills */
+  setSkill(type, level, exp) {
+    this.skills.set(type, { level, exp });
+    this.renderSkills();
+  }
+
+  selectSkill(type) {
+    this.activeSkill = this.activeSkill === type ? 0 : type;
+    this.renderSkills();
+  }
+
+  renderSkills() {
+    const bar = $('skills');
+    bar.innerHTML = '';
+    let i = 1;
+    for (const [type, s] of this.skills) {
+      const m = this.data.magic[type];
+      const b = document.createElement('button');
+      b.className = 'skill' + (this.activeSkill === type ? ' on' : '');
+      b.innerHTML = `<small>F${i++}</small>${esc(m?.n ?? type)}<small>niv. ${s.level}</small>`;
+      b.title = 'Sélectionner, puis clic droit sur une cible ou un point du sol';
+      b.onclick = () => this.selectSkill(type);
+      bar.appendChild(b);
+    }
+    bar.style.display = this.skills.size ? 'flex' : 'none';
+  }
+
+  /* ---------------------------------------------------------------- NPC dialog */
+  dialogPacket(p) {
+    // 4 = avatar, 1 = text, 2 = option, 3 = input, 100 = show
+    this.dialog ??= { text: [], options: [], avatar: 0 };
+    if (p.interaction === 4) this.dialog.avatar = p.data;
+    else if (p.interaction === 1) this.dialog.text.push(p.text);
+    else if (p.interaction === 2) this.dialog.options.push({ index: p.option, text: p.text });
+    else if (p.interaction === 3) this.dialog.options.push({ index: p.option, text: p.text, input: true });
+    else if (p.interaction === 100) this.showDialog();
+  }
+
+  showDialog() {
+    const d = this.dialog;
+    this.dialog = null;
+    if (!d) return;
+    const w = $('dialog');
+    w.innerHTML = `<div class="dlg-text">${d.text.map(esc).join(' ').replace(/~/g, ' ')}</div>`;
+    for (const o of d.options) {
+      if (o.input) {
+        const row = document.createElement('div');
+        row.className = 'dlg-input';
+        row.innerHTML = `<input maxlength="60"><button>${esc(o.text || 'Valider')}</button>`;
+        row.querySelector('button').onclick = () => { this.onAnswer(o.index, row.querySelector('input').value); this.closeDialog(); };
+        w.appendChild(row);
+        continue;
+      }
+      const b = document.createElement('button');
+      b.className = 'dlg-opt';
+      b.textContent = o.text.replace(/~/g, ' ');
+      b.onclick = () => { this.closeDialog(); if (o.index !== 255) this.onAnswer(o.index, ''); };
+      w.appendChild(b);
+    }
+    if (!d.options.length) {
+      const b = document.createElement('button');
+      b.className = 'dlg-opt'; b.textContent = 'Fermer'; b.onclick = () => this.closeDialog();
+      w.appendChild(b);
+    }
+    w.style.display = 'block';
+  }
+
+  closeDialog() { $('dialog').style.display = 'none'; }
+
+  /* ---------------------------------------------------------------- effects */
+  damage(screenX, screenY, value, color) {
+    const el = document.createElement('div');
+    el.className = 'dmg';
+    el.textContent = value > 0 ? `-${value}` : 'Raté';
+    el.style.left = `${screenX}px`; el.style.top = `${screenY}px`;
+    if (color) el.style.color = color;
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 1100);
+  }
+
+  setDead(dead) { $('revive').style.display = dead ? 'flex' : 'none'; }
+}

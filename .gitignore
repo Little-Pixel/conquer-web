@@ -1,0 +1,13 @@
+node_modules/
+__pycache__/
+*.png
+web/public/tex/
+web/public/maps/
+web/public/c3/
+web/public/icon/
+web/public/mapicon/
+web/public/sound/
+web/public/data/
+web/public/vendor/
+server-patches/
+deploy/_extract_patches.mjs

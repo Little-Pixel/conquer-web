@@ -1,0 +1,103 @@
+// WebSocket bridge between the browser client and the Conquer 5187 servers.
+//
+// Browser protocol:
+//   1. text frame  {"op":"login","username":"...","password":"..."}
+//      -> text frame {"op":"login_ok"} or {"op":"error","message":"..."}
+//   2. then binary frames in both directions = plaintext game packets
+//      ([u16 length][u16 type][body]); the bridge handles framing, footers and encryption.
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { WebSocketServer } from 'ws';
+import { accountLogin, GameSession } from './session.js';
+
+const cfg = {
+  listen: Number(process.env.BRIDGE_PORT ?? 8080),
+  accountHost: process.env.ACCOUNT_HOST ?? '127.0.0.1',
+  accountPort: Number(process.env.ACCOUNT_PORT ?? 9958),
+  realm: process.env.REALM ?? 'Pixel',
+  staticDir: process.env.STATIC_DIR ?? '',
+  clientDir: process.env.CLIENT_DIR ?? '',
+  exporter: process.env.C3_EXPORTER ?? path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../tools/export_c3.py'),
+};
+
+// C3 assets are converted on first request, then served from disk.
+const pending = new Map();
+function exportC3(kind, id) {
+  const key = `${kind}:${id}`;
+  if (!pending.has(key)) {
+    pending.set(key, new Promise((resolve) => {
+      execFile('python3', [cfg.exporter, cfg.clientDir, cfg.staticDir, kind, String(id)], { timeout: 60000 }, (err) => {
+        pending.delete(key);
+        resolve(!err);
+      });
+    }));
+  }
+  return pending.get(key);
+}
+
+const MIME = { '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.webp': 'image/webp', '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png' };
+
+const httpServer = http.createServer((req, res) => {
+  if (!cfg.staticDir) { res.writeHead(200).end('conquer-bridge ok'); return; }
+  const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  const file = path.join(cfg.staticDir, path.normalize(rel === '/' ? '/index.html' : rel));
+  if (!file.startsWith(path.resolve(cfg.staticDir))) { res.writeHead(403).end(); return; }
+  const serve = (retry) => fs.readFile(file, async (err, data) => {
+    if (!err) {
+      res.writeHead(200, { 'content-type': MIME[path.extname(file)] ?? 'application/octet-stream', 'cache-control': 'public, max-age=3600' }).end(data);
+      return;
+    }
+    const m = retry && cfg.clientDir && (rel.match(/^\/c3\/(obj|mot|tex)\/(\d{1,10})\.(json|webp)$/) ?? rel.match(/^\/(icon|mapicon)\/(\d{1,10})\.(webp)$/));
+    if (m && await exportC3(m[1], m[2])) return serve(false);
+    res.writeHead(404).end('not found');
+  });
+  serve(true);
+});
+
+const wss = new WebSocketServer({ server: httpServer, maxPayload: 64 * 1024 });
+
+wss.on('connection', (ws, req) => {
+  const who = req.socket.remoteAddress;
+  let game = null;
+  let token = 0n;
+
+  const fail = (message) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ op: 'error', message })); ws.close(); };
+
+  ws.on('message', async (data, isBinary) => {
+    if (isBinary) {
+      if (!game) return fail('Non connecté');
+      const pkt = Buffer.from(data);
+      if (pkt.length < 4 || pkt.readUInt16LE(0) !== pkt.length) return fail('Paquet invalide');
+      // MsgRegister must carry the login token, which only the bridge knows.
+      if (pkt.readUInt16LE(2) === 1001 && pkt.length >= 60) pkt.writeUInt32LE(Number(token & 0xffffffffn), 56);
+      game.send(pkt);
+      return;
+    }
+    let msg;
+    try { msg = JSON.parse(data.toString()); } catch { return fail('Message invalide'); }
+    if (msg.op !== 'login' || game) return;
+    try {
+      const auth = await accountLogin({
+        host: cfg.accountHost, port: cfg.accountPort, realm: cfg.realm,
+        username: String(msg.username ?? '').slice(0, 15), password: String(msg.password ?? '').slice(0, 15),
+      });
+      token = auth.token;
+      game = new GameSession({ host: auth.ip === '127.0.0.1' ? cfg.accountHost : auth.ip, port: auth.port });
+      game.on('packet', (p) => ws.readyState === ws.OPEN && ws.send(p, { binary: true }));
+      game.on('close', () => ws.close());
+      game.on('error', () => ws.close());
+      await game.connect(auth.token);
+      ws.send(JSON.stringify({ op: 'login_ok' }));
+      console.log(`[bridge] ${who} connecté en tant que ${msg.username}`);
+    } catch (e) {
+      console.log(`[bridge] ${who} échec : ${e.message}`);
+      fail(e.message);
+    }
+  });
+
+  ws.on('close', () => game?.close());
+});
+
+httpServer.listen(cfg.listen, () => console.log(`[bridge] écoute sur :${cfg.listen} (royaume ${cfg.realm})`));

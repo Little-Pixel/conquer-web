@@ -1,0 +1,378 @@
+// Actors (players, monsters, NPCs): C3 model assembly, CPU skinning and movement.
+// Skinning follows the Preservation CO client (Apache-2.0): bone palette =
+// initial * motion(bone, frame) * attachment, rotated by facing, projected with the
+// 45° Conquer camera at 0.75 scale.
+import * as THREE from '../vendor/three.module.js';
+
+const b64 = (s, T) => { const b = Uint8Array.from(atob(s), (c) => c.charCodeAt(0)); return new T(b.buffer); };
+const cache = new Map();
+const cached = (url) => {
+  if (!cache.has(url)) cache.set(url, fetch(url).then((r) => (r.ok ? r.json() : Promise.reject(new Error(url)))).catch((e) => { cache.delete(url); throw e; }));
+  return cache.get(url);
+};
+const texCache = new Map();
+function c3Texture(id) {
+  if (!texCache.has(id)) {
+    const t = new THREE.TextureLoader().load(`/c3/tex/${id}.webp`);
+    t.flipY = false;
+    t.colorSpace = THREE.SRGBColorSpace;
+    texCache.set(id, t);
+  }
+  return texCache.get(id);
+}
+
+export const ACT = { idle: 100, walkL: 110, walkR: 111, runL: 120, runR: 121, jump: 130, attack: 150, hurt: 170, die: 270, sit: 260 };
+export const DX = [0, -1, -1, -1, 0, 1, 1, 1];
+export const DY = [1, 1, 0, -1, -1, -1, 0, 1];
+export function dirTo(dx, dy) {
+  const sx = Math.sign(dx), sy = Math.sign(dy);
+  for (let d = 0; d < 8; d++) if (DX[d] === sx && DY[d] === sy) return d;
+  return 0;
+}
+export function dirToward(fx, fy, tx, ty) {
+  const a = Math.atan2(ty - fy, tx - fx);          // sector of the screen-agnostic cell delta
+  const oct = Math.round(a / (Math.PI / 4));
+  const dx = Math.round(Math.cos(oct * Math.PI / 4)), dy = Math.round(Math.sin(oct * Math.PI / 4));
+  return dirTo(dx, dy);
+}
+
+function mul(a, b, out = new Float32Array(16)) {
+  for (let r = 0; r < 4; r++)
+    for (let c = 0; c < 4; c++)
+      out[r * 4 + c] = a[r * 4] * b[c] + a[r * 4 + 1] * b[4 + c] + a[r * 4 + 2] * b[8 + c] + a[r * 4 + 3] * b[12 + c];
+  return out;
+}
+const IDENTITY = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+const decodeMotion = (m) => ({ bones: m.bones, frames: m.frames, keys: m.keyFrames, mats: b64(m.matrices, Float32Array) });
+
+function matrixAt(motion, bone, frame, out) {
+  if (!motion || bone >= motion.bones || !motion.keys.length) { out.set(IDENTITY); return out; }
+  const f = motion.frames > 0 ? ((frame % motion.frames) + motion.frames) % motion.frames : frame;
+  let bi = 0, ai = motion.keys.length - 1;
+  for (let i = 0; i < motion.keys.length; i++) {
+    if (motion.keys[i] <= f) bi = i;
+    if (motion.keys[i] >= f) { ai = i; break; }
+  }
+  const stride = motion.bones * 16, base = bone * 16;
+  const L = motion.mats.subarray(bi * stride + base, bi * stride + base + 16);
+  if (motion.keys[bi] === motion.keys[ai]) { out.set(L); return out; }
+  const R = motion.mats.subarray(ai * stride + base, ai * stride + base + 16);
+  const t = (f - motion.keys[bi]) / (motion.keys[ai] - motion.keys[bi]);
+  for (let i = 0; i < 16; i++) out[i] = L[i] + (R[i] - L[i]) * t;
+  return out;
+}
+
+class Part {
+  constructor(mesh, textureId, local, track) {
+    this.mesh = mesh;
+    this.pos = b64(mesh.pos, Float32Array);
+    this.bone = b64(mesh.bone, Int16Array);
+    this.matrix = new Float32Array(mesh.matrix);
+    this.local = local;
+    this.track = track;
+    this.out = new Float32Array(mesh.vertices * 3);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(this.out, 3).setUsage(THREE.DynamicDrawUsage));
+    geo.setAttribute('uv', new THREE.BufferAttribute(b64(mesh.uv, Float32Array), 2));
+    geo.setIndex(new THREE.BufferAttribute(b64(mesh.idx, Uint16Array), 1));
+    this.object = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+      map: c3Texture(textureId), side: THREE.DoubleSide, alphaTest: 0.3,
+      transparent: true, depthWrite: true, depthTest: true,   // same pass as map quads: renderOrder layers
+    }));
+    this.object.frustumCulled = false;
+    this.palette = [];
+  }
+}
+
+function weaponAction(right, left) {
+  if (right && !left) return Math.floor(right / 1000);
+  if (!right && left) return 741;
+  if (right && left) {
+    if (Math.floor(left / 100000) === 9) return 700 + Math.floor(right / 10000);
+    if (Math.floor(left / 100000) === 4) return 600 + Math.floor((right % 100000) / 10000) * 10 + Math.floor((left % 100000) / 10000);
+    if (Math.floor(right / 1000) === 500) return 500;
+  }
+  return 0;
+}
+
+function makeLabel(text, color = '#fff') {
+  const c = document.createElement('canvas');
+  const ctx = c.getContext('2d');
+  ctx.font = 'bold 13px Verdana';
+  const w = Math.ceil(ctx.measureText(text).width) + 8;
+  c.width = w; c.height = 18;
+  ctx.font = 'bold 13px Verdana';
+  ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.fillStyle = color;
+  ctx.strokeText(text, 4, 14); ctx.fillText(text, 4, 14);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, 18), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false }));
+  m.renderOrder = 1e9;
+  return m;
+}
+
+export class Actor {
+  constructor(cat, { id, kind, name, x, y, direction = 0, labelColor }) {
+    this.cat = cat;
+    this.id = id;
+    this.kind = kind;          // 'player' | 'monster' | 'npc'
+    this.name = name;
+    this.group = new THREE.Group();
+    this.parts = [];
+    this.motions = new Map();
+    this.motionKeys = new Set(cat.motions);
+    this.action = ACT.idle;
+    this.actionStart = performance.now();
+    this.direction = direction;
+    this.cell = [x, y];             // logical cell (server truth for others, prediction for hero)
+    this.pos = [x, y];              // rendered position
+    this.steps = [];                // queued moves {to:[x,y], dur, jump}
+    this.step = null;
+    this.rightFoot = false;
+    this.height = 90;
+    this.ready = false;
+    if (name) { this.label = makeLabel(name, labelColor); this.group.add(this.label); }
+  }
+
+  /* ---------------------------------------------------------------- look */
+  async setPlayerLook({ lookface, hair = 0, helmet = 0, armor = 0, garment = 0, right = 0, left = 0 }) {
+    const body = lookface % 10;
+    this.body = body;
+    this.motions.clear();
+    this.weaponAction = weaponAction(right, left);
+    const C = this.cat;
+    const armorKey = [garment, armor, 0].map((v) => body * 1e6 + Math.floor(v / 10) * 10).find((k) => C.armor[k]);
+    const armorDef = C.armor[armorKey];
+    if (!armorDef) throw new Error(`Corps ${lookface} inconnu`);
+    const model = await cached(`/c3/obj/${armorDef[0]}.json`);
+    const trackOf = (n) => model.meshes.findIndex((m) => m.name === n);
+    const bodyIndex = trackOf('v_body');
+    const parts = [new Part(model.meshes[bodyIndex], armorDef[1], null, bodyIndex)];
+    const attach = async (def, track) => {
+      if (!def || track < 0) return;
+      try {
+        const m = await cached(`/c3/obj/${def[0]}.json`);
+        parts.push(new Part(m.meshes[0], def[1], m.motions[0] ? decodeMotion(m.motions[0]) : null, track));
+      } catch { /* missing part */ }
+    };
+    const head = helmet ? C.armet[body * 1e6 + Math.floor(helmet / 10) * 10] : null;
+    await attach(head ?? C.armet[body * 1e6 + 119000 + hair], trackOf('v_armet'));
+    await attach(C.weapon[right] ?? C.weapon[Math.floor(right / 10) * 10], right ? trackOf('v_r_weapon') : -1);
+    await attach(C.weapon[left] ?? C.weapon[Math.floor(left / 10) * 10], left ? trackOf('v_l_weapon') : -1);
+    this.setParts(parts);
+    this.motionFor = (action) => {
+      const w = this.weaponAction;
+      return [body * 1e6 + w * 1000 + action, 1e6 + w * 1000 + action, body * 1e6 + action, 1e6 + action];
+    };
+    this.intervalFor = (action) => {
+      const w = this.weaponAction;
+      return [body * 1e6 + w * 1000 + action, 999e6 + w * 1000 + action, body * 1e6 + 999000 + action, 999999000 + action];
+    };
+    await this.ensureMotion(ACT.idle);
+    this.ready = true;
+  }
+
+  async setMonsterLook(lookface) {
+    const id = lookface * 1e6;
+    const model = await cached(`/c3/obj/${id}.json`);
+    this.setParts(model.meshes.map((m, i) => new Part(m, id, null, i)));
+    this.motionFor = (action) => [id + action, id + ACT.idle];
+    this.intervalFor = (action) => [999999000 + action];
+    await this.ensureMotion(ACT.idle);
+    this.ready = true;
+  }
+
+  async setNpcLook(lookface) {
+    const def = this.cat.npc[Math.floor(lookface / 10)];
+    if (!def) return;
+    this.direction = lookface % 10;
+    const simple = this.cat.simple[def[0]] ?? [];
+    const parts = [];
+    for (let i = 0; i < simple.length; i++) {
+      const [obj, tex] = simple[i];
+      try {
+        const model = await cached(`/c3/obj/${obj}.json`);
+        model.meshes.forEach((m, j) => parts.push(new Part(m, tex, null, i + j)));
+      } catch { /* missing */ }
+    }
+    if (!parts.length) return;
+    this.setParts(parts);
+    this.motionFor = () => [def[1]];
+    this.intervalFor = () => [];
+    await this.ensureMotion(ACT.idle);
+    this.ready = true;
+  }
+
+  setParts(parts) {
+    for (const p of this.parts) { this.group.remove(p.object); p.object.geometry.dispose(); p.object.material.dispose(); }
+    this.parts = parts;
+    for (const p of parts) this.group.add(p.object);
+  }
+
+  async ensureMotion(action) {
+    if (this.motions.has(action)) return this.motions.get(action);
+    const key = this.motionFor(action).find((k) => this.motionKeys.has(k));
+    if (key == null) { this.motions.set(action, null); return null; }
+    this.motions.set(action, undefined);  // loading
+    try {
+      const doc = await cached(`/c3/mot/${key}.json`);
+      const ai = this.cat.actionInterval;
+      const iv = this.intervalFor(action).map((k) => ai[k]).find(Boolean) ?? 33;
+      const m = { tracks: doc.motions.map(decodeMotion), interval: Math.max(5, iv) };
+      this.motions.set(action, m);
+      return m;
+    } catch { this.motions.set(action, null); return null; }
+  }
+
+  play(action) {
+    if (this.action === action) return;
+    this.action = action;
+    this.actionStart = performance.now();
+    if (!this.motions.has(action)) this.ensureMotion(action);
+  }
+
+  playOnce(action) {
+    if (this.dead) return;
+    this.oneShot = { action, start: performance.now() };
+    if (!this.motions.has(action)) this.ensureMotion(action);
+  }
+
+  die() {
+    if (this.dead) return;
+    this.dead = true;
+    this.deadAt = performance.now();
+    this.steps.length = 0;
+    this.ensureMotion(ACT.die);
+  }
+
+  revive() { this.dead = false; this.oneShot = null; this.play(ACT.idle); }
+
+  setHp(hp, max) {
+    if (max) this.maxHp = max;
+    this.hp = Math.max(0, hp);
+    if (!this.maxHp || this.hp > this.maxHp) this.maxHp = this.hp;
+    if (!this.hpBar) {
+      const bg = new THREE.Mesh(new THREE.PlaneGeometry(40, 5), new THREE.MeshBasicMaterial({ color: 0x220000, depthTest: false, transparent: true }));
+      const fg = new THREE.Mesh(new THREE.PlaneGeometry(40, 5).translate(20, 0, 0), new THREE.MeshBasicMaterial({ color: 0xd8282a, depthTest: false, transparent: true }));
+      fg.position.x = -20;
+      bg.renderOrder = fg.renderOrder = 1e9 - 1;
+      this.hpBar = new THREE.Group(); this.hpBar.add(bg, fg); this.hpFill = fg;
+      this.group.add(this.hpBar);
+    }
+    this.hpFill.scale.x = this.maxHp ? Math.max(0.001, this.hp / this.maxHp) : 1;
+  }
+
+  /* ---------------------------------------------------------------- movement */
+  /** Queue a one-cell (or multi-cell) move to `to`. */
+  queueMove(to, { run = true, jump = false } = {}) {
+    const from = this.steps.length ? this.steps[this.steps.length - 1].to : this.cell;
+    const dist = Math.max(Math.abs(to[0] - from[0]), Math.abs(to[1] - from[1]));
+    const dur = jump ? 450 + dist * 25 : (run ? 260 : 480) * Math.max(1, dist);
+    this.steps.push({ to: [...to], dur, run, jump });
+  }
+
+  teleport(x, y) {
+    this.steps.length = 0;
+    this.step = null;
+    this.cell = [x, y];
+    this.pos = [x, y];
+    this.play(ACT.idle);
+  }
+
+  tickMovement(now) {
+    if (!this.step && this.steps.length) {
+      const s = this.steps.shift();
+      s.from = [...this.pos];
+      s.start = now;
+      this.step = s;
+      this.cell = [...s.to];
+      const dx = s.to[0] - s.from[0], dy = s.to[1] - s.from[1];
+      if (dx || dy) this.direction = Math.max(Math.abs(dx), Math.abs(dy)) === 1 ? dirTo(dx, dy) : dirToward(0, 0, dx, dy);
+      this.rightFoot = !this.rightFoot;
+      this.play(s.jump ? ACT.jump : s.run ? (this.rightFoot ? ACT.runR : ACT.runL) : (this.rightFoot ? ACT.walkR : ACT.walkL));
+      this.onStep?.(s);
+    }
+    this.lift = 0;
+    if (this.step) {
+      const s = this.step;
+      const t = Math.min(1, (now - s.start) / s.dur);
+      this.pos = [s.from[0] + (s.to[0] - s.from[0]) * t, s.from[1] + (s.to[1] - s.from[1]) * t];
+      if (s.jump) this.lift = Math.sin(t * Math.PI) * 60;
+      if (t >= 1) {
+        this.pos = [...s.to];
+        this.step = null;
+        if (!this.steps.length) { this.play(ACT.idle); this.onArrive?.(); }
+      }
+    }
+  }
+
+  get moving() { return !!this.step || this.steps.length > 0; }
+
+  /* ---------------------------------------------------------------- render */
+  update(now, project) {
+    this.tickMovement(now);
+    if (!this.ready) return;
+    const [ox, oyGround] = project(this.pos[0], this.pos[1]);
+    const oy = oyGround - (this.lift ?? 0);
+    const order = (this.pos[0] + this.pos[1]) * 10 + 5;
+    if (this.label) this.label.position.set(ox, -(oy - this.height - 14), 0);
+    if (this.hpBar) { this.hpBar.position.set(ox, -(oy - this.height - 2), 0); this.hpBar.visible = !this.dead && this.hp < this.maxHp; }
+    this.screen = [ox, oy - this.height];
+    let action = this.action, start = this.actionStart, hold = false;
+    if (this.dead) { action = ACT.die; start = this.deadAt; hold = true; }
+    else if (this.oneShot && !this.step) {
+      const os = this.oneShot, om = this.motions.get(os.action);
+      const len = om ? Math.max(1, om.tracks[0]?.frames ?? 1) * om.interval : 0;
+      if (om === null || now - os.start > len) this.oneShot = null;
+      else if (om) { action = os.action; start = os.start; }
+    }
+    let m = this.motions.get(action);
+    if (!m) { m = this.motions.get(ACT.idle); start = this.actionStart; hold = false; }
+    if (!m) return;
+    const t0 = this.parts[0] ? m.tracks[this.parts[0].track] ?? m.tracks[0] : null;
+    const frames = Math.max(1, t0?.frames ?? 1);
+    let frame = (now - start) / m.interval;
+    if (this.step?.jump) frame = Math.min(frames - 0.01, ((now - this.step.start) / this.step.dur) * frames);
+    else if (hold) frame = Math.min(frame, frames - 1);
+    else frame %= frames;
+    const facing = -(this.direction + 1) * Math.PI / 4;
+    const s = Math.sin(facing), c = Math.cos(facing);
+    const ts = Math.sin(-Math.PI / 4), tc = Math.cos(-Math.PI / 4);
+    const tmp = new Float32Array(16), tmp2 = new Float32Array(16), att = new Float32Array(16);
+    let top = 0;
+    for (const part of this.parts) {
+      const track = m.tracks[part.track] ?? m.tracks[0];
+      const motion = part.local ?? track;
+      if (part.local) matrixAt(track, 0, frame, att); else att.set(IDENTITY);
+      const nb = motion ? motion.bones : 0;
+      for (let b = 0; b < nb; b++) {
+        const pal = part.palette[b] ?? (part.palette[b] = new Float32Array(16));
+        mul(mul(part.matrix, matrixAt(motion, b, frame, tmp), tmp2), att, pal);
+      }
+      const base = part.local ? mul(part.matrix, att) : part.matrix;
+      const p = part.pos, out = part.out;
+      for (let v = 0, n = part.mesh.vertices; v < n; v++) {
+        const bi = part.bone[v];
+        const M = bi >= 0 && bi < nb ? part.palette[bi] : base;
+        const x = p[v * 3], y = p[v * 3 + 1], z = p[v * 3 + 2];
+        const px = x * M[0] + y * M[4] + z * M[8] + M[12];
+        const py = x * M[1] + y * M[5] + z * M[9] + M[13];
+        const pz = x * M[2] + y * M[6] + z * M[10] + M[14];
+        const rx = px * c - py * s, ry = px * s + py * c;
+        const sy = (ry * ts + pz * tc) * 0.75;
+        if (-sy > top) top = -sy;
+        out[v * 3] = ox + rx * 0.75;
+        out[v * 3 + 1] = -(oy + sy);
+        out[v * 3 + 2] = -(ry * tc - pz * ts) * 0.75;
+      }
+      part.object.geometry.attributes.position.needsUpdate = true;
+      part.object.renderOrder = order;
+    }
+    if (top > 20) this.height = this.height * 0.9 + top * 0.1;
+  }
+
+  dispose() {
+    this.setParts([]);
+    if (this.label) { this.label.material.map.dispose(); this.label.material.dispose(); }
+  }
+}
