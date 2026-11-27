@@ -32,8 +32,8 @@ const CSS = `
 #cbar .xp div { height: 100%; width: 0; background: linear-gradient(#ffe98a, #c79a1e); box-shadow: 0 0 4px #ffd34a; transition: width .3s; }
 #cbar .lvl { position: absolute; left: 30px; top: 0; width: 36px; text-align: center; color: #ffe9a8; font: bold 12px Verdana, sans-serif;
   text-shadow: 1px 1px 0 #000, 0 0 3px #000; pointer-events: none; }
-#cbar .cslot { position: absolute; width: 34px; height: 34px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
-#cbar .cslot img { width: 32px; height: 32px; }
+#cbar .cslot { position: absolute; width: 36px; height: 36px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+#cbar .cslot img { width: 34px; height: 34px; }
 #cbar .cslot span { color: #fff; font: 9px/1.05 Verdana, sans-serif; text-align: center; text-shadow: 1px 1px 0 #000; }
 #cbar .cslot.on { box-shadow: inset 0 0 0 2px #ffe27a, 0 0 6px #ffe27a; }
 #cbar .magic { position: absolute; left: 753px; top: 96px; width: 47px; height: 44px; cursor: pointer; }
@@ -66,9 +66,11 @@ export class ClassicBar {
       seg(768, 83, 256, 62, 'mainDialog2', 0, 62),         // « kill » + logo
       `<div class="orb" id="corb-hp" style="left:4px;top:54px;width:44px;height:86px;background-image:url(${U('ProgressHP')})"></div>`,
       `<div class="orb" id="corb-mp" style="left:52px;top:54px;width:40px;height:86px;background-image:url(${U('ProgressMP')})"></div>`,
+      `<div class="orb" id="corb-hp2" style="left:52px;top:54px;width:40px;height:86px;background-image:url(${U('ProgressHP')});transform:scaleX(-1);transform-origin:18px 0;display:none"></div>`,
+      `<div class="orb" id="csta" style="left:44px;top:62px;width:8px;height:72px;background-image:url(${U('ProgressForce')})" title="Endurance"></div>`,
       `<div class="orb-hit" id="corb-hit"></div>`,
       `<div class="xp" id="cxp"><div></div></div>`,
-      ...Array.from({ length: 10 }, (_, i) => `<div class="cslot" data-i="${i}" style="left:${94 + i * 40.6}px;top:104px"></div>`),
+      ...Array.from({ length: 10 }, (_, i) => `<div class="cslot" data-i="${i}" style="left:${93 + i * 40.7}px;top:103px"></div>`),
       ...BUTTONS.map(([x, y, img, key, tip]) => `<div class="btn" data-k="${key}" title="${tip}" style="left:${x}px;top:${y}px;background-image:url(${U(img)})"></div>`),
       `<div class="magic" id="cmagic" title="Compétences (K)"></div>`,
       `<div class="chk" id="crun" title="Marche / course" style="left:0;top:23px;background-image:url(${U('RunChk1')})"></div>`,
@@ -148,8 +150,17 @@ export class ClassicBar {
     const pct = (v, m) => (m ? Math.max(0, Math.min(1, v / m)) : 0);
     const hp = pct(u.hp, u.maxHp), mp = pct(u.mp, u.maxMp);
     this.el.querySelector('#corb-hp').style.clipPath = `inset(${(1 - hp) * 100}% 0 0 0)`;
+    // Sans mana (archer, guerrier…), le jeu d'origine affiche la vie dans les deux moitiés de l'orbe.
+    const noMana = !u.maxMp;
+    this.el.querySelector('#corb-mp').style.display = noMana ? 'none' : '';
+    const hp2 = this.el.querySelector('#corb-hp2');
+    hp2.style.display = noMana ? '' : 'none';
+    hp2.style.clipPath = `inset(${(1 - hp) * 100}% 0 0 0)`;
     this.el.querySelector('#corb-mp').style.clipPath = `inset(${(1 - mp) * 100}% 0 0 0)`;
-    this.el.querySelector('#corb-hit').title = `PV ${u.hp} / ${u.maxHp}\nPM ${u.mp} / ${u.maxMp}`;
+    const sta = Math.max(0, Math.min(1, (u.stamina ?? 100) / 100));
+    this.el.querySelector('#csta').style.clipPath = `inset(${(1 - sta) * 100}% 0 0 0)`;
+    this.el.querySelector('#csta').title = `Endurance ${u.stamina ?? 100} / 100`;
+    this.el.querySelector('#corb-hit').title = noMana ? `PV ${u.hp} / ${u.maxHp}` : `PV ${u.hp} / ${u.maxHp}\nPM ${u.mp} / ${u.maxMp}`;
     const need = this.data.levexp[u.level] ?? 0;
     const xp = need ? Math.min(1, u.exp / need) : 0;
     this.el.querySelector('#cxp div').style.width = `${xp * 100}%`;

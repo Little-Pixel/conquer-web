@@ -25,6 +25,7 @@ export class UI {
     this.skills = new Map();       // magic type -> {level, exp}
     this.activeSkill = 0;
     Object.assign(this, { onUse, onUnequip, onSkill, onAnswer, onRevive, onBuy, onSell });
+    this.initTips();
     this.shopNpc = 0;
     $('shop-close').onclick = () => this.closeShop();
     this.dialog = null;
@@ -93,6 +94,7 @@ export class UI {
       if (it) {
         cell.innerHTML = `<img src="/icon/${it.itemtype}.webp" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{textContent:'?'}))">`;
         cell.title = this.tooltip(it) + '\n\nClic : utiliser / équiper';
+        if ((this.data.items[it.itemtype]?.lv ?? 0) > (this.u?.level ?? 999)) cell.classList.add('locked');
         cell.title = this.tooltip(it) + (this.shopNpc ? `\n\nClic : vendre (${Math.floor((this.data.items[it.itemtype]?.p ?? 0) / 3)} argent)` : '\n\nClic : utiliser / équiper');
         cell.onclick = () => (this.shopNpc ? this.onSell(this.shopNpc, it) : this.onUse(it, slotFor(it.itemtype)));
         cell.oncontextmenu = (e) => { e.preventDefault(); cell.onclick(); };
@@ -220,6 +222,25 @@ export class UI {
     el.style.left = `${screenX}px`; el.style.top = `${screenY}px`;
     document.body.appendChild(el);
     setTimeout(() => el.remove(), 1100);
+  }
+
+  // Infobulle immédiate (remplace la bulle native du navigateur, lente à apparaître).
+  initTips() {
+    const tip = document.createElement('div');
+    tip.id = 'tip'; document.body.append(tip);
+    let cur = null;
+    addEventListener('mouseover', (e) => {
+      const el = e.target.closest('[title], [data-tip]');
+      if (el?.title) { el.dataset.tip = el.title; el.removeAttribute('title'); }
+      cur = el?.dataset.tip ? el : null;
+      tip.style.display = cur ? 'block' : 'none';
+      if (cur) tip.textContent = cur.dataset.tip;
+    });
+    addEventListener('mousemove', (e) => {
+      if (!cur) return;
+      tip.style.left = `${Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 6)}px`;
+      tip.style.top = `${Math.max(6, e.clientY - tip.offsetHeight - 10)}px`;
+    });
   }
 
   setDead(dead) { $('revive').style.display = dead ? 'flex' : 'none'; }

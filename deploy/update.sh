@@ -21,6 +21,7 @@ cp -r "$SRC/tools" "$SRC/deploy" "$APP/"
 cp -r "$SRC/bridge/." "$APP/bridge/"
 cp -r "$SRC/web/public/." "$APP/web/public/"
 install -m 755 "$SRC/deploy/update.sh" /usr/local/bin/conquer-update
+git -C "$SRC" log -1 --date=format:'%d/%m/%Y %H:%M' --format='{"commit":"%h","date":"%cd"}' > "$APP/web/public/version.json"
 install -m 755 "$SRC/deploy/autoupdate.sh" /usr/local/bin/conquer-autoupdate
 cat > /etc/systemd/system/conquer-autoupdate.service <<UNIT
 [Unit]

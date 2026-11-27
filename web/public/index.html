@@ -34,11 +34,11 @@
   #hud .row { color: #cdbb95; font-size: 13px; }
   #chat { position: fixed; left: 12px; bottom: 12px; width: min(520px, 70vw); max-height: 30vh; overflow: hidden; display: none;
           font: 13px/1.35 Verdana, sans-serif; text-shadow: 1px 1px 0 #000; pointer-events: none; }
-  #chat div { color: #fff; } #chat .sys { color: #ffe27a; }
+  #chat div { color: #fff; } #chat .sys { color: #ffe27a; } #chat .err { color: #ff7a6a; }
   #chat-input { position: fixed; left: 12px; bottom: 12px; width: min(520px, 70vw); display: none; padding: 7px 9px;
                 background: rgba(0,0,0,.7); border: 1px solid var(--gold-dim); color: #fff; font: 13px Verdana, sans-serif; }
-  #chat { bottom: calc(var(--cbar-h, 141px) + 40px) !important; }
-  #chat-input { bottom: calc(var(--cbar-h, 141px) + 8px) !important; }
+  #chat { bottom: calc(var(--cbar-h, 141px) + 36px) !important; }
+  #chat-input { bottom: calc(var(--cbar-h, 141px) + 34px) !important; }
   #hud, #skills { display: none !important; }
   .bar { position: relative; height: 14px; margin: 4px 0; background: #2a1d10; border: 1px solid #4a3a22; border-radius: 2px; overflow: hidden; }
   .bar .fill { position: absolute; inset: 0 auto 0 0; width: 0; transition: width .2s; }
@@ -57,6 +57,9 @@
   .eqgrid { grid-template-columns: repeat(4, 64px); }
   .slot { width: 32px; height: 32px; background: #1b1610; border: 1px solid #3a2d18; display: flex; align-items: center; justify-content: center; cursor: pointer; overflow: hidden; }
   .slot.eq { width: 64px; height: 40px; } .slot span { font-size: 10px; color: #7d6d50; text-align: center; }
+  #tip { position: fixed; z-index: 100; display: none; max-width: 280px; padding: 6px 9px; white-space: pre-line; pointer-events: none;
+    background: rgba(12,10,8,.95); border: 1px solid var(--gold-dim); border-radius: 3px; color: var(--ink); font: 12px/1.4 Verdana, sans-serif; }
+  .slot.locked img { filter: sepia(1) hue-rotate(-40deg) saturate(3) brightness(.8); }
   .slot img { max-width: 100%; max-height: 100%; image-rendering: pixelated; } .slot:hover { border-color: var(--gold); }
   #dialog { left: 50%; top: 18%; transform: translateX(-50%); width: min(440px, 92vw); }
   .dlg-text { margin-bottom: 10px; line-height: 1.5; } .dlg-opt { margin-top: 6px; text-align: left; padding: 7px 10px; }
@@ -70,7 +73,15 @@
   #shop { left: 14px; top: 200px; width: 300px; }
   #minimap { position: fixed; right: 10px; top: 10px; display: none; border: 1px solid var(--gold-dim); border-radius: 4px; overflow: hidden; background: #000; }
   #minimap canvas { display: block; }
-  #sound-btn { position: absolute; right: 4px; top: 4px; width: 26px; height: 26px; margin: 0; padding: 0; font-size: 14px; }
+  .mm-btns { position: absolute; right: 4px; top: 4px; display: flex; flex-direction: column; gap: 3px; }
+  .mm-btns button { width: 24px; height: 24px; margin: 0; padding: 0; font-size: 13px; line-height: 1; }
+  #minimap-pos { padding: 3px 6px; font: 12px Verdana, sans-serif; color: #ffe9a8; background: rgba(0,0,0,.75); text-shadow: 1px 1px 0 #000; }
+  #version { position: fixed; top: 4px; left: 50%; transform: translateX(-50%); font: 10px Verdana, sans-serif; color: rgba(255,240,200,.55);
+    text-shadow: 1px 1px 0 #000; pointer-events: none; z-index: 5; }
+  #chat-tools { position: fixed; left: 12px; bottom: calc(var(--cbar-h, 141px) + 8px); display: none; gap: 3px; z-index: 6; }
+  #chat-tools button { width: auto; margin: 0; padding: 1px 6px; font-size: 11px; opacity: .7; }
+  #chat-tools button:hover { opacity: 1; }
+  #chat { font-size: var(--chat-fs, 13px) !important; }
   #loading { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: #0c0a08; color: var(--gold); font-size: 18px; letter-spacing: 2px; }
 </style>
 </head>
@@ -131,7 +142,11 @@
 <div id="shop" class="win"><div class="win-title"><span id="shop-name">Boutique</span> <span id="shop-close">✕</span></div>
   <div class="win-sub">Clic : acheter · Clic sur un objet de l'inventaire pendant que la boutique est ouverte : vendre</div>
   <div id="shop-grid" class="grid"></div></div>
-<div id="minimap"><canvas id="minimap-c" width="180" height="180"></canvas><button id="sound-btn" title="Son">♪</button></div>
+<div id="minimap"><canvas id="minimap-c" width="200" height="200"></canvas>
+  <div class="mm-btns"><button id="mini-in" title="Zoomer">+</button><button id="mini-out" title="Dézoomer">−</button><button id="mini-big" title="Grande carte (M)">⤢</button><button id="sound-btn" title="Son">♪</button></div>
+  <div id="minimap-pos"></div></div>
+<div id="version"></div>
+<div id="chat-tools"><button data-c="-" title="Chat plus petit">A−</button><button data-c="+" title="Chat plus grand">A+</button><button data-c="h" title="Masquer / afficher le chat">✕</button></div>
 <div id="revive"><div class="panel" style="text-align:center"><h1 style="font-size:22px">VOUS ÊTES MORT</h1>
   <div class="sub">Patientez quelques secondes puis ressuscitez</div><button id="revive-btn">Ressusciter</button></div></div>
 <div id="chat"></div>

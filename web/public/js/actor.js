@@ -21,7 +21,7 @@ function c3Texture(id) {
   return texCache.get(id);
 }
 
-export const ACT = { idle: 100, walkL: 110, walkR: 111, runL: 120, runR: 121, jump: 130, attack: 150, hurt: 170, die: 270, sit: 260 };
+export const ACT = { idle: 100, walkL: 110, walkR: 111, runL: 120, runR: 121, jump: 130, attack: 401, hurt: 170, die: 270, sit: 260 };
 export const DX = [0, -1, -1, -1, 0, 1, 1, 1];
 export const DY = [1, 1, 0, -1, -1, -1, 0, 1];
 export function dirTo(dx, dy) {

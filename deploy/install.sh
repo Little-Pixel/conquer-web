@@ -32,6 +32,7 @@ apt-get update -q
 apt-get install -y -q dotnet-sdk-8.0 mariadb-server nodejs npm python3-pil python3-pefile unshield git curl ufw caddy
 mkdir -p "$APP"
 cp -r "$REPO_DIR"/{bridge,web,tools,deploy} "$APP/"
+git -C "$REPO_DIR" log -1 --date=format:'%d/%m/%Y %H:%M' --format='{"commit":"%h","date":"%cd"}' > "$APP/web/public/version.json" 2>/dev/null || true
 id conquer &>/dev/null || useradd --system --home "$APP" --shell /usr/sbin/nologin conquer
 
 # ---------------------------------------------------------------- client 5187

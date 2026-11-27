@@ -11,3 +11,4 @@ web/public/data/
 web/public/vendor/
 server-patches/
 deploy/_extract_patches.mjs
+web/public/version.json

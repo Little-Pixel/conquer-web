@@ -178,7 +178,7 @@ async function onPacket(p) {
       break;
     case T.MsgMagicEffect: {
       const att = actorById(p.attacker);
-      if (att) { att.playOnce(ACT.attack); if (p.targets[0]) faceTo(att, p.targets[0].id); }
+      if (att) { att.playOnce(ACT.attack + ((Math.random() * 3) | 0)); if (p.targets[0]) faceTo(att, p.targets[0].id); }
       for (const t of p.targets) hit(t.id, t.damage);
       break;
     }
@@ -270,7 +270,7 @@ function hit(id, damage) {
 function onInteract(p) {
   if (p.action === Interact.Attack || p.action === Interact.Shoot) {
     const att = actorById(p.sender);
-    if (att) { att.playOnce(ACT.attack); faceTo(att, p.target); }
+    if (att) { att.playOnce(ACT.attack + ((Math.random() * 3) | 0)); faceTo(att, p.target); }
     if (att === state.hero || p.target === state.user?.id) sound.play(`sound/attack00${1 + (p.data % 5)}.wav`, 0.35);
     hit(p.target, p.data);
   } else if (p.action === Interact.Kill) {
@@ -303,6 +303,8 @@ function onAttributes(p) {
     else if (type === Attr.Points) u.points = v;
     else if (type === Attr.PkPoints) u.pk = v;
     else if (type === Attr.Cps) u.cps = v;
+    else if (type === Attr.Stamina) u.stamina = v;
+    else if (type === Attr.XpCircle) u.xpCircle = v;
   }
   if (state.hero) {
     if (u.hp <= 0 && !state.hero.dead) { state.hero.die(); state.ui?.setDead(true); }
@@ -382,6 +384,22 @@ function pickUp(item) {
   });
 }
 
+// Sélection par la silhouette à l'écran (les PNJ sont hauts : cliquer sur leur corps doit marcher).
+function pickScreen(cx, cy) {
+  let best = null;
+  for (const a of state.entities.values()) {
+    if (a.dead || !a.group.visible || a.kind === 'player') continue;
+    const [wx, wy] = project(...a.pos);
+    const sx = (wx - view.left) * innerWidth / (view.right - view.left);
+    const sy = (wy - view.top) * innerHeight / (view.bottom - view.top);
+    const w = 24 * zoom, h = (a.kind === 'npc' ? 105 : 75) * zoom;
+    if (cx < sx - w || cx > sx + w || cy > sy + 12 * zoom || cy < sy - h) continue;
+    const d = Math.abs(cx - sx) + Math.abs(cy - (sy - h / 2)) * 0.5;
+    if (!best || d < best.d) best = { a, d };
+  }
+  return best?.a ?? null;
+}
+
 function pickEntity(cell) {
   let best = null;
   for (const a of state.entities.values()) {
@@ -439,7 +457,11 @@ async function enterWorld(mapId, x, y, direction) {
     state.data ??= await fetch('/data/game.json').then((r) => r.json());
     state.ui ??= new UI({
       data: state.data,
-      onUse: (it, slot) => state.conn.send(msgItem({ id: it.uid, command: slot, action: ItemAction.InventoryEquip })),
+      onUse: (it, slot) => {
+        const lv = state.data.items[it.itemtype]?.lv ?? 0;
+        if (slot && lv > state.user.level) { chat(`${state.data.items[it.itemtype].n} : niveau ${lv} requis.`, 'err'); return; }
+        state.conn.send(msgItem({ id: it.uid, command: slot, action: ItemAction.InventoryEquip }));
+      },
       onUnequip: (it, pos) => state.conn.send(msgItem({ id: it.uid, command: pos, action: ItemAction.EquipmentRemove })),
       onSkill: (type) => castSkill(type, state.hero),
       onAnswer: (option, text) => state.conn.send(msgDialogAnswer({ option, text })),
@@ -484,6 +506,7 @@ async function enterWorld(mapId, x, y, direction) {
   for (const a of [Action.LoginInventory, Action.LoginRelationships, Action.LoginProficiencies, Action.LoginSpells, Action.LoginGuild, Action.LoginComplete])
     state.conn.send(msgAction({ id: u.id, action: a }));
   $('chat').style.display = 'block';
+  $('chat-tools').style.display = 'flex';
   state.classic.show();
   state.classic.skills();
   state.ui.setStatus(u);
@@ -525,7 +548,7 @@ canvas.addEventListener('contextmenu', (e) => {
   const hero = state.hero, skill = state.ui?.activeSkill;
   if (!hero || hero.dead) return;
   const cell = cellAt(e.clientX, e.clientY);
-  const ent = pickEntity(cell);
+  const ent = pickScreen(e.clientX, e.clientY) ?? pickEntity(cell);
   // Sans compétence active, le clic droit agit comme le clic gauche sur une cible (attaquer / parler).
   if (!skill) { if (ent?.kind === 'monster') attack(ent); else if (ent?.kind === 'npc') talkTo(ent); return; }
   castSkill(skill, ent && ent.kind !== 'npc' ? ent : null, cell);
@@ -541,7 +564,7 @@ canvas.addEventListener('mousedown', (e) => {
   if (state.ui?.shopNpc) state.ui.closeShop();
   const target = cellAt(e.clientX, e.clientY);
   if (hero.dead) return;
-  const ent = pickEntity(target);
+  const ent = pickScreen(e.clientX, e.clientY) ?? pickEntity(target);
   const near = (g, r) => Math.abs(g.x - target[0]) <= r && Math.abs(g.y - target[1]) <= r;
   const loot = [...state.ground.values()].find((g) => near(g, 0)) ?? (!ent && [...state.ground.values()].find((g) => near(g, 1)));
   if (loot) { pickUp(loot); return; }
@@ -581,16 +604,22 @@ addEventListener('keydown', (e) => {
 });
 
 /* ------------------------------------------------------------------ minimap */
-const mini = { img: null, id: 0 };
+const mini = { img: null, id: 0, S: 16 };
+const MAP_NAMES = { 1002: 'Twin City', 1011: 'Phoenix Castle', 1020: 'Ape Mountain', 1000: 'Desert City', 1015: 'Bird Island',
+  1036: 'Market', 1004: 'JobCenter', 1010: 'Village', 1039: 'Training Ground', 1038: 'Guild Area', 1001: 'Mystic Castle',
+  1005: 'Arena', 1006: 'Stable', 1008: 'Grocery', 1028: 'Mine', 1013: 'Monster Lair', 1076: 'Adventure Zone' };
+for (const [id, f] of [['mini-in', 0.5], ['mini-out', 2]])
+  $(id).onclick = () => { mini.S = Math.min(128, Math.max(4, mini.S * f)); };
 function drawMinimap() {
   const m = mapView.data;
   if (!m) return;
   if (mini.id !== m.id) { mini.id = m.id; mini.img = new Image(); mini.img.src = `/maps/${m.id}.mini.webp`; $('minimap').style.display = 'block'; }
   const c = $('minimap-c'), ctx = c.getContext('2d');
   const [hx, hy] = project(...state.hero.pos);
-  const S = 16, ox = hx / S - c.width / 2, oy = hy / S - c.height / 2;
+  const S = mini.S, ox = hx / S - c.width / 2, oy = hy / S - c.height / 2;
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, c.width, c.height);
-  if (mini.img.complete && mini.img.naturalWidth) ctx.drawImage(mini.img, -ox, -oy);
+  if (mini.img.complete && mini.img.naturalWidth) ctx.drawImage(mini.img, -ox, -oy, mini.img.naturalWidth * 16 / S, mini.img.naturalHeight * 16 / S);
+  $('minimap-pos').textContent = `${MAP_NAMES[m.id] ?? 'Carte ' + m.id}  (${state.hero.cell[0]}, ${state.hero.cell[1]})`;
   const dot = (cx, cy, color, r = 2) => { const [x, y] = project(cx, cy); ctx.fillStyle = color; ctx.fillRect(x / S - ox - r, y / S - oy - r, r * 2, r * 2); };
   for (const p of m.portals) dot(p.x, p.y, '#b46bff', 3);
   for (const g of state.ground.values()) dot(g.x, g.y, '#ffe27a', 1.5);
@@ -598,6 +627,29 @@ function drawMinimap() {
   dot(state.hero.pos[0], state.hero.pos[1], '#4dff6a', 2.5);
 }
 $('sound-btn').onclick = () => { $('sound-btn').style.opacity = sound.toggle() ? 1 : 0.4; };
+const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { return null; } };
+function setBigMap(big) {
+  const c = $('minimap-c');
+  c.width = c.height = big ? Math.min(560, innerHeight - 260) : 200;
+  mini.S = big ? 48 : 16;
+}
+$('mini-big').onclick = () => setBigMap($('minimap-c').width === 200);
+addEventListener('keydown', (e) => {
+  if (document.activeElement?.tagName === 'INPUT') return;
+  if (e.key === 'm' || e.key === 'M') $('mini-big').click();
+});
+// Chat : taille du texte réglable, masquable ; réglage gardé dans le navigateur.
+let chatFs = Number(pref('chatFs')) || 13;
+const applyChat = () => document.documentElement.style.setProperty('--chat-fs', `${chatFs}px`);
+applyChat();
+$('chat-tools').onclick = (e) => {
+  const c = e.target.closest('button')?.dataset.c; if (!c) return;
+  if (c === 'h') { const ch = $('chat'); ch.style.visibility = ch.style.visibility === 'hidden' ? 'visible' : 'hidden'; return; }
+  chatFs = Math.min(20, Math.max(9, chatFs + (c === '+' ? 1 : -1)));
+  pref('chatFs', chatFs); applyChat();
+};
+fetch('/version.json').then((r) => r.json()).then((v) => { $('version').textContent = `Conquer 5187 · version ${v.commit} du ${v.date}`; })
+  .catch(() => { $('version').textContent = 'Conquer 5187'; });
 
 /* ------------------------------------------------------------------ frame loop */
 function frame(now) {
