@@ -80,9 +80,18 @@
     background: rgba(12,10,8,.95); border: 1px solid var(--gold-dim); border-radius: 3px; color: var(--ink); font: 12px/1.4 Verdana, sans-serif; }
   .slot.locked img { filter: sepia(1) hue-rotate(-40deg) saturate(3) brightness(.8); }
   .slot img { max-width: 100%; max-height: 100%; image-rendering: pixelated; } .slot:hover { border-color: var(--gold); }
-  #dialog { left: 50%; top: 18%; transform: translateX(-50%); width: min(440px, 92vw); }
-  .dlg-text { margin-bottom: 10px; line-height: 1.5; } .dlg-opt { margin-top: 6px; text-align: left; padding: 7px 10px; }
-  .dlg-input { display: flex; gap: 6px; margin-top: 6px; } .dlg-input button { margin: 0; width: auto; }
+  /* Fenêtre de dialogue des PNJ d'origine (DialogTask, GUI.ini dialogue 173 : 544 × 200 en haut à gauche) */
+  #dialog { position: fixed; left: 6px; top: 44px; width: 544px; height: 201px; padding: 0; display: none; z-index: 26;
+    background: url(/ui/DialogTask.webp) no-repeat; border: 0; box-shadow: none; border-radius: 0; transform-origin: 0 0; }
+  #dialog::before { content: ''; position: absolute; left: 6px; top: 6px; right: 6px; bottom: 6px; background: rgba(6,16,24,.72); z-index: -1; }
+  #dialog .dlg-face { position: absolute; left: 18px; top: 20px; width: 64px; height: 64px; border: 1px solid #8a6d2c; background: #0b1820 center / cover no-repeat; }
+  #dialog .dlg-x { position: absolute; left: 512px; top: 8px; width: 20px; height: 20px; cursor: pointer; color: #f3e2a8; text-align: center; font: bold 14px Verdana; }
+  #dialog .dlg-body { position: absolute; left: 96px; top: 16px; right: 34px; bottom: 12px; overflow-y: auto; font: 12px/1.45 Verdana, sans-serif; color: #f0e6cc; text-shadow: 1px 1px 0 #000; }
+  #dialog.noface .dlg-body { left: 20px; }
+  .dlg-text { margin-bottom: 6px; } .dlg-opt { display: block; width: 100%; margin: 1px 0; padding: 1px 4px; text-align: left; background: none; border: 0;
+    color: #ffe27a; font: 12px/1.4 Verdana, sans-serif; text-shadow: 1px 1px 0 #000; cursor: pointer; letter-spacing: 0; }
+  .dlg-opt::before { content: '▸ '; color: #c9a94a; } .dlg-opt:hover { color: #fff; background: rgba(201,169,74,.18); }
+  .dlg-input { display: flex; gap: 6px; margin: 4px 0; } .dlg-input input { flex: 1; } .dlg-input button { margin: 0; width: auto; }
   .dmg { position: fixed; pointer-events: none; display: flex; transform: translate(-50%, -50%); z-index: 15;
     animation: zoomnum-down 1.52s linear forwards; mix-blend-mode: screen; mix-blend-mode: plus-lighter; }
   .dmg.up { animation-name: zoomnum-up; }

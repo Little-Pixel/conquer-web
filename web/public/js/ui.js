@@ -278,27 +278,35 @@ export class UI {
     this.dialog = null;
     if (!d) return;
     const w = $('dialog');
-    w.innerHTML = `<div class="dlg-text">${d.text.map(esc).join(' ').replace(/~/g, ' ')}</div>`;
+    // Portrait du PNJ (ani/NpcFace.Ani) envoyé par le script, texte et choix comme dans le client d'origine.
+    w.className = d.avatar ? '' : 'noface';
+    w.innerHTML = (d.avatar ? `<div class="dlg-face" style="background-image:url(/ui/face/${d.avatar}.webp)"></div>` : '')
+      + '<div class="dlg-x" title="Fermer">✕</div><div class="dlg-body"></div>';
+    w.querySelector('.dlg-x').onclick = () => this.closeDialog();
+    const body = w.querySelector('.dlg-body');
+    body.innerHTML = `<div class="dlg-text">${d.text.map(esc).join(' ').replace(/~/g, ' ').replace(/`/g, '’')}</div>`;
     for (const o of d.options) {
       if (o.input) {
         const row = document.createElement('div');
         row.className = 'dlg-input';
         row.innerHTML = `<input maxlength="60"><button>${esc(o.text || 'Valider')}</button>`;
         row.querySelector('button').onclick = () => { this.onAnswer(o.index, row.querySelector('input').value); this.closeDialog(); };
-        w.appendChild(row);
+        body.appendChild(row);
         continue;
       }
       const b = document.createElement('button');
       b.className = 'dlg-opt';
-      b.textContent = o.text.replace(/~/g, ' ');
+      b.textContent = o.text.replace(/~/g, ' ').replace(/`/g, '’');
       b.onclick = () => { this.closeDialog(); if (o.index !== 255) this.onAnswer(o.index, ''); };
-      w.appendChild(b);
+      body.appendChild(b);
     }
     if (!d.options.length) {
       const b = document.createElement('button');
       b.className = 'dlg-opt'; b.textContent = 'Fermer'; b.onclick = () => this.closeDialog();
-      w.appendChild(b);
+      body.appendChild(b);
     }
+    const k = Math.min(1, (innerWidth - 12) / 544);
+    w.style.transform = k < 1 ? `scale(${k})` : '';
     w.style.display = 'block';
   }
 

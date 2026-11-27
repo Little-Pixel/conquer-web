@@ -38,7 +38,7 @@ for sec in sections:
     for vpath in ani_frames(control, sec):
         n += save(vpath, os.path.splitext(os.path.basename(vpath))[0])
 
-for name in ('DialogMpcGoods', 'DialogQuery', 'DialogFuse', 'DialogImprove', 'DialogQuery_Role', 'DialogQuery_Mission', 'DialogSetup'):
+for name in ('DialogMpcGoods', 'DialogQuery', 'DialogFuse', 'DialogImprove', 'DialogQuery_Role', 'DialogQuery_Mission', 'DialogSetup', 'DialogTask'):
     n += save(f'data/main/{name}.dds', name)
 os.makedirs(os.path.join(out, 'num'), exist_ok=True)
 for d in range(10):
@@ -79,6 +79,15 @@ for sec in ('firelight', 'redlight', 'bluelight', 'royalbluelight', 'yellowlight
             strip.paste(f, (i * 64, 0))
         strip.save(os.path.join(out, 'light', sec + '.webp'), lossless=True)
         n += 1
+
+# Portraits des PNJ (ani/NpcFace.Ani [Face<n>]) pour la fenêtre de dialogue : ui/face/<n>.webp.
+faces = parse_ini(client.read('ani/NpcFace.Ani'))
+os.makedirs(os.path.join(out, 'face'), exist_ok=True)
+for sec in faces:
+    if sec.startswith('face') and sec[4:].isdigit():
+        fr = ani_frames(faces, sec)
+        if fr:
+            n += save(fr[0], 'face/' + sec[4:])
 
 magic = parse_ini(client.read('ani/Magic.Ani'))
 s = 0

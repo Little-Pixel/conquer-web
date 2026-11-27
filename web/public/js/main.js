@@ -159,6 +159,9 @@ async function onPacket(p) {
         if (p.message === 'NEW_ROLE') { show('create'); $('cname').focus(); }
         else if (p.message === 'ANSWER_OK' && p.channel === 2100) await connect(state.account, state.password);
         else if (p.message !== 'ANSWER_OK') { $('create-error').textContent = p.message; $('create-btn').disabled = false; }
+      } else if (/^Unhandled NPC\[/.test(p.message ?? '')) {
+        // Aucun script ne correspond : ces PNJ de quête attendent en général un objet précis dans l'inventaire.
+        chat('Ce personnage n\'a rien à te dire pour l\'instant (il attend peut-être un objet de quête).', 'sys');
       } else if (p.message && p.message.charCodeAt(0) >= 32) {   // skip GM debug traces
         chat(p.sender && p.sender !== 'SYSTEM' ? `${p.sender} : ${p.message}` : p.message, p.sender === 'SYSTEM' ? 'sys' : '');
       }
