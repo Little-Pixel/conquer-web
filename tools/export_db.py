@@ -8,7 +8,7 @@ import subprocess
 import sys
 
 out = sys.argv[1]
-args = sys.argv[2:] or ['-uroot', '-p1234']
+args = sys.argv[2:] or ['-uroot']
 
 
 def query(sql):
