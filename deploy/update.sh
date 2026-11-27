@@ -47,7 +47,7 @@ python3 "$APP/tools/export_ui.py" "$APP/build/client/App_Executables" "$APP/web/
 python3 "$APP/tools/export_db.py" "$APP/web/public" -uroot
 python3 "$APP/tools/export_c3.py" "$APP/build/client/App_Executables" "$APP/web/public" effects
 # Modèles d'effets convertis à la demande : on vide le cache quand leur format change (particules…).
-EFF_V=3
+EFF_V=4
 if [ "$(cat "$APP/web/public/c3/eff/.version" 2>/dev/null)" != "$EFF_V" ]; then
   rm -rf "$APP/web/public/c3/eff"; mkdir -p "$APP/web/public/c3/eff"; echo "$EFF_V" > "$APP/web/public/c3/eff/.version"
 fi

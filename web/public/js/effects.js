@@ -14,6 +14,7 @@ export function effTexture(id) {
   if (!texCache.has(id)) {
     const t = new THREE.TextureLoader().load(`/c3/tex/${id}.webp`);
     t.flipY = false; t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;   // planches et UV qui défilent (STEP)
     texCache.set(id, t);
   }
   return texCache.get(id);
@@ -57,6 +58,23 @@ function mul(a, b, out) {
   return out;
 }
 
+// Clés d'animation [image, valeur] : interpolées (transparence) ou en escalier (affichage, image de planche).
+function lerpKey(keys, f) {
+  if (f <= keys[0][0]) return keys[0][1];
+  for (let i = 1; i < keys.length; i++) {
+    if (f <= keys[i][0]) {
+      const [f0, v0] = keys[i - 1], [f1, v1] = keys[i];
+      return f1 > f0 ? v0 + (v1 - v0) * (f - f0) / (f1 - f0) : v1;
+    }
+  }
+  return keys[keys.length - 1][1];
+}
+function stepKey(keys, f) {
+  let v = keys[0][1];
+  for (const [k, x] of keys) { if (k <= f) v = x; else break; }
+  return v;
+}
+
 class EffPiece {
   constructor(mesh, motion, tex, asb, adb) {
     this.mesh = mesh;
@@ -67,11 +85,30 @@ class EffPiece {
     this.out = new Float32Array(mesh.vertices * 3);
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(this.out, 3).setUsage(THREE.DynamicDrawUsage));
-    geo.setAttribute('uv', new THREE.BufferAttribute(b64(mesh.uv, Float32Array), 2));
+    this.uv0 = b64(mesh.uv, Float32Array);
+    this.anim = !!(mesh.texKeys || mesh.step);
+    geo.setAttribute('uv', new THREE.BufferAttribute(this.anim ? this.uv0.slice() : this.uv0, 2).setUsage(this.anim ? THREE.DynamicDrawUsage : THREE.StaticDrawUsage));
     geo.setIndex(new THREE.BufferAttribute(b64(mesh.idx, Uint16Array), 1));
     this.object = new THREE.Mesh(geo, effMaterial(tex, asb, adb));
     this.object.frustumCulled = false;
     this.pal = [];
+  }
+
+  /** Clés du maillage (transparence, affichage, image de la planche, défilement) → false si caché à cette image. */
+  applyKeys(frame) {
+    const m = this.mesh;
+    if (m.drawKeys && !stepKey(m.drawKeys, frame)) return false;
+    const a = m.alphaKeys ? lerpKey(m.alphaKeys, frame) : 1;
+    this.object.material.opacity = Math.max(0, Math.min(1, a));
+    if (a <= 0.001) return false;
+    if (this.anim) {
+      const R = m.texRow ?? 1, i = m.texKeys ? stepKey(m.texKeys, frame) % (R * R) : 0;
+      const du = (i % R) / R + (m.step?.[0] ?? 0) * frame, dv = Math.floor(i / R) / R + (m.step?.[1] ?? 0) * frame;
+      const uv = this.object.geometry.attributes.uv;
+      for (let k = 0; k < this.uv0.length; k += 2) { uv.array[k] = this.uv0[k] + du; uv.array[k + 1] = this.uv0[k + 1] + dv; }
+      uv.needsUpdate = true;
+    }
+    return true;
   }
   get frames() { return Math.max(1, this.motion?.frames ?? 1); }
 }
@@ -284,8 +321,8 @@ export class EffInstance {
       return trails;
     }
     for (const p of this.pieces) {
-      p.object.visible = this.emit;
-      if (!this.emit) continue;
+      p.object.visible = this.emit && p.applyKeys(frame);
+      if (!p.object.visible) continue;
       const nb = p.motion ? p.motion.bones : 0;
       for (let b = 0; b < nb; b++) {
         const pal = p.pal[b] ?? (p.pal[b] = new Float32Array(16));

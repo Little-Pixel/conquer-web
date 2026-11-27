@@ -6,11 +6,17 @@ import { Actor, ACT } from './actor.js';
 export class CharPreview {
   constructor(canvas) {
     this.canvas = canvas;
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    // Fond opaque (le décor du panneau) : les effets d'origine se mélangent avec l'alpha de destination,
+    // qui doit valoir 1 comme dans le jeu, sinon les auras apparaissent dans un rectangle noir.
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.setClearColor(0x000000, 0);
     this.scene = new THREE.Scene();
+    const bg = new THREE.TextureLoader().load('/ui/DialogQuery_Mission.webp');
+    bg.colorSpace = THREE.SRGBColorSpace;
+    // Le canvas occupe x 38→138, y 4→252 du panneau (image 256 × 512).
+    bg.repeat.set(100 / 256, 248 / 512); bg.offset.set(38 / 256, 1 - 252 / 512);
+    this.scene.background = bg;
     this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 5000);
     this.camera.position.z = 2000;
     this.actor = null;

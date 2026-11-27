@@ -53,8 +53,39 @@ def parse_mesh(tag, b):
     tex, o = sized_string(b, o)
     o += 24  # bounds
     matrix = list(struct.unpack_from('<16f', b, o)); o += 64
-    return dict(name=name, texture=tex, pos=b64('f', pos), uv=b64('f', uv), bone=b64('h', bone),
-                idx=b64('H', idx), alphaStart=3 * tri_o, matrix=matrix, vertices=nopaque + nalpha)
+    out = dict(name=name, texture=tex, pos=b64('f', pos), uv=b64('f', uv), bone=b64('h', bone),
+               idx=b64('H', idx), alphaStart=3 * tri_o, matrix=matrix, vertices=nopaque + nalpha)
+    # Clés d'animation du maillage (effets) : planche de texture (texRow × texRow), transparence, affichage,
+    # changement d'image de la planche, défilement des UV (STEP). Clé = {image, alpha float, affiché, n° d'image}.
+    try:
+        (tex_row,) = struct.unpack_from('<I', b, o); o += 4
+        keys = []
+        for field in ('f', 'I', 'I'):
+            (n,) = struct.unpack_from('<I', b, o); o += 4
+            lst = []
+            for i in range(n):
+                fr = struct.unpack_from('<I', b, o + 16 * i)[0]
+                at = {0: 4, 1: 8, 2: 12}[len(keys)]
+                v = struct.unpack_from('<' + field, b, o + 16 * i + at)[0]
+                lst.append([fr, round(v, 4) if field == 'f' else v])
+            o += 16 * n
+            keys.append(lst)
+        step = [0, 0]
+        if b[o:o + 4] == b'STEP':
+            step = [round(v, 5) for v in struct.unpack_from('<2f', b, o + 4)]
+        if tex_row > 1:
+            out['texRow'] = tex_row
+        if keys[0]:
+            out['alphaKeys'] = keys[0]
+        if keys[1]:
+            out['drawKeys'] = keys[1]
+        if keys[2]:
+            out['texKeys'] = keys[2]
+        if step != [0, 0]:
+            out['step'] = step
+    except struct.error:
+        pass
+    return out
 
 
 def quat_matrix(q, t):
