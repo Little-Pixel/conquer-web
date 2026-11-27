@@ -3,6 +3,7 @@
 // initial * motion(bone, frame) * attachment, rotated by facing, projected with the
 // 45° Conquer camera at 0.75 scale.
 import * as THREE from '../vendor/three.module.js';
+import { effMaterial } from './effects.js';
 
 const b64 = (s, T) => { const b = Uint8Array.from(atob(s), (c) => c.charCodeAt(0)); return new T(b.buffer); };
 const cache = new Map();
@@ -63,7 +64,7 @@ function matrixAt(motion, bone, frame, out) {
 }
 
 class Part {
-  constructor(mesh, textureId, local, track) {
+  constructor(mesh, textureId, local, track, blend) {
     this.mesh = mesh;
     this.pos = b64(mesh.pos, Float32Array);
     this.bone = b64(mesh.bone, Int16Array);
@@ -75,10 +76,11 @@ class Part {
     geo.setAttribute('position', new THREE.BufferAttribute(this.out, 3).setUsage(THREE.DynamicDrawUsage));
     geo.setAttribute('uv', new THREE.BufferAttribute(b64(mesh.uv, Float32Array), 2));
     geo.setIndex(new THREE.BufferAttribute(b64(mesh.idx, Uint16Array), 1));
-    this.object = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+    this.object = new THREE.Mesh(geo, blend ? effMaterial(textureId, blend[0], blend[1]) : new THREE.MeshBasicMaterial({
       map: c3Texture(textureId), side: THREE.DoubleSide, alphaTest: 0.3,
       transparent: true, depthWrite: true, depthTest: true,   // same pass as map quads: renderOrder layers
     }));
+    this.blend = !!blend;
     this.object.frustumCulled = false;
     this.palette = [];
   }
@@ -163,6 +165,23 @@ export class Actor {
     // Les flèches (1050xxx) occupent la main gauche côté serveur mais ne s'affichent pas en main.
     const showLeft = left && Math.floor(left / 1000) !== 1050;
     await attach(C.weapon[left] ?? C.weapon[Math.floor(left / 10) * 10], showLeft ? trackOf('v_l_weapon') : -1);
+    // Auras des armes et boucliers Super (ini/Action3DEffect.ini « 999.999.<type>.<niveau><qualité> »), sur la main qui tient l'objet.
+    const aura = async (item, track) => {
+      const fx = C.fx, name = item && fx?.aura[`${Math.floor(item / 1000)}.${String(item % 1000).padStart(3, '0')}`];
+      const def = name && fx.effects[name];
+      if (!def || track < 0) return;
+      for (const [eid, tex, asb, adb] of def[7]) {
+        try {
+          const doc = await cached(`/c3/eff/${eid}.json`);
+          doc.meshes.forEach((mesh, i) => {
+            const mo = doc.motions[i] ?? doc.motions[0];
+            parts.push(new Part(mesh, tex, mo ? decodeMotion(mo) : null, track, [asb, adb]));
+          });
+        } catch { /* effet absent */ }
+      }
+    };
+    await aura(right, trackOf(bow ? 'v_l_weapon' : 'v_r_weapon'));
+    if (showLeft) await aura(left, trackOf('v_l_weapon'));
     this.setParts(parts);
     this.motionFor = (action) => {
       const w = this.weaponAction;
@@ -371,7 +390,7 @@ export class Actor {
         out[v * 3 + 2] = -(ry * tc - pz * ts) * 0.75;
       }
       part.object.geometry.attributes.position.needsUpdate = true;
-      part.object.renderOrder = order;
+      part.object.renderOrder = part.blend ? order + 1 : order;
     }
     if (top > 20) this.height = this.height * 0.9 + top * 0.1;
   }

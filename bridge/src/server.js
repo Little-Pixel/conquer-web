@@ -73,7 +73,7 @@ const httpServer = http.createServer((req, res) => {
       res.writeHead(200, { 'content-type': MIME[path.extname(file)] ?? 'application/octet-stream', 'cache-control': /\.(js|html|json)$/.test(file) ? 'no-cache' : 'public, max-age=3600' }).end(data);
       return;
     }
-    const m = retry && cfg.clientDir && (rel.match(/^\/c3\/(obj|mot|tex)\/(\d{1,10})\.(json|webp)$/) ?? rel.match(/^\/(icon|mapicon)\/(\d{1,10})\.(webp)$/));
+    const m = retry && cfg.clientDir && (rel.match(/^\/c3\/(obj|mot|tex|eff)\/(\d{1,10})\.(json|webp)$/) ?? rel.match(/^\/(icon|mapicon)\/(\d{1,10})\.(webp)$/));
     if (m && await exportC3(m[1], m[2])) return serve(false);
     res.writeHead(404).end('not found');
   });

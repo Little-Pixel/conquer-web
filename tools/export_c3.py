@@ -133,6 +133,62 @@ def id_catalog(client, name):
     return out
 
 
+def tq_decrypt(data, seed):
+    """Chiffrement de fichiers TQ (ini/*.dat) : clé de 128 octets (LCG), XOR puis rotation à droite de i % 8 bits."""
+    key, s = [], seed
+    for _ in range(128):
+        s = (s * 0x343FD + 0x269EC3) & 0xFFFFFFFF
+        key.append(((s >> 16) & 0x7FFF) % 256)
+    out = bytearray(len(data))
+    for i, c in enumerate(data):
+        x = c ^ key[i % 128]
+        r = i % 8
+        out[i] = ((x >> r) | (x << (8 - r))) & 0xFF
+    return bytes(out)
+
+
+def effects_catalog(client):
+    """Effets 3D : définitions (3DEffect.ini), effets des sorts (MagicType.dat), impacts d'armes, auras d'équipement."""
+    ini = parse_ini(client.read('ini/3DEffect.ini') or b'')
+    num = lambda v, d=0: int(float(v)) if v not in (None, '') else d
+    effects = {}
+    for name, s in ini.items():
+        parts = []
+        for i in range(num(s.get('amount'), 0)):
+            if s.get(f'effectid{i}'):
+                parts.append([num(s.get(f'effectid{i}')), num(s.get(f'textureid{i}')),
+                              num(s.get(f'asb{i}'), 5), num(s.get(f'adb{i}'), 6)])
+        if parts:
+            effects[name] = [num(s.get('delay')), num(s.get('looptime'), 1), num(s.get('frameinterval'), 33),
+                             num(s.get('loopinterval')), num(s.get('offsetx')), num(s.get('offsety')), num(s.get('offsetz')), parts]
+    magic = {}
+    raw = client.read('ini/MagicType.dat')
+    if raw:
+        for line in tq_decrypt(raw, 9527).decode('latin1').splitlines()[1:]:
+            f = line.split(' ')
+            if len(f) < 44 or not f[0].isdigit():
+                continue
+            pick = lambda v: v.lower() if v not in ('NULL', '0', '') and v.lower() in effects else ''
+            magic.setdefault(f[0], {})[f[7]] = [num(f[33]), pick(f[36]), pick(f[37]), pick(f[38]), pick(f[41]),
+                                               f[42].replace('\\', '/') if f[42] != 'NULL' else '']
+    weapon = parse_ini(client.read('ini/WeaponEffect.ini') or b'')
+    hit = {k: v.get('hiteffect', '').lower() for k, v in weapon.items() if v.get('hiteffect', '').lower() in effects}
+    aura, flash = {}, {}
+    for line in (client.read('ini/Action3DEffect.ini') or b'').decode('latin1').splitlines():
+        if '=' not in line:
+            continue
+        k, v = (x.strip() for x in line.split('=', 1))
+        v = v.lower()
+        if v == 'none' or v not in effects:
+            continue
+        p = k.split('.')
+        if len(p) == 4 and p[0] == '999' and p[1] == '999':
+            aura[f'{p[2]}.{p[3]}'] = v
+        elif len(p) == 4 and p[0] == '999' and p[1] in ('401', '402', '403'):
+            flash[f'{p[1]}.{p[2]}.{p[3]}'] = v
+    return dict(effects=effects, magic=magic, hit=hit, aura=aura)
+
+
 def write_json(path, doc):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + '.tmp'
@@ -166,7 +222,19 @@ def main():
         write_json(os.path.join(out, 'c3', 'catalogs.json'), cat)
         print('catalogs ok')
         return
+    if kind == 'effects':
+        write_json(os.path.join(out, 'c3', 'effects.json'), effects_catalog(client))
+        print('effets ok')
+        return
     key = int(sys.argv[4])
+    if kind == 'eff':
+        path = id_catalog(client, 'ini/3DEffectObj.ini').get(key)
+        data = client.read(path) if path else None
+        if not data:
+            sys.exit(f'effet {key} introuvable')
+        meshes, motions = parse_c3(data)
+        write_json(os.path.join(out, 'c3', 'eff', f'{key}.json'), dict(id=key, meshes=meshes, motions=motions))
+        return
     if kind == 'obj':
         path = id_catalog(client, 'ini/3dobj.ini').get(key)
         data = client.read(path) if path else None

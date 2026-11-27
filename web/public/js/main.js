@@ -5,6 +5,7 @@ import { UI } from './ui.js';
 import { AdminPanel } from './admin.js';
 import { ClassicBar } from './classic.js';
 import { Windows } from './windows.js';
+import { Effects } from './effects.js';
 import * as P from './packets.js';
 import { Sound } from './sound.js';
 import { MapView } from './mapview.js';
@@ -25,6 +26,7 @@ scene.background = new THREE.Color(0x000000);
 const camera = new THREE.OrthographicCamera(0, 1, 0, -1, 0.1, 5000);
 camera.position.z = 2000;
 const mapView = window.__mapView = new MapView(scene);
+const effects = window.__effects = new Effects(scene);
 let zoom = 1;
 let view = { left: 0, right: 1, top: 0, bottom: 1 };
 
@@ -188,7 +190,16 @@ async function onPacket(p) {
       break;
     case T.MsgMagicEffect: {
       const att = actorById(p.attacker);
-      if (att) { att.playOnce(ACT.attack + ((Math.random() * 3) | 0)); if (p.targets[0]) faceTo(att, p.targets[0].id); }
+      // [motion du lanceur, intonation, lanceur, sur soi, cible, son] — tiré de MagicType.dat du client.
+      const fx = effects.magic(p.magic, p.level);
+      if (att) { att.playOnce(fx?.[0] > 100 ? fx[0] : ACT.attack + ((Math.random() * 3) | 0)); if (p.targets[0]) faceTo(att, p.targets[0].id); }
+      if (fx) {
+        if (att) { effects.play(fx[2], anchorOf(att)); effects.play(fx[3], anchorOf(att)); }
+        let shown = 0;
+        for (const t of p.targets) { const a = actorById(t.id); if (a && effects.play(fx[4], anchorOf(a))) shown++; }
+        if (!shown && fx[4] && (p.x || p.y)) effects.play(fx[4], anchorAt(p.x, p.y));
+        if (fx[5] && (att === state.hero || p.targets.some((t) => t.id === state.user?.id))) sound.play(fx[5], 0.5);
+      }
       for (const t of p.targets) hit(t.id, t.damage);
       break;
     }
@@ -280,11 +291,30 @@ function hit(id, damage) {
   if (t !== state.hero && t.hp != null) t.setHp(t.hp - damage);
 }
 
+// Ancrage d'un effet sur un acteur (suit ses déplacements) ou sur une cellule du sol.
+function anchorOf(a) {
+  return () => {
+    if (a !== state.hero && !state.entities.has(a.id)) return null;
+    const [x, y] = project(...a.pos);
+    return [x, y - (a.lift ?? 0), (a.pos[0] + a.pos[1]) * 10 + 8, a.direction];
+  };
+}
+function anchorAt(cx, cy) {
+  const mapId = state.mapId;
+  return () => { if (state.mapId !== mapId) return null; const [x, y] = project(cx, cy); return [x, y, (cx + cy) * 10 + 8, 0]; };
+}
+
 function onInteract(p) {
   if (p.action === Interact.Attack || p.action === Interact.Shoot) {
     const att = actorById(p.sender);
     if (att) { att.playOnce(ACT.attack + ((Math.random() * 3) | 0)); faceTo(att, p.target); }
     if (att === state.hero || p.target === state.user?.id) sound.play(`sound/attack00${1 + (p.data % 5)}.wav`, 0.35);
+    // Impact de l'arme (WeaponEffect.ini) sur la cible.
+    const tgt = actorById(p.target);
+    if (tgt && p.data > 0) {
+      const w = att === state.hero ? Math.floor((state.equip[4] ?? 0) / 1000) : 0;
+      effects.play(effects.cat?.hit[String(w).padStart(3, '0')] ?? effects.cat?.hit['000'], anchorOf(tgt));
+    }
     hit(p.target, p.data);
   } else if (p.action === Interact.Kill) {
     const t = actorById(p.target);
@@ -469,6 +499,8 @@ async function enterWorld(mapId, x, y, direction) {
   const u = state.user;
   try {
     state.catalogs ??= await fetch('/c3/catalogs.json').then((r) => r.json());
+    await effects.loading;
+    state.catalogs.fx = effects.cat;
     state.data ??= await fetch('/data/game.json').then((r) => r.json());
     state.ui ??= new UI({
       data: state.data,
@@ -709,6 +741,7 @@ function frame(now) {
     camera.left = view.left; camera.right = view.right; camera.top = -view.top; camera.bottom = -view.bottom;
     camera.updateProjectionMatrix();
     mapView.update(view, now);
+    effects.update(now);
     for (const mk of portalMarkers) { mk.material.opacity = 0.35 + 0.25 * Math.sin(now / 300); }
     for (const a of state.entities.values()) {
       const far = Math.max(Math.abs(a.pos[0] - hero.pos[0]), Math.abs(a.pos[1] - hero.pos[1])) > VIEW_RANGE;

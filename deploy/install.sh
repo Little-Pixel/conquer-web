@@ -96,6 +96,7 @@ say "Conversion des cartes, données et sons pour le navigateur (10 à 30 minute
 PUB="$APP/web/public"
 cd "$APP/web" && npm i --silent three@0.170 >/dev/null && mkdir -p public/vendor && cp node_modules/three/build/three.module.js public/vendor/
 python3 "$APP/tools/export_c3.py" "$CLIENT" "$PUB" catalogs
+python3 "$APP/tools/export_c3.py" "$CLIENT" "$PUB" effects
 python3 "$APP/tools/export_db.py" "$PUB" -uroot
 python3 "$APP/tools/export_sound.py" "$CLIENT" "$PUB"
 python3 "$APP/tools/export_ui.py" "$CLIENT" "$PUB"
