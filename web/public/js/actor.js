@@ -213,6 +213,7 @@ export class Actor {
 
   async ensureMotion(action) {
     if (this.motions.has(action)) return this.motions.get(action);
+    if (!this.motionFor) return null;
     const key = this.motionFor(action).find((k) => this.motionKeys.has(k));
     if (key == null) { this.motions.set(action, null); return null; }
     this.motions.set(action, undefined);  // loading

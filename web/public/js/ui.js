@@ -19,12 +19,12 @@ export function slotFor(type) {
 }
 
 export class UI {
-  constructor({ data, onUse, onUnequip, onSkill, onAnswer, onRevive, onBuy, onSell }) {
+  constructor({ data, onUse, onUnequip, onSkill, onAnswer, onRevive, onBuy, onSell, onDrop }) {
     this.data = data;
     this.items = new Map();        // uid -> item
     this.skills = new Map();       // magic type -> {level, exp}
     this.activeSkill = 0;
-    Object.assign(this, { onUse, onUnequip, onSkill, onAnswer, onRevive, onBuy, onSell });
+    Object.assign(this, { onUse, onUnequip, onSkill, onAnswer, onRevive, onBuy, onSell, onDrop });
     this.initTips();
     this.shopNpc = 0;
     $('shop-close').onclick = () => this.closeShop();
@@ -104,6 +104,7 @@ export class UI {
         cell.onclick = () => (hook ? this.itemHook(it, false)
           : this.shopNpc ? this.onSell(this.shopNpc, it) : this.onUse(it, slotFor(it.itemtype)));
         cell.oncontextmenu = (e) => { e.preventDefault(); cell.onclick(); };
+        cell.onmousedown = (e) => this.startDrag(e, it, 'bag');
       }
       grid.appendChild(cell);
     }
@@ -119,9 +120,48 @@ export class UI {
       cell.className = 'slot eq';
       cell.innerHTML = it ? `<img src="/icon/${it.itemtype}.webp" alt="">` : `<span>${name}</span>`;
       cell.title = it ? this.tooltip(it) + '\n\nClic : retirer' : name;
-      if (it) cell.onclick = cell.oncontextmenu = (e) => { e.preventDefault(); this.onUnequip(it, Number(pos)); };
+      if (it) {
+        cell.onclick = cell.oncontextmenu = (e) => { e.preventDefault(); this.onUnequip(it, Number(pos)); };
+        cell.onmousedown = (e) => this.startDrag(e, it, 'equip', Number(pos));
+      }
       eq.appendChild(cell);
     }
+  }
+
+  /* ---------------------------------------------------------------- glisser-déposer */
+  // Glisser un objet : sur l'équipement (équiper), sur le sol (jeter), sur l'entrepôt / la forge / une boutique,
+  // ou une pièce portée vers l'inventaire (retirer). Un simple clic garde son comportement habituel.
+  startDrag(e, it, from, pos) {
+    if (e.button !== 0) return;
+    e.preventDefault();               // empêche le glisser natif de l'image, qui avalerait les événements souris
+    const x0 = e.clientX, y0 = e.clientY;
+    let ghost = null;
+    const move = (ev) => {
+      if (!ghost && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 6) return;
+      if (!ghost) {
+        ghost = document.createElement('img');
+        ghost.src = `/icon/${it.itemtype}.webp`;
+        ghost.style.cssText = 'position:fixed;width:40px;height:40px;pointer-events:none;z-index:200;opacity:.85';
+        document.body.append(ghost);
+      }
+      ghost.style.left = `${ev.clientX - 20}px`; ghost.style.top = `${ev.clientY - 20}px`;
+    };
+    const up = (ev) => {
+      removeEventListener('mousemove', move); removeEventListener('mouseup', up, true);
+      if (!ghost) return;
+      ghost.remove();
+      // Le clic qui suit le relâchement ne doit pas déclencher l'action du clic simple.
+      const block = (ce) => { ce.stopPropagation(); ce.preventDefault(); };
+      addEventListener('click', block, true); setTimeout(() => removeEventListener('click', block, true), 0);
+      const el = document.elementFromPoint(ev.clientX, ev.clientY);
+      if (!el) return;
+      if (from === 'equip') { if (el.closest('#inventory')) this.onUnequip(it, pos); return; }
+      if (el.closest('#inv-equip')) return this.onUse(it, slotFor(it.itemtype));
+      if (el.closest('#cw-wh, #cw-craft, #cw-imp')) return this.itemHook?.(it, false);
+      if (el.closest('#shop') && this.shopNpc) return this.onSell(this.shopNpc, it);
+      if (el.id === 'game') return this.onDrop?.(it);
+    };
+    addEventListener('mousemove', move); addEventListener('mouseup', up, true);
   }
 
   /* ---------------------------------------------------------------- shop */

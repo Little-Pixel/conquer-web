@@ -45,6 +45,15 @@ systemctl enable -q --now conquer-autoupdate.timer
 (cd "$APP/bridge" && npm i --silent >/dev/null)
 python3 "$APP/tools/export_ui.py" "$APP/build/client/App_Executables" "$APP/web/public"
 python3 "$APP/tools/export_db.py" "$APP/web/public" -uroot
+# Cartes : ré-export complet quand le format change (une seule fois, 10 à 30 minutes).
+MAPS_V=2
+if [ "$(cat "$APP/web/public/maps/.version" 2>/dev/null)" != "$MAPS_V" ]; then
+  say "Mise à jour des cartes (une seule fois, 10 à 30 minutes)"
+  CLIENT="$APP/build/client/App_Executables"
+  MAPS=$(python3 -c "import sys; sys.path.insert(0,'$APP/tools'); from coassets import Client, game_map_catalog; print(' '.join(str(k) for k in sorted(game_map_catalog(Client('$CLIENT')))))")
+  for m in $MAPS; do python3 "$APP/tools/export_map.py" "$CLIENT" "$APP/web/public" "$m" >/dev/null 2>&1 || echo "  carte $m ignorée"; done
+  echo "$MAPS_V" > "$APP/web/public/maps/.version"
+fi
 
 say "Recompilation du serveur de jeu (2-3 minutes)"
 python3 "$APP/deploy/patch_server.py" "$APP/server-src"

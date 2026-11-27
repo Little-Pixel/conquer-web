@@ -101,7 +101,10 @@ async function connect(account, password) {
   state.conn = conn;
   conn.addEventListener('packet', (e) => onPacket(e.packet).catch((err) => console.error(err)));
   conn.addEventListener('close', () => { if (state.conn === conn && state.user) chat('Déconnecté du serveur.', 'sys'); });
-  conn.addEventListener('json', (e) => state.adminPanel?.onJson(e.msg));
+  conn.addEventListener('json', (e) => {
+    if (e.msg.op === 'pong') { state.ping = Math.round(performance.now() - e.msg.t); return; }
+    state.adminPanel?.onJson(e.msg);
+  });
   state.admin = Boolean((await conn.login(account, password))?.admin);
   ensureAdmin();
 }
@@ -231,17 +234,20 @@ async function onAction(p) {
       await enterWorld(p.command, p.x, p.y, p.direction);
       break;
     case Action.MapTeleport:
-      if (p.id === me) await changeMap(p.command, p.x, p.y, p.direction);
+      if (p.id === me) { state.lastTeleport = performance.now(); await changeMap(p.command, p.x, p.y, p.direction); }
       break;
     case Action.Kickback:
-      if (p.id === me && hero) hero.teleport(p.x, p.y);
+      if (p.id === me && hero) { hero.teleport(p.x, p.y); state.desyncs = (state.desyncs ?? 0) + 1; }
       else state.entities.get(p.id)?.teleport(p.x, p.y);
       break;
     case Action.RemoveEntity:
       removeEntity(p.id);
       break;
     case Action.MapJump:
-      if (p.id !== me) {
+      if (p.id === me && hero) {
+        const dest = hero.steps.length ? hero.steps[hero.steps.length - 1].to : hero.step ? hero.step.to : hero.cell;
+        if (dest[0] !== p.x || dest[1] !== p.y) { hero.teleport(p.x, p.y); state.desyncs = (state.desyncs ?? 0) + 1; }
+      } else if (p.id !== me) {
         const a = state.entities.get(p.id);
         const tx = p.command & 0xffff, ty = p.command >>> 16;
         if (a) a.queueMove(tx || ty ? [tx, ty] : [p.x, p.y], { jump: true });
@@ -477,6 +483,7 @@ async function enterWorld(mapId, x, y, direction) {
       onRevive: () => state.conn.send(msgAction({ id: state.user.id, action: Action.CharacterRevive })),
       onBuy: (npc, type) => state.conn.send(msgItemEx({ id: npc, command: type, action: ItemAction.ShopPurchase, argument: 1 })),
       onSell: (npc, it) => state.conn.send(msgItemEx({ id: npc, command: it.uid, action: ItemAction.ShopSell })),
+      onDrop: (it) => state.conn.send(msgItem({ id: it.uid, action: 37 })),
     });
     if (!state.classic) {
       const ui = state.ui;
@@ -549,8 +556,15 @@ function checkPortal() {
   const [x, y] = hero.cell;
   if (m.portals.some((p) => Math.abs(p.x - x) <= 1 && Math.abs(p.y - y) <= 1)) {
     state.portalLock = true;
+    const sent = performance.now(), mapId = state.mapId;
     state.conn.send(msgAction({ id: state.user.id, action: Action.MapPortal, x, y }));
-    setTimeout(() => { state.portalLock = false; }, 3000);
+    setTimeout(() => {
+      state.portalLock = false;
+      if ((state.lastTeleport ?? 0) > sent || state.mapId !== mapId || !state.admin) return;
+      // Pas de réponse : le serveur nous croit ailleurs. On recale sa position sur la nôtre, puis on reprend le portail.
+      state.conn.send(msgTalk({ id: state.user.id, mesh: state.user.mesh, sender: state.user.name, message: `/chgmap ${mapId} ${x} ${y}` }));
+      setTimeout(() => state.conn.send(msgAction({ id: state.user.id, action: Action.MapPortal, x, y })), 900);
+    }, 2500);
   }
 }
 
@@ -635,10 +649,14 @@ function drawMinimap() {
   if (mini.id !== m.id) { mini.id = m.id; mini.img = new Image(); mini.img.src = `/maps/${m.id}.mini.webp`; $('minimap').style.display = 'block'; }
   const c = $('minimap-c'), ctx = c.getContext('2d');
   const [hx, hy] = project(...state.hero.pos);
-  const S = mini.S, ox = hx / S - c.width / 2, oy = hy / S - c.height / 2;
+  const S = mini.S, iw = m.pixelWidth / S, ih = m.pixelHeight / S;
+  const ox = iw > c.width ? Math.min(iw - c.width, Math.max(0, hx / S - c.width / 2)) : (iw - c.width) / 2;
+  const oy = ih > c.height ? Math.min(ih - c.height, Math.max(0, hy / S - c.height / 2)) : (ih - c.height) / 2;
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, c.width, c.height);
   if (mini.img.complete && mini.img.naturalWidth) ctx.drawImage(mini.img, -ox, -oy, mini.img.naturalWidth * 16 / S, mini.img.naturalHeight * 16 / S);
-  $('minimap-pos').textContent = `${MAP_NAMES[m.id] ?? 'Carte ' + m.id}  (${state.hero.cell[0]}, ${state.hero.cell[1]})`;
+  const pos = `${MAP_NAMES[m.id] ?? 'Carte ' + m.id}  (${state.hero.cell[0]}, ${state.hero.cell[1]})`;
+  $('minimap-pos').textContent = pos;
+  $('infobar').textContent = `${pos} · ping ${state.ping ?? '—'} ms · ${state.entities.size} autour`;
   const dot = (cx, cy, color, r = 2) => { const [x, y] = project(cx, cy); ctx.fillStyle = color; ctx.fillRect(x / S - ox - r, y / S - oy - r, r * 2, r * 2); };
   for (const p of m.portals) dot(p.x, p.y, '#b46bff', 3);
   for (const g of state.ground.values()) dot(g.x, g.y, '#ffe27a', 1.5);
@@ -667,6 +685,7 @@ $('chat-tools').onclick = (e) => {
   chatFs = Math.min(20, Math.max(9, chatFs + (c === '+' ? 1 : -1)));
   pref('chatFs', chatFs); applyChat();
 };
+setInterval(() => state.conn?.sendJson({ op: 'ping', t: performance.now() }), 3000);
 fetch('/version.json').then((r) => r.json()).then((v) => { $('version').textContent = `Conquer 5187 · version ${v.commit} du ${v.date}`; })
   .catch(() => { $('version').textContent = 'Conquer 5187'; });
 
@@ -676,8 +695,11 @@ function frame(now) {
   const hero = state.hero;
   if (hero && mapView.data) {
     hero.update(now, project);
-    const [px, py] = project(hero.pos[0], hero.pos[1]);
+    let [px, py] = project(hero.pos[0], hero.pos[1]);
     const w = innerWidth / zoom, h = innerHeight / zoom;
+    const PW = mapView.data.pixelWidth, PH = mapView.data.pixelHeight;
+    px = PW > w ? Math.min(PW - w / 2, Math.max(w / 2, px)) : PW / 2;
+    py = PH > h ? Math.min(PH - h / 2, Math.max(h / 2, py)) : PH / 2;
     view = { left: px - w / 2, right: px + w / 2, top: py - h / 2, bottom: py + h / 2 };
     camera.left = view.left; camera.right = view.right; camera.top = -view.top; camera.bottom = -view.bottom;
     camera.updateProjectionMatrix();

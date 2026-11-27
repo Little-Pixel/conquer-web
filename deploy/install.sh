@@ -101,6 +101,7 @@ python3 "$APP/tools/export_sound.py" "$CLIENT" "$PUB"
 python3 "$APP/tools/export_ui.py" "$CLIENT" "$PUB"
 MAPS=$(python3 -c "import sys; sys.path.insert(0,'$APP/tools'); from coassets import Client, game_map_catalog; print(' '.join(str(k) for k in sorted(game_map_catalog(Client('$CLIENT')))))")
 for m in $MAPS; do python3 "$APP/tools/export_map.py" "$CLIENT" "$PUB" "$m" || echo "  carte $m ignorée"; done
+echo 2 > "$PUB/maps/.version"
 cd "$APP/bridge" && npm i --silent >/dev/null
 install -m 644 "$APP/deploy/server/rates.conf" "$APP/rates.conf"
 install -m 755 "$APP/deploy/update.sh" /usr/local/bin/conquer-update

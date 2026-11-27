@@ -102,6 +102,7 @@ wss.on('connection', (ws, req) => {
     }
     let msg;
     try { msg = JSON.parse(data.toString()); } catch { return fail('Message invalide'); }
+    if (msg.op === 'ping') { ws.send(JSON.stringify({ op: 'pong', t: msg.t })); return; }
     if (msg.op !== 'login') {
       if (!isAdmin) return;
       try {

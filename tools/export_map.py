@@ -56,6 +56,20 @@ def _convert(job):
 def export(client, root, out, map_id):
     path, tile = game_map_catalog(client)[map_id]
     d = parse_dmap(client.read(path))
+    # Comme le serveur (GameMapData) : les cellules des décors (maisons, murs…) remplacent celles de la carte.
+    # Sans ça, le client laisse marcher dans des bâtiments que le serveur refuse → désynchronisation.
+    W, H = d['width'], d['height']
+    for (scene_path, sx, sy) in d['scenes']:
+        raw = client.read(scene_path)
+        if not raw:
+            continue
+        for part in parse_scene(raw):
+            w, h = part['w'], part['h']
+            for cy in range(h):
+                for cx in range(w):
+                    px, py = sx + part['sx'] + cx - w, sy + part['sy'] + cy - h
+                    if 0 <= px < W and 0 <= py < H:
+                        d['access'][py * W + px] = 1 if part['cells'][cy * w + cx][0] != 0 else 0
     pz = parse_pul(client.read(d['puzzle']))
     W, H = pz['columns'] * tile, pz['rows'] * tile
     hgt = d['height']

@@ -96,6 +96,9 @@
   .mm-btns { position: absolute; right: 4px; top: 4px; display: flex; flex-direction: column; gap: 3px; }
   .mm-btns button { width: 24px; height: 24px; margin: 0; padding: 0; font-size: 13px; line-height: 1; }
   #minimap-pos { padding: 3px 6px; font: 12px Verdana, sans-serif; color: #ffe9a8; background: rgba(0,0,0,.75); text-shadow: 1px 1px 0 #000; }
+  #infobar { position: fixed; left: 150px; top: 16px; font: 12px Verdana, sans-serif; color: #ffe9a8; text-shadow: 1px 1px 0 #000, 0 0 3px #000;
+    pointer-events: none; z-index: 5; }
+  #infobar:empty { display: none; }
   #version { position: fixed; top: 4px; left: 50%; transform: translateX(-50%); font: 10px Verdana, sans-serif; color: rgba(255,240,200,.55);
     text-shadow: 1px 1px 0 #000; pointer-events: none; z-index: 5; }
   #chat-tools { position: fixed; left: 12px; bottom: calc(var(--cbar-h, 141px) + 8px); display: none; gap: 3px; z-index: 6; }
@@ -169,7 +172,7 @@
 <div id="minimap"><canvas id="minimap-c" width="200" height="200"></canvas>
   <div class="mm-btns"><button id="mini-in" title="Zoomer">+</button><button id="mini-out" title="Dézoomer">−</button><button id="mini-big" title="Grande carte (M)">⤢</button><button id="sound-btn" title="Son">♪</button></div>
   <div id="minimap-pos"></div></div>
-<div id="version"></div>
+<div id="version"></div><div id="infobar"></div>
 <div id="chat-tools"><button data-c="-" title="Chat plus petit">A−</button><button data-c="+" title="Chat plus grand">A+</button><button data-c="h" title="Masquer / afficher le chat">✕</button></div>
 <div id="revive"><div class="panel" style="text-align:center"><h1 style="font-size:22px">VOUS ÊTES MORT</h1>
   <div class="sub">Patientez quelques secondes puis ressuscitez</div><button id="revive-btn">Ressusciter</button></div></div>
