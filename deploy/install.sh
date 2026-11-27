@@ -97,6 +97,7 @@ cd "$APP/web" && npm i --silent three@0.170 >/dev/null && mkdir -p public/vendor
 python3 "$APP/tools/export_c3.py" "$CLIENT" "$PUB" catalogs
 python3 "$APP/tools/export_db.py" "$PUB" -uroot
 python3 "$APP/tools/export_sound.py" "$CLIENT" "$PUB"
+python3 "$APP/tools/export_ui.py" "$CLIENT" "$PUB"
 MAPS=$(python3 -c "import sys; sys.path.insert(0,'$APP/tools'); from coassets import Client, game_map_catalog; print(' '.join(str(k) for k in sorted(game_map_catalog(Client('$CLIENT')))))")
 for m in $MAPS; do python3 "$APP/tools/export_map.py" "$CLIENT" "$PUB" "$m" || echo "  carte $m ignorée"; done
 cd "$APP/bridge" && npm i --silent >/dev/null

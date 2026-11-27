@@ -8,13 +8,13 @@ export const T = {
 export const Action = {
   LoginSpawn: 74, LoginInventory: 75, LoginRelationships: 76, LoginProficiencies: 77,
   LoginSpells: 78, LoginGuild: 97, LoginComplete: 132,
-  MapPortal: 85, MapTeleport: 86, CharacterRevive: 94, Kickback: 108, RemoveEntity: 135, MapJump: 137, CharacterDead: 145,
+  PkMode: 96, MapPortal: 85, MapTeleport: 86, CharacterRevive: 94, Kickback: 108, RemoveEntity: 135, MapJump: 137, CharacterDead: 145,
 };
 
 export const Interact = { Attack: 2, Kill: 14, MagicAttack: 24, Shoot: 28 };
 export const ItemAction = { ShopPurchase: 1, ShopSell: 2, InventoryRemove: 3, InventoryEquip: 4, EquipmentWear: 5, EquipmentRemove: 6 };
 export const Dialog = { Dialog: 1, Option: 2, Input: 3, Avatar: 4, Finish: 100, Answer: 101 };
-export const Attr = { Hp: 0, MaxHp: 1, Mp: 2, MaxMp: 3, Money: 4, Exp: 5, Level: 12, XpCircle: 27, Cps: 29 };
+export const Attr = { Hp: 0, MaxHp: 1, Mp: 2, MaxMp: 3, Money: 4, Exp: 5, PkPoints: 6, Points: 10, Level: 12, Spirit: 13, Vitality: 14, Strength: 15, Agility: 16, XpCircle: 27, Cps: 29 };
 
 const enc = new TextEncoder();
 const dec = new TextDecoder('latin1');
@@ -182,6 +182,8 @@ export function parse(buf) {
       return {
         type, id: v.getUint32(4, true), mesh: v.getUint32(8, true), hair: v.getUint16(12, true),
         silver: v.getUint32(14, true), cps: v.getUint32(18, true), exp: Number(v.getBigUint64(22, true)),
+        str: v.getUint16(50, true), agi: v.getUint16(52, true), vit: v.getUint16(54, true), spi: v.getUint16(56, true),
+        points: v.getUint16(58, true), pk: v.getInt16(64, true),
         hp: v.getUint16(60, true), mp: v.getUint16(62, true), level: u8[66], profession: u8[67],
         name: s[0], spouse: s[1],
       };

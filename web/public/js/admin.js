@@ -11,8 +11,8 @@ const CITIES = [
 const QUALITY = { 9: 'Super', 8: 'Elite', 7: 'Unique', 6: 'Refined' };
 
 const CSS = `
-#admin-btn { margin-left: 6px; }
-#admin { position: fixed; right: 12px; top: 200px; width: min(360px, 94vw); max-height: 70vh; display: none; flex-direction: column;
+#admin-btn { position: fixed; left: 10px; top: 10px; z-index: 30; width: auto; margin: 0; padding: 5px 12px; font-size: 13px; }
+#admin { position: fixed; left: 10px; top: 48px; width: min(360px, 94vw); max-height: 70vh; display: none; flex-direction: column;
   background: var(--panel); border: 1px solid var(--gold-dim); border-radius: 6px; z-index: 40; font-size: 13px; }
 #admin.open { display: flex; }
 #admin .bar { display: flex; align-items: center; border-bottom: 1px solid #4a3a22; }
@@ -43,9 +43,9 @@ export class AdminPanel {
     const style = document.createElement('style'); style.textContent = CSS; document.head.append(style);
 
     const btn = document.createElement('button');
-    btn.id = 'admin-btn'; btn.className = 'small'; btn.textContent = 'Admin';
+    btn.id = 'admin-btn'; btn.textContent = '⚙ Admin';
     btn.onclick = () => this.toggle();
-    document.getElementById('inv-btn').after(btn);
+    document.body.append(btn);
 
     const el = this.el = document.createElement('div');
     el.id = 'admin';

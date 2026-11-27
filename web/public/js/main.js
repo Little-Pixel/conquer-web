@@ -3,6 +3,7 @@ import { Connection } from './net.js';
 import { T, Action, Interact, ItemAction, Attr, msgAction, msgRegister, msgTalk, msgWalk, msgInteract, msgNpc, msgDialogAnswer, msgItem, msgItemEx, msgMapItem, professionName } from './packets.js';
 import { UI } from './ui.js';
 import { AdminPanel } from './admin.js';
+import { ClassicBar } from './classic.js';
 import { Sound } from './sound.js';
 import { MapView } from './mapview.js';
 import { Actor, ACT, DX, DY, dirTo } from './actor.js';
@@ -212,6 +213,9 @@ async function onPacket(p) {
 async function onAction(p) {
   const hero = state.hero, me = state.user?.id;
   switch (p.action) {
+    case Action.PkMode:
+      if (p.id === me) state.classic?.setPk(p.command);
+      break;
     case Action.LoginSpawn:
       await enterWorld(p.command, p.x, p.y, p.direction);
       break;
@@ -288,6 +292,13 @@ function onAttributes(p) {
     else if (type === Attr.Money) { if (v > u.silver && state.hero) sound.play('sound/dropmoney.wav', 0.4); u.silver = v; }
     else if (type === Attr.Exp) u.exp = v;
     else if (type === Attr.Level) { if (v > u.level) { chat(`Niveau ${v} atteint !`, 'sys'); sound.play('sound/levelup.wav'); } u.level = v; }
+    else if (type === Attr.Strength) u.str = v;
+    else if (type === Attr.Agility) u.agi = v;
+    else if (type === Attr.Vitality) u.vit = v;
+    else if (type === Attr.Spirit) u.spi = v;
+    else if (type === Attr.Points) u.points = v;
+    else if (type === Attr.PkPoints) u.pk = v;
+    else if (type === Attr.Cps) u.cps = v;
   }
   if (state.hero) {
     if (u.hp <= 0 && !state.hero.dead) { state.hero.die(); state.ui?.setDead(true); }
@@ -415,6 +426,20 @@ async function enterWorld(mapId, x, y, direction) {
       onBuy: (npc, type) => state.conn.send(msgItemEx({ id: npc, command: type, action: ItemAction.ShopPurchase, argument: 1 })),
       onSell: (npc, it) => state.conn.send(msgItemEx({ id: npc, command: it.uid, action: ItemAction.ShopSell })),
     });
+    if (!state.classic) {
+      const ui = state.ui;
+      state.classic = new ClassicBar({
+        ui, data: state.data, chat,
+        onPk: (mode) => state.conn.send(msgAction({ id: state.user.id, action: Action.PkMode, command: mode })),
+        onWalk: (walk) => { state.walkMode = walk; },
+        onToggleMap: () => { const m = $('minimap'); m.style.visibility = m.style.visibility === 'hidden' ? 'visible' : 'hidden'; },
+        onSound: () => { const on = sound.toggle(); chat(on ? 'Son activé.' : 'Son coupé.', 'sys'); },
+      });
+      const setStatus = ui.setStatus.bind(ui);
+      ui.setStatus = (u) => { setStatus(u); state.classic.status(u); };
+      const renderSkills = ui.renderSkills.bind(ui);
+      ui.renderSkills = () => { renderSkills(); state.classic.skills(); };
+    }
     ensureAdmin();
     for (const it of state.pendingItems ?? []) state.ui.setItem(it);
     for (const sk of state.pendingSkills ?? []) state.ui.setSkill(sk.magic, sk.level, sk.exp);
@@ -437,8 +462,9 @@ async function enterWorld(mapId, x, y, direction) {
   }
   for (const a of [Action.LoginInventory, Action.LoginRelationships, Action.LoginProficiencies, Action.LoginSpells, Action.LoginGuild, Action.LoginComplete])
     state.conn.send(msgAction({ id: u.id, action: a }));
-  $('hud').style.display = 'block';
   $('chat').style.display = 'block';
+  state.classic.show();
+  state.classic.skills();
   state.ui.setStatus(u);
   syncEquipment();
 }
@@ -513,7 +539,7 @@ canvas.addEventListener('mousedown', (e) => {
   }
   const path = findPath(mapView, start, target, 80);
   if (!path) return;
-  const run = path.length > 2;
+  const run = !state.walkMode && path.length > 2;
   for (const c of path) hero.queueMove(c, { run });
 });
 
