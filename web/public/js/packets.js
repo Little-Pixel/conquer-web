@@ -227,6 +227,7 @@ export function parse(buf) {
         right: v.getUint32(42, true), left: v.getUint32(46, true),
         monsterLife: v.getUint16(58, true), monsterLevel: v.getUint16(60, true), hair: v.getUint16(62, true),
         x: v.getUint16(64, true), y: v.getUint16(66, true), direction: u8[68] % 8, pose: u8[69], name,
+        status: Number(v.getBigUint64(22, true)),
       };
     }
     case T.MsgNpcInfo: {

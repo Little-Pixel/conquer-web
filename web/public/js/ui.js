@@ -76,7 +76,11 @@ export class UI {
       if (document.activeElement?.tagName === 'INPUT') return;
       if (e.key === 'i' || e.key === 'I') this.toggleInventory();
       const f = /^F(\d+)$/.exec(e.key);
-      if (f) { e.preventDefault(); const k = [...this.skills.keys()][Number(f[1]) - 1]; if (k) this.selectSkill(k); }
+      if (f && Number(f[1]) <= 10) {
+        e.preventDefault();
+        if (this.onHotkey) return this.onHotkey(Number(f[1]) - 1);
+        const k = [...this.skills.keys()][Number(f[1]) - 1]; if (k) this.selectSkill(k);
+      }
     });
   }
 
@@ -199,6 +203,8 @@ export class UI {
       const el = document.elementFromPoint(ev.clientX, ev.clientY);
       if (!el) return;
       if (from === 'equip') { if (el.closest('#inventory')) this.onUnequip(it, pos); return; }
+      const hs = el.closest('#cbar .cslot');
+      if (hs) return this.onHotDrop?.(Number(hs.dataset.i), it);
       if (el.closest('#inv-equip')) return this.onUse(it, slotFor(it.itemtype));
       if (el.closest('#cw-wh, #cw-craft, #cw-imp')) return this.itemHook?.(it, false);
       if (el.closest('#shop') && this.shopNpc) return this.onSell(this.shopNpc, it);

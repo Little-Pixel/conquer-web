@@ -302,7 +302,15 @@ def effects_catalog(client):
         e = (v.get('effect') or '').lower()
         if len(k) == 9 and k.isdigit() and e in effects:
             ground[k] = [e, num(v.get('showtime')), num(v.get('direnable'))]
-    return dict(effects=effects, magic=magic, hit=hit, aura=aura, flash=flash, tme=tme, ground=ground)
+    # Effets d'état (ini/statuseffect.ini) : n° de bit du drapeau d'état → effet 3D joué en boucle sur le personnage.
+    status = {}
+    for line in (client.read('ini/statuseffect.ini') or b'').decode('latin1').splitlines():
+        f = line.split()
+        if len(f) >= 2 and re.fullmatch(r'[0-9A-Fa-f]+', f[0]) and f[1].lower() in effects:
+            v = int(f[0], 16)
+            if v and v & (v - 1) == 0:
+                status[str(v.bit_length() - 1)] = f[1].lower()
+    return dict(effects=effects, magic=magic, hit=hit, aura=aura, flash=flash, tme=tme, ground=ground, status=status)
 
 
 def write_json(path, doc):

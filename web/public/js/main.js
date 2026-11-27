@@ -130,6 +130,7 @@ async function spawn(p, kind) {
     const d = Math.max(Math.abs(a.cell[0] - p.x), Math.abs(a.cell[1] - p.y));
     if (d > 2) a.teleport(p.x, p.y);
     if (kind === 'monster') { a.setHp(p.monsterLife); if (a.dead && p.monsterLife > 0) a.revive(); }
+    if (p.status != null) a.setStatus(p.status);
     return;
   }
   a = new Actor(state.catalogs, {
@@ -146,6 +147,7 @@ async function spawn(p, kind) {
       await a.setMonsterLook(p.mesh % 10000);
     }
     else await a.setNpcLook(p.lookface);
+    if (p.status != null) a.setStatus(p.status);
   } catch (e) { console.warn('modèle', kind, p.id, e.message); }
 }
 
@@ -348,7 +350,10 @@ function onInteract(p) {
 function onAttributes(p) {
   if (p.id !== state.user?.id) {
     const a = state.entities.get(p.id);
-    for (const [type, v] of p.attrs) if (type === Attr.Hp && a) a.setHp(v);
+    for (const [type, v] of p.attrs) {
+      if (type === Attr.Hp && a) a.setHp(v);
+      else if (type === Attr.StatusFlag && a) a.setStatus(v);
+    }
     return;
   }
   const u = state.user;
@@ -369,7 +374,7 @@ function onAttributes(p) {
     else if (type === Attr.Cps) u.cps = v;
     else if (type === Attr.Stamina) u.stamina = v;
     else if (type === Attr.XpCircle) u.xpCircle = v;
-    else if (type === Attr.StatusFlag) u.xpFull = (v & 16) !== 0;   // statut START_XP (5) : compétences XP utilisables
+    else if (type === Attr.StatusFlag) { u.xpFull = (v & 16) !== 0; u.statusFlag = v; state.hero?.setStatus(v); }   // START_XP (5) : compétences XP
     else if (type === Attr.VipLevel) u.vip = v;
   }
   if (state.hero) {
@@ -561,6 +566,13 @@ async function enterWorld(mapId, x, y, direction) {
         onToggleMap: () => { const m = $('minimap'); m.style.visibility = m.style.visibility === 'hidden' ? 'visible' : 'hidden'; },
         onSound: () => { const on = sound.toggle(); chat(on ? 'Son activé.' : 'Son coupé.', 'sys'); },
         // Compétence XP : sur soi (Superman, Cyclone…) elle part tout de suite ; sinon elle devient la compétence active.
+        // Compétence d'un raccourci F1–F10 : sur soi elle part tout de suite, sinon elle devient la compétence active.
+        onHotSkill: (type) => {
+          const m = state.data.magic[type];
+          if (m?.target === 2 && m.xp !== 1) castSkill(type, state.hero);
+          else if (m?.xp === 1) { if (state.user.xpFull) state.classic.onXpSkill(type); else chat('La jauge XP n\'est pas encore pleine.', 'sys'); }
+          else ui.selectSkill(type);
+        },
         onXpSkill: (type) => {
           if (state.data.magic[type]?.target === 2) castSkill(type, state.hero);
           else { ui.selectSkill(type); chat('Compétence XP prête : clic droit sur une cible.', 'sys'); }
@@ -573,6 +585,8 @@ async function enterWorld(mapId, x, y, direction) {
       };
       const renderSkills = ui.renderSkills.bind(ui);
       ui.renderSkills = () => { renderSkills(); state.classic.skills(); state.windows.renderChar(); };
+      const renderInv = ui.renderInventory.bind(ui);
+      ui.renderInventory = () => { renderInv(); state.classic?.skills(); };   // quantités des objets en raccourci
     }
     ensureAdmin();
     for (const it of state.pendingItems ?? []) state.ui.setItem(it);
@@ -589,6 +603,7 @@ async function enterWorld(mapId, x, y, direction) {
     hero.onArrive = checkPortal;
     scene.add(hero.group);
     state.hero = hero;
+    if (state.user.statusFlag != null) hero.setStatus(state.user.statusFlag);
   } catch (e) {
     $('loading').style.display = 'flex';
     $('loading').textContent = `Erreur : ${e.message}`;

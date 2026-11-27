@@ -110,11 +110,16 @@ export class Windows {
     const c = this.frame('cw-char', `<div class="name" id="cw-name"></div>
       ${tabs.map(([t, y], i) => `<div class="tab" data-i="${i}" data-tip="${t}" style="top:${y - 18}px"><span>${'SEK'[i]}</span></div>`).join('')}
       <div class="body" id="cw-body"></div>`);
+    c.addEventListener('mousedown', (e) => {
+      const sk = e.target.closest('.cskill2');
+      if (sk && e.button === 0) this.ui.hotDrag?.(e, { k: 's', t: Number(sk.dataset.t) });
+    });
     c.addEventListener('click', (e) => {
       const tb = e.target.closest('.tab'); if (tb) return this.showChar(Number(tb.dataset.i));
       const plus = e.target.closest('.plus, .rplus');
       if (plus) this.send(this.P.msgAllot({ [plus.dataset.k]: 1 }));
       const rb = e.target.closest('.rbtn');
+      if (rb?.dataset.auto) return this.autoAllot();
       if (rb) { this.roleMore = rb.dataset.m === '1'; this.renderChar(); }
       const rot = e.target.closest('.pvrot');
       if (rot) this.preview?.rotate(Number(rot.dataset.d));
@@ -236,7 +241,8 @@ export class Windows {
       if (!this.roleMore) {
         html += v(54, 202, 25, u.str, true) + plus(81, 199, 'str') + v(146, 202, 27, u.agi, true) + plus(175, 199, 'agi')
           + v(54, 231, 25, u.vit, true) + plus(81, 230, 'vit') + v(146, 231, 27, u.spi, true) + plus(175, 230, 'spi')
-          + v(102, 261, 90, pts);
+          + v(102, 261, 40, pts)
+          + (pts ? '<button class="rbtn auto" data-auto="1" style="left:142px;top:258px;width:52px" data-tip="Répartit les points comme le jeu d\'origine pour ta classe et ton niveau (table cq_point_allot)">Auto</button>' : '');
       } else {
         const r = (k, val) => `<div><span>${k}</span><b>${esc(val)}</b></div>`;
         html += `<div class="rmore">${[
@@ -274,9 +280,38 @@ export class Windows {
       const list = [...this.ui.skills.entries()];
       body.innerHTML = list.length ? list.map(([type, sk], i) => {
         const name = this.data.magic[type]?.n ?? `Compétence ${type}`;
-        return `<div class="cskill2${this.ui.activeSkill === type ? ' on' : ''}" data-t="${type}"><img src="/ui/skill/${type}.webp" alt="" onerror="this.style.visibility='hidden'"><div>${esc(name)}<small>niv. ${sk.level}${i < 10 ? ` · F${i + 1}` : ''}</small></div></div>`;
+        return `<div class="cskill2${this.ui.activeSkill === type ? ' on' : ''}" data-t="${type}"><img src="/ui/skill/${type}.webp" alt="" onerror="this.style.visibility='hidden'"><div>${esc(name)}<small>niv. ${sk.level}</small></div></div>`;
       }).join('') : '<div class="cw-hint" style="position:static">Aucune compétence pour l\'instant.</div>';
     }
+  }
+
+  /** Répartition automatique : complète les caractéristiques jusqu'aux valeurs d'origine de la classe au niveau actuel
+   *  (au-delà du niveau 120, on garde les proportions du niveau 120). Le reste éventuel est laissé à répartir. */
+  autoAllot() {
+    const u = this.ui.u ?? {}, prof = u.profession ?? 0;
+    const table = this.data.allot?.[String(prof >= 100 ? 10 : Math.floor(prof / 10))];
+    let pts = u.points ?? 0;
+    if (!table || !pts) return this.chat?.('Répartition automatique indisponible pour cette classe.', 'sys');
+    const lv = Math.max(1, u.level ?? 1), base = table[String(Math.min(lv, 120))] ?? [0, 0, 0, 0];
+    const cur = [u.str ?? 0, u.agi ?? 0, u.vit ?? 0, u.spi ?? 0];
+    let target = base;
+    if (lv > 120) {   // au-delà de la table : on répartit tous les points selon les proportions du niveau 120
+      const tot = base.reduce((a, b) => a + b, 0) || 1, all = cur.reduce((a, b) => a + b, 0) + pts;
+      target = base.map((b) => Math.floor((b / tot) * all));
+    }
+    const add = [0, 0, 0, 0];
+    for (let i = 0; i < 4 && pts > 0; i++) { add[i] = Math.max(0, Math.min(pts, target[i] - cur[i])); pts -= add[i]; }
+    for (let i = 0; pts > 0 && i < 4; i++) if (base[i]) { add[i] += pts; pts = 0; }   // reste : sur la 1re caractéristique de la classe
+    if (!add.some(Boolean)) return;
+    // Paquets de 255 points au plus par caractéristique (un octet chacune).
+    const send = () => {
+      const c = add.map((v) => Math.min(255, v));
+      if (!c.some(Boolean)) return;
+      add.forEach((_, i) => { add[i] -= c[i]; });
+      this.send(this.P.msgAllot({ str: c[0], agi: c[1], vit: c[2], spi: c[3] }));
+      setTimeout(send, 120);
+    };
+    send();
   }
 
   /* ---------------- entrepôt */

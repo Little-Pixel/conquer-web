@@ -243,6 +243,22 @@ export class Actor {
     return [a[0], a[1], a[2], this.direction, a[3][track], attAt];
   }
 
+  /** Effets d'état (ini/statuseffect.ini) selon le drapeau d'état du serveur : bouclier, poison, Superman, Cyclone… */
+  setStatus(flags) {
+    const cat = this.cat.fx;
+    this.statusFlags = flags;
+    if (!cat?.status || flags == null) return;
+    const f = BigInt(Math.trunc(flags)), want = new Set();
+    for (const [bit, name] of Object.entries(cat.status)) if ((f >> BigInt(bit)) & 1n) want.add(name);
+    this.statusFx ??= new Map();
+    for (const [n, inst] of this.statusFx) if (!want.has(n)) { this.group.remove(inst.group); inst.dispose(); this.statusFx.delete(n); }
+    for (const n of want) {
+      if (this.statusFx.has(n) || !cat.effects[n]) continue;
+      const inst = new EffInstance(cat.effects[n], () => this.stAnchor ?? null, { forever: true });
+      this.statusFx.set(n, inst); this.group.add(inst.group);
+    }
+  }
+
   setParts(parts) {
     for (const p of this.parts) { this.group.remove(p.object); p.object.geometry.dispose(); p.object.material.dispose(); }
     this.parts = parts;
@@ -414,6 +430,10 @@ export class Actor {
       part.object.renderOrder = part.blend ? order + 1 : order;
     }
     if (top > 20) this.height = this.height * 0.9 + top * 0.1;
+    if (this.statusFx?.size) {
+      this.stAnchor = [ox, oy, order + 2, this.direction];
+      for (const inst of this.statusFx.values()) inst.update(now);
+    }
     if (this.fx?.length) {
       const fr = frames, st = start, iv = m.interval;
       this.fxClock = { m, frameAt: (t) => (t < st ? 0 : hold ? Math.min((t - st) / iv, fr - 1) : (((t - st) / iv) % fr + fr) % fr) };
@@ -429,6 +449,8 @@ export class Actor {
   }
 
   dispose() {
+    for (const inst of this.statusFx?.values() ?? []) inst.dispose();
+    this.statusFx?.clear();
     this.setParts([]);
     this.setFx([]);
     if (this.label) { this.label.material.map.dispose(); this.label.material.dispose(); }

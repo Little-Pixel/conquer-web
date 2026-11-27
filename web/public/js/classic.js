@@ -36,6 +36,8 @@ const CSS = `
 #cbar .cslot img { width: 36px; height: 36px; display: block; }
 #cbar .magic img { width: 40px; height: 40px; margin: 2px 0 0 3px; display: block; }
 #cbar .cslot span { color: #fff; font: 9px/1.05 Verdana, sans-serif; text-align: center; text-shadow: 1px 1px 0 #000; }
+#cbar .cslot b { position: absolute; right: 1px; bottom: 0; color: #fff; font: bold 10px Verdana, sans-serif; text-shadow: 1px 1px 0 #000, 0 0 2px #000; pointer-events: none; }
+#cbar .cslot.empty img { filter: grayscale(1) brightness(.5); }
 #cbar .cslot.on { box-shadow: inset 0 0 0 2px #ffe27a, 0 0 6px #ffe27a; }
 #cbar .magic { position: absolute; left: 753px; top: 96px; width: 47px; height: 44px; cursor: pointer; }
 #cbar .tip { position: absolute; pointer-events: none; }
@@ -64,8 +66,8 @@ const CSS = `
 `;
 
 export class ClassicBar {
-  constructor({ ui, data, onPk, onWalk, onToggleMap, onSound, chat, onChar, onXpSkill }) {
-    Object.assign(this, { ui, data, onPk, onWalk, onToggleMap, onSound, chat, onChar, onXpSkill });
+  constructor({ ui, data, onPk, onWalk, onToggleMap, onSound, chat, onChar, onXpSkill, onHotSkill }) {
+    Object.assign(this, { ui, data, onPk, onWalk, onToggleMap, onSound, chat, onChar, onXpSkill, onHotSkill });
     this.kills = new Map();     // nom du monstre → nombre tué
     this.pk = 1;
     this.walk = false;
@@ -111,9 +113,23 @@ export class ClassicBar {
       const b = e.target.closest('.btn');
       if (b) return this.press(b.dataset.k);
       const s = e.target.closest('.cslot');
-      if (s && s.dataset.type) this.ui.selectSkill(Number(s.dataset.type));
+      if (s) this.activate(Number(s.dataset.i));
     });
     bar.querySelector('#cmagic').onclick = () => this.onChar(2);
+    // Barre F1–F10 configurable : glisser une compétence (fenêtre K) ou un objet (inventaire) sur une case,
+    // glisser une case vers une autre pour les échanger, hors de la barre ou clic droit pour la vider.
+    this.ui.onHotkey = (i) => this.activate(i);
+    this.ui.onHotDrop = (i, it) => this.setHot(i, { k: 'i', t: it.itemtype });
+    this.ui.hotDrag = (e, entry) => this.startHotDrag(e, entry);
+    bar.addEventListener('contextmenu', (e) => {
+      const s = e.target.closest('.cslot'); if (!s) return;
+      e.preventDefault(); this.setHot(Number(s.dataset.i), null);
+    });
+    bar.addEventListener('mousedown', (e) => {
+      const s = e.target.closest('.cslot'); if (!s || e.button !== 0) return;
+      const i = Number(s.dataset.i), entry = this.hotList()[i];
+      if (entry) this.startHotDrag(e, entry, i);
+    });
     bar.querySelector('#crun').onclick = () => {
       this.walk = !this.walk;
       bar.querySelector('#crun').style.backgroundImage = `url(${U(this.walk ? 'RunChk2' : 'RunChk1')})`;
@@ -240,18 +256,91 @@ export class ClassicBar {
     if (list.length) this.placeXp();
   }
 
+  /* ---------------------------------------------------------------- barre F1–F10 */
+  hotKey() { return `co-hotbar-${this.u?.name ?? ''}`; }
+
+  /** 10 cases : null | { k: 's', t: magie } | { k: 'i', t: type d'objet }. Par défaut : les 10 premières compétences. */
+  hotList() {
+    if (!this.hot && this.u?.name) {
+      try { const v = JSON.parse(localStorage.getItem(this.hotKey()) ?? 'null'); if (Array.isArray(v)) this.hot = v; } catch { /* stockage indisponible */ }
+    }
+    if (this.hot) return this.hot;
+    const list = [...this.ui.skills.keys()].slice(0, 10).map((t) => ({ k: 's', t }));
+    return Array.from({ length: 10 }, (_, i) => list[i] ?? null);
+  }
+
+  setHot(i, entry) {
+    const h = [...this.hotList()];
+    h[i] = entry;
+    this.hot = h;
+    try { localStorage.setItem(this.hotKey(), JSON.stringify(h)); } catch { /* stockage indisponible */ }
+    this.skills();
+  }
+
+  bagCount(type) { let n = 0; for (const it of this.ui.items.values()) if (it.position === 0 && it.itemtype === type) n++; return n; }
+
+  activate(i) {
+    const e = this.hotList()[i];
+    if (!e) return;
+    if (e.k === 's') return this.onHotSkill ? this.onHotSkill(e.t) : this.ui.selectSkill(e.t);
+    const it = [...this.ui.items.values()].find((x) => x.position === 0 && x.itemtype === e.t);
+    if (!it) return this.chat(`Plus de ${this.ui.itemName(e.t)} dans l'inventaire.`, 'sys');
+    this.ui.onUse(it, 0);
+  }
+
+  startHotDrag(e, entry, from) {
+    e.preventDefault();
+    const x0 = e.clientX, y0 = e.clientY;
+    let ghost = null;
+    const move = (ev) => {
+      if (!ghost && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 6) return;
+      if (!ghost) {
+        ghost = document.createElement('img');
+        ghost.src = entry.k === 's' ? U('skill/' + entry.t) : `/icon/${entry.t}.webp`;
+        ghost.style.cssText = 'position:fixed;width:36px;height:36px;pointer-events:none;z-index:200;opacity:.85';
+        document.body.append(ghost);
+      }
+      ghost.style.left = `${ev.clientX - 18}px`; ghost.style.top = `${ev.clientY - 18}px`;
+    };
+    const up = (ev) => {
+      removeEventListener('mousemove', move); removeEventListener('mouseup', up, true);
+      if (!ghost) return;
+      ghost.remove();
+      const block = (ce) => { ce.stopPropagation(); ce.preventDefault(); };
+      addEventListener('click', block, true); setTimeout(() => removeEventListener('click', block, true), 0);
+      const slot = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('#cbar .cslot');
+      const h = [...this.hotList()];
+      if (slot) {
+        const j = Number(slot.dataset.i);
+        if (from != null) [h[from], h[j]] = [h[j], h[from]]; else h[j] = entry;
+      } else if (from != null) h[from] = null;   // case glissée hors de la barre : vidée
+      else return;
+      this.hot = h;
+      try { localStorage.setItem(this.hotKey(), JSON.stringify(h)); } catch { /* stockage indisponible */ }
+      this.skills();
+    };
+    addEventListener('mousemove', move); addEventListener('mouseup', up, true);
+  }
+
   skills() {
     const slots = this.el.querySelectorAll('.cslot');
-    const list = [...this.ui.skills.entries()];
+    const list = this.hotList();
     slots.forEach((s, i) => {
-      const entry = list[i];
-      s.dataset.type = entry ? entry[0] : '';
-      s.classList.toggle('on', !!entry && this.ui.activeSkill === entry[0]);
-      if (!entry) { s.innerHTML = ''; s.title = ''; return; }
-      const [type, sk] = entry;
-      const name = this.data.magic[type]?.n ?? `Compétence ${type}`;
-      s.title = `F${i + 1} : ${name} (niv. ${sk.level})\nClic : sélectionner · clic droit sur une cible : lancer`;
-      s.innerHTML = `<img src="${U('skill/' + type)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{textContent:${JSON.stringify(name.slice(0, 10))}}))">`;
+      const e = list[i];
+      s.dataset.type = e?.k === 's' ? e.t : '';
+      s.classList.toggle('on', e?.k === 's' && this.ui.activeSkill === e.t);
+      s.classList.remove('empty');
+      if (!e) { s.innerHTML = ''; s.title = `F${i + 1} : vide · glisser ici une compétence (fenêtre K) ou un objet de l'inventaire`; return; }
+      if (e.k === 's') {
+        const sk = this.ui.skills.get(e.t), name = this.data.magic[e.t]?.n ?? `Compétence ${e.t}`;
+        s.title = `F${i + 1} : ${name}${sk ? ` (niv. ${sk.level})` : ''}\nClic : sélectionner · clic droit sur la case : vider`;
+        s.innerHTML = `<img src="${U('skill/' + e.t)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{textContent:${JSON.stringify(name.slice(0, 10))}}))">`;
+      } else {
+        const n = this.bagCount(e.t);
+        s.classList.toggle('empty', !n);
+        s.title = `F${i + 1} : ${this.ui.itemName(e.t)} (${n} dans l'inventaire)\nClic : utiliser · clic droit sur la case : vider`;
+        s.innerHTML = `<img src="/icon/${e.t}.webp" alt=""><b>${n}</b>`;
+      }
     });
     // La grande case « Skill » à droite affiche la compétence active, comme dans le client d'origine.
     const act = this.ui.activeSkill, mg = this.el.querySelector('#cmagic');
@@ -279,8 +368,9 @@ export class ClassicBar {
       body.innerHTML = list.length ? `<div class="cskills">${list.map(([type, sk], i) => {
         const name = this.data.magic[type]?.n ?? `Compétence ${type}`;
         return `<div class="cskill${this.ui.activeSkill === type ? ' on' : ''}" data-t="${type}"><img src="${U('skill/' + type)}" alt="" onerror="this.style.visibility='hidden'"><div>${name}<small>niv. ${sk.level}${i < 10 ? ` · F${i + 1}` : ''}</small></div></div>`;
-      }).join('')}</div><div class="win-sub">Clic : sélectionner la compétence active, puis clic droit sur une cible.</div>` : '<div class="win-sub">Aucune compétence pour l\'instant.</div>';
+      }).join('')}</div><div class="win-sub">Clic : sélectionner la compétence active, puis clic droit sur une cible. Glisser sur F1–F10 : raccourci.</div>` : '<div class="win-sub">Aucune compétence pour l\'instant.</div>';
       body.onclick = (e) => { const c = e.target.closest('.cskill'); if (c) { this.ui.selectSkill(Number(c.dataset.t)); this.render('skills'); } };
+      body.onmousedown = (e) => { const c = e.target.closest('.cskill'); if (c && e.button === 0) this.startHotDrag(e, { k: 's', t: Number(c.dataset.t) }); };
     } else if (key === 'options') {
       body.innerHTML = `<button class="small" id="copt-snd">Son : activer / couper</button>
         <button class="small" id="copt-walk">Marche / course</button>

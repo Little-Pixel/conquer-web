@@ -31,6 +31,11 @@ monsters = {}
 for name, life, level in query('select name,life,level from zf.cq_monstertype'):
     monsters[name] = max(monsters.get(name, (0, 0)), (int(life), int(level)))
 
+# Répartition automatique des points d'origine (cq_point_allot) : profession // 10 → niveau → [for, agi, vit, esp].
+allot = {}
+for prof, level, f, a, v, sp in query('select profession,level,`force`,Speed,health,soul from zf.cq_point_allot order by profession,level'):
+    allot.setdefault(str(int(prof)), {})[str(int(level))] = [int(f), int(a), int(v), int(sp)]
+
 shops = {}
 for owner, itemtype, money in query('select ownerid+0,itemtype,moneytype from zf.cq_goods order by id'):
     shops.setdefault(owner, []).append([int(itemtype), int(money)])
@@ -39,6 +44,6 @@ levexp = {str(int(r[0])): int(r[1]) for r in query('select level+0,exp from zf.c
 
 os.makedirs(os.path.join(out, 'data'), exist_ok=True)
 with open(os.path.join(out, 'data', 'game.json'), 'w') as f:
-    json.dump({'shops': shops, 'levexp': levexp, 'items': items, 'magic': magic, 'monsters': {k: {'life': v[0], 'lv': v[1]} for k, v in monsters.items()}},
+    json.dump({'allot': allot, 'shops': shops, 'levexp': levexp, 'items': items, 'magic': magic, 'monsters': {k: {'life': v[0], 'lv': v[1]} for k, v in monsters.items()}},
               f, separators=(',', ':'), ensure_ascii=False)
 print(len(items), 'objets,', len(magic), 'compétences,', len(monsters), 'monstres')

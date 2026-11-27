@@ -67,4 +67,18 @@ patch("States/Monster.cs", [
     ("            int rate = await Kernel.NextAsync(0, 10000);\n",
      "            int rate = (int) (await Kernel.NextAsync(0, 10000) / Math.Max(0.0001, Rates.Get(\"OBJETS\")));\n"),
 ])
+
+# Répartition des points : le client envoie des quantités (jusqu'à 255 par caractéristique), pas seulement +1.
+# Indispensable pour le bouton « Auto » de la fiche personnage.
+patch("Packets/MsgAllot.cs", [
+    ("                user.Strength += 1;\n                user.AttributePoints -= 1;\n",
+     "                user.Strength = (ushort) (user.Strength + Force);\n                user.AttributePoints = (ushort) (user.AttributePoints - Force);\n"),
+    ("                user.Agility += 1;\n                user.AttributePoints -= 1;\n",
+     "                user.Agility = (ushort) (user.Agility + Speed);\n                user.AttributePoints = (ushort) (user.AttributePoints - Speed);\n"),
+    ("                user.Vitality += 1;\n                user.AttributePoints -= 1;\n",
+     "                user.Vitality = (ushort) (user.Vitality + Health);\n                user.AttributePoints = (ushort) (user.AttributePoints - Health);\n"),
+    ("                user.Spirit += 1;\n                user.AttributePoints -= 1;\n",
+     "                user.Spirit = (ushort) (user.Spirit + Soul);\n                user.AttributePoints = (ushort) (user.AttributePoints - Soul);\n"),
+])
+
 print("patch_server : OK")
