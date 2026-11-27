@@ -338,6 +338,7 @@ function onInteract(p) {
     hit(p.target, p.data);
   } else if (p.action === Interact.Kill) {
     const t = actorById(p.target);
+    if (p.sender === state.user?.id && t?.kind === 'monster') state.classic?.kill(t.name);
     if (t) t.die();
     if (p.target === state.user?.id) { state.ui?.setDead(true); chat('Vous avez été vaincu.', 'sys'); }
     if (state.attackTarget === p.target) state.attackTarget = 0;
@@ -368,6 +369,7 @@ function onAttributes(p) {
     else if (type === Attr.Cps) u.cps = v;
     else if (type === Attr.Stamina) u.stamina = v;
     else if (type === Attr.XpCircle) u.xpCircle = v;
+    else if (type === Attr.StatusFlag) u.xpFull = (v & 16) !== 0;   // statut START_XP (5) : compétences XP utilisables
     else if (type === Attr.VipLevel) u.vip = v;
   }
   if (state.hero) {
@@ -558,6 +560,11 @@ async function enterWorld(mapId, x, y, direction) {
         onWalk: (walk) => { state.walkMode = walk; },
         onToggleMap: () => { const m = $('minimap'); m.style.visibility = m.style.visibility === 'hidden' ? 'visible' : 'hidden'; },
         onSound: () => { const on = sound.toggle(); chat(on ? 'Son activé.' : 'Son coupé.', 'sys'); },
+        // Compétence XP : sur soi (Superman, Cyclone…) elle part tout de suite ; sinon elle devient la compétence active.
+        onXpSkill: (type) => {
+          if (state.data.magic[type]?.target === 2) castSkill(type, state.hero);
+          else { ui.selectSkill(type); chat('Compétence XP prête : clic droit sur une cible.', 'sys'); }
+        },
       });
       const setStatus = ui.setStatus.bind(ui);
       ui.setStatus = (u) => {

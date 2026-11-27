@@ -43,6 +43,7 @@ for name in ('DialogMpcGoods', 'DialogQuery', 'DialogFuse', 'DialogImprove', 'Di
 os.makedirs(os.path.join(out, 'num'), exist_ok=True)
 for d in range(10):
     n += save(f'data/pic/Num/{d}.dds', f'num/{d}')
+n += save('data/pic/ko/ko.dds', 'ko')
 
 # Lueurs animées des objets de qualité (ani/effect.ani, 8 images 64×64) → une bande horizontale par couleur.
 effect = parse_ini(client.read('ani/effect.ani'))

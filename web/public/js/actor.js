@@ -158,7 +158,8 @@ export class Actor {
         parts.push(new Part(m.meshes[0], def[1], m.motions[0] ? decodeMotion(m.motions[0]) : null, track));
       } catch { /* missing part */ }
     };
-    const head = helmet ? C.armet[body * 1e6 + Math.floor(helmet / 10) * 10] : null;
+    // Un costume (garment) masque le casque : on affiche alors la coiffure.
+    const head = helmet && !garment ? C.armet[body * 1e6 + Math.floor(helmet / 10) * 10] : null;
     await attach(head ?? C.armet[body * 1e6 + 119000 + hair], trackOf('v_armet'));
     // L'arc se tient dans la main gauche (le serveur le range pourtant dans l'emplacement « main droite »).
     const bow = Math.floor(right / 1000) === 500;

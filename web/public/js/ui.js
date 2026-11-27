@@ -299,11 +299,13 @@ export class UI {
   closeDialog() { $('dialog').style.display = 'none'; }
 
   /* ---------------------------------------------------------------- effects */
+  // Chiffres de dégâts façon client d'origine (3DRole/ZoomNum) : les chiffres data/pic/Num apparaissent
+  // agrandis puis se resserrent à leur taille, restent un instant au-dessus de la cible et s'effacent en montant.
+  // Jaune : dégâts infligés · rouge : dégâts subis.
   damage(screenX, screenY, value, color) {
     const el = document.createElement('div');
     el.className = 'dmg';
-    // Chiffres d'origine du client (data/pic/Num), teintés : jaune = dégâts infligés, rouge = subis.
-    const tint = color ?? '#ffd23a';
+    const tint = color ?? '#ffd800';
     if (value > 0) {
       for (const d of String(value)) {
         const s = document.createElement('span');
@@ -313,9 +315,11 @@ export class UI {
         el.appendChild(s);
       }
     } else { el.textContent = 'Miss'; el.classList.add('miss'); }
-    el.style.left = `${screenX}px`; el.style.top = `${screenY}px`;
+    // Décalage léger pour que des coups rapprochés ne se recouvrent pas complètement.
+    const n = (this.dmgSeq = ((this.dmgSeq ?? 0) + 1) % 4);
+    el.style.left = `${screenX + (n - 1.5) * 6}px`; el.style.top = `${screenY - 8 - n * 4}px`;
     document.body.appendChild(el);
-    setTimeout(() => el.remove(), 1100);
+    setTimeout(() => el.remove(), 1300);
   }
 
   // Infobulle immédiate (remplace la bulle native du navigateur, lente à apparaître).

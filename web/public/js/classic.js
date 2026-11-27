@@ -47,12 +47,27 @@ const CSS = `
 .cskills { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
 .cskill { display: flex; gap: 6px; align-items: center; padding: 4px; border: 1px solid #3a2d18; cursor: pointer; font-size: 12px; }
 .cskill img { width: 32px; height: 32px; } .cskill.on { border-color: #ffe27a; } .cskill small { color: #9a8a6a; display: block; }
+#cbar .xpring { position: absolute; left: -1px; top: 50px; width: 128px; height: 128px; pointer-events: none; background-repeat: no-repeat;
+  -webkit-mask: conic-gradient(from 180deg at 47px 45px, #000 var(--p, 0%), transparent 0); mask: conic-gradient(from 180deg at 47px 45px, #000 var(--p, 0%), transparent 0); }
+#cbar .xpring.full { -webkit-mask: none; mask: none; animation: xpblink .6s steps(2) infinite; }
+@keyframes xpblink { 50% { filter: brightness(1.8); } }
+#cxpsk { position: fixed; display: none; gap: 4px; z-index: 21; padding: 4px; background: rgba(10,20,28,.75); border: 1px solid #c9a94a; border-radius: 4px; }
+#cxpsk div { width: 36px; height: 36px; cursor: pointer; box-shadow: 0 0 6px #ffd34a; border: 1px solid #ffe27a; }
+#cxpsk img { width: 36px; height: 36px; display: block; }
+#cko { position: fixed; right: 8px; display: none; z-index: 19; min-width: 120px; padding: 2px 6px 4px; cursor: pointer; text-align: right;
+  font: 11px Verdana, sans-serif; color: #ffe9a8; text-shadow: 1px 1px 0 #000, 0 0 3px #000; }
+#cko .ko { display: flex; align-items: center; justify-content: flex-end; gap: 2px; }
+#cko .ko img { height: 34px; }
+#cko .kd { width: 15px; height: 26px; margin-right: -2px; background: #ffd800; -webkit-mask: var(--d) no-repeat -1px -1px / 28px 28px; mask: var(--d) no-repeat -1px -1px / 28px 28px; }
+#cko .row { line-height: 15px; } #cko .row b { color: #fff; font-weight: normal; margin-left: 6px; }
 #cadmin { position: fixed; left: 10px; top: 10px; z-index: 30; width: auto; margin: 0; padding: 5px 12px; font-size: 13px; display: none; }
 `;
 
 export class ClassicBar {
-  constructor({ ui, data, onPk, onWalk, onToggleMap, onSound, chat, onChar }) {
-    Object.assign(this, { ui, data, onPk, onWalk, onToggleMap, onSound, chat, onChar });
+  constructor({ ui, data, onPk, onWalk, onToggleMap, onSound, chat, onChar, onXpSkill }) {
+    Object.assign(this, { ui, data, onPk, onWalk, onToggleMap, onSound, chat, onChar, onXpSkill });
+    this.kills = new Map();     // nom du monstre → nombre tué
+    this.koTotal = 0;
     this.pk = 1;
     this.walk = false;
     const style = document.createElement('style'); style.textContent = CSS; document.head.append(style);
@@ -69,6 +84,7 @@ export class ClassicBar {
       `<div class="orb" id="corb-mp" style="left:52px;top:54px;width:40px;height:86px;background-image:url(${U('ProgressMP')})"></div>`,
       `<div class="orb" id="corb-hp2" style="left:52px;top:54px;width:40px;height:86px;background-image:url(${U('ProgressHP')});transform:scaleX(-1);transform-origin:18px 0;display:none"></div>`,
       `<div class="orb" id="csta" style="left:44px;top:62px;width:8px;height:72px;background-image:url(${U('ProgressForce')})" title="Endurance"></div>`,
+      `<div class="xpring" id="cxpr" style="background-image:url(${U('ProgressPower')})"></div>`,
       `<div class="orb-hit" id="corb-hit"></div>`,
       `<div class="xp" id="cxp"><div></div></div>`,
       ...Array.from({ length: 10 }, (_, i) => `<div class="cslot" data-i="${i}" style="left:${93 + i * 40.7}px;top:103px"></div>`),
@@ -80,6 +96,14 @@ export class ClassicBar {
       `<div class="chk" id="chelp" title="Aide : clic = marcher / attaquer / parler · Ctrl+clic = sauter · clic droit = compétence active · Entrée = chat" style="left:22px;top:11px;background-image:url(${U('NpcEquip')})"></div>`,
     ].join('');
     document.body.append(bar);
+    // Compétences XP (Superman, Cyclone, Tonnerre…) : proposées au-dessus de l'orbe quand la jauge XP est pleine.
+    this.xpEl = Object.assign(document.createElement('div'), { id: 'cxpsk' });
+    this.xpEl.onclick = (e) => { const d = e.target.closest('[data-t]'); if (d) this.onXpSkill?.(Number(d.dataset.t)); };
+    document.body.append(this.xpEl);
+    // Compteur « Ko » des monstres tués (total et par type), en bas à droite. Clic : remise à zéro.
+    this.koEl = Object.assign(document.createElement('div'), { id: 'cko', title: 'Monstres tués · clic : remettre à zéro' });
+    this.koEl.onclick = () => { this.kills.clear(); this.koTotal = 0; this.renderKo(); };
+    document.body.append(this.koEl);
 
     this.win('status', 'Statut');
     this.win('skills', 'Compétences');
@@ -113,8 +137,35 @@ export class ClassicBar {
 
   fit() {
     const k = Math.min(1, innerWidth / W);
+    this.k = k;
     this.el.style.transform = `translateX(-50%) scale(${k})`;
     document.documentElement.style.setProperty('--cbar-h', `${Math.round(H * k)}px`);
+    if (this.koEl) this.koEl.style.bottom = `${Math.round(H * k) + 6}px`;
+    this.placeXp();
+  }
+
+  placeXp() {
+    if (!this.xpEl) return;
+    const r = this.el.getBoundingClientRect();
+    this.xpEl.style.left = `${Math.max(4, r.left)}px`;
+    this.xpEl.style.bottom = `${Math.round(innerHeight - r.top) + 4}px`;
+  }
+
+  /** Monstre tué par le héros. */
+  kill(name) {
+    this.koTotal++;
+    this.kills.set(name, (this.kills.get(name) ?? 0) + 1);
+    this.renderKo();
+  }
+
+  renderKo() {
+    const el = this.koEl;
+    if (!this.koTotal) { el.style.display = 'none'; return; }
+    el.style.display = 'block';
+    const digits = String(this.koTotal).split('').map((d) => `<span class="kd" style="--d:url(${U('num/' + d)})"></span>`).join('');
+    const rows = [...this.kills.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8)
+      .map(([n, c]) => `<div class="row">${n.replace(/[<>&]/g, '')}<b>${c}</b></div>`).join('');
+    el.innerHTML = `<div class="ko"><img src="${U('ko')}" alt="Ko">${digits}</div>${rows}`;
   }
 
   win(key, title) {
@@ -167,7 +218,26 @@ export class ClassicBar {
     const xp = need ? Math.min(1, u.exp / need) : 0;
     this.el.querySelector('#cxp div').style.width = `${xp * 100}%`;
     this.el.querySelector('#cxp').title = `Expérience : ${(xp * 100).toFixed(2)} %`;
+    // Jauge XP autour de l'orbe (ProgressPower) : 0 → 100, se remplit avec le temps et les monstres tués.
+    const ring = this.el.querySelector('#cxpr');
+    const full = !!u.xpFull || (u.xpCircle ?? 0) >= 100;
+    ring.style.setProperty('--p', `${Math.min(100, u.xpCircle ?? 0)}%`);
+    ring.classList.toggle('full', full);
+    ring.style.backgroundImage = `url(${U(full ? 'ProgressPowerH' : 'ProgressPower')})`;
+    this.el.querySelector('#corb-hit').title += `\nXP ${Math.min(100, u.xpCircle ?? 0)} / 100${full ? ' · compétences XP prêtes !' : ''}`;
+    this.renderXp(full);
     if (document.getElementById('cwin-status').style.display === 'block') this.render('status');
+  }
+
+  renderXp(full) {
+    const list = full ? [...this.ui.skills.keys()].filter((t) => this.data.magic[t]?.xp === 1) : [];
+    const key = list.join(',');
+    if (key !== this.xpKey) {
+      this.xpKey = key;
+      this.xpEl.innerHTML = list.map((t) => `<div data-t="${t}" title="${(this.data.magic[t]?.n ?? t)} (compétence XP)"><img src="${U('skill/' + t)}" alt=""></div>`).join('');
+    }
+    this.xpEl.style.display = list.length ? 'flex' : 'none';
+    if (list.length) this.placeXp();
   }
 
   skills() {
