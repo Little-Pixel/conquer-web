@@ -36,6 +36,21 @@ patch("States/GameAction.cs", [
      '                if (user?.Name.Contains("[PM]") == true)\n                {\n#else'),
 ])
 
+# Commande GM /vip <0-6> : niveau VIP du personnage (10 ans), pour le panneau Admin.
+patch("Packets/MsgTalk.cs", [
+    ('                    case "/awardmoney":\n',
+     '                    case "/vip":\n'
+     '                        if (byte.TryParse(param, out byte vipLv))\n'
+     '                        {\n'
+     '                            user.VipLevel = Math.Min(6u, vipLv);\n'
+     '                            user.VipExpiration = DateTime.Now.AddYears(10);\n'
+     '                            await user.SendAsync(new MsgUserAttrib(user.Identity, ClientUpdateType.VipLevel, user.VipLevel));\n'
+     '                            await user.SaveAsync();\n'
+     '                        }\n'
+     '                        return true;\n'
+     '                    case "/awardmoney":\n'),
+])
+
 patch("States/Monster.cs", [
     ("            if (await Kernel.ChanceCalcAsync(chanceAdjust))\n",
      "            if (await Kernel.ChanceCalcAsync(Math.Min(100d, chanceAdjust * Rates.Get(\"ARGENT_CHANCE\"))))\n"),

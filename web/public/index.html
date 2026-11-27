@@ -49,7 +49,26 @@
   .skill { width: auto; min-width: 84px; margin: 0; padding: 4px 8px; font-size: 12px; display: flex; flex-direction: column; align-items: center; }
   .skill small { font-size: 10px; opacity: .75; } .skill.on { box-shadow: 0 0 0 2px #ffe27a; background: linear-gradient(#a07a2c, #6e5218); }
   .win { position: fixed; display: none; background: var(--panel); border: 1px solid var(--gold-dim); border-radius: 5px; padding: 10px 12px; box-shadow: 0 10px 40px rgba(0,0,0,.6); }
-  #inventory { right: 14px; top: 214px; width: 292px; }
+  #inventory { right: 140px; top: 230px; }
+  .cw { position: fixed; display: none; background-repeat: no-repeat; z-index: 25; font: 12px Verdana, sans-serif; color: #e8dcc0; }
+  .cw-x { position: absolute; top: 15px; right: 16px; width: 18px; height: 18px; line-height: 18px; text-align: center; cursor: pointer;
+    color: #f0d890; font-weight: bold; text-shadow: 1px 1px 0 #000; z-index: 2; }
+  .cw-x:hover { color: #fff; }
+  .cw-title { position: absolute; left: 0; right: 0; text-align: center; color: #f3e2a8; font: bold 12px Verdana, sans-serif;
+    text-shadow: 1px 1px 0 #000; pointer-events: none; }
+  .cw-drag { position: absolute; left: 0; right: 30px; top: 0; height: 26px; cursor: move; }
+  .cgrid { position: absolute; display: grid; grid-template-columns: repeat(5, 41px); grid-auto-rows: 41px; gap: 2px; }
+  .cgrid .slot { width: 41px; height: 41px; background: none; border: 0; }
+  .cgrid .slot img { width: 34px; height: 34px; max-width: none; max-height: none; }
+  .cgrid .slot:hover { box-shadow: inset 0 0 0 2px rgba(255,226,122,.7); border: 0; }
+  .cgrid .slot.sel { box-shadow: inset 0 0 0 2px #7fd8ff; }
+  .cw-lab { position: absolute; color: #cfe6f5; text-shadow: 1px 1px 0 #000; }
+  .cw-val { position: absolute; width: 68px; text-align: right; color: #ffe9a8; text-shadow: 1px 1px 0 #000; }
+  .cw-hint { position: absolute; left: 24px; right: 24px; color: #9fc0d3; font-size: 10px; line-height: 1.4; text-shadow: 1px 1px 0 #000; }
+  .cw-btns { position: absolute; left: 0; right: 0; display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; }
+  .cw-btns button, .cbtn2 { width: auto; margin: 0; padding: 4px 9px; font: 11px Verdana, sans-serif; letter-spacing: 0;
+    background: linear-gradient(#2f5a70, #183444); border: 1px solid #c9a94a; color: #f3e2a8; border-radius: 2px; }
+  .cw input { padding: 3px 5px; font: 12px Verdana, sans-serif; background: #0e2230; border-color: #3d6a82; }
   .win-title { color: var(--gold); font-size: 16px; display: flex; justify-content: space-between; }
   .win-title span { cursor: pointer; color: #cdbb95; }
   .win-sub { color: #cdbb95; font-size: 12px; margin: 8px 0 4px; }
@@ -70,7 +89,8 @@
   .dmgd { width: 17px; height: 30px; -webkit-mask: var(--d) no-repeat -1px -1px / 32px 32px; mask: var(--d) no-repeat -1px -1px / 32px 32px; }
   @keyframes rise { to { margin-top: -50px; opacity: 0; } }
   #revive { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(60,0,0,.35); }
-  #shop { left: 14px; top: 200px; width: 300px; }
+  #shop { left: 14px; top: 60px; }
+  #shop-grid { max-height: 344px; overflow-y: auto; overflow-x: hidden; padding-right: 2px; }
   #minimap { position: fixed; right: 10px; top: 10px; display: none; border: 1px solid var(--gold-dim); border-radius: 4px; overflow: hidden; background: #000; }
   #minimap canvas { display: block; }
   .mm-btns { position: absolute; right: 4px; top: 4px; display: flex; flex-direction: column; gap: 3px; }
@@ -135,13 +155,17 @@
   <div class="row" id="hud-pos"></div>
   <button id="inv-btn" class="small">Inventaire (I)</button></div>
 <div id="skills"></div>
-<div id="inventory" class="win"><div class="win-title">Inventaire <span id="inv-close">✕</span></div>
-  <div class="win-sub">Équipement</div><div id="inv-equip" class="grid eqgrid"></div>
-  <div class="win-sub">Sac</div><div id="inv-grid" class="grid"></div></div>
+<div id="inventory" class="cw" style="width:268px;height:492px;background-image:url(/ui/DialogMpcGoods.webp)">
+  <div class="cw-x" id="inv-close">✕</div><div class="cw-title" style="top:-2px">Inventaire (I)</div>
+  <div id="inv-grid" class="cgrid" style="left:28px;top:28px"></div>
+  <div class="cw-lab" style="left:40px;top:387px">Argent</div><div class="cw-val" id="inv-money" style="left:115px;top:387px;width:78px"></div>
+  <div class="cw-lab" style="left:40px;top:418px">CPs</div><div class="cw-val" id="inv-cps" style="left:115px;top:418px;width:78px"></div>
+  <div class="cw-hint" style="top:448px">Clic : utiliser / équiper. Avec une boutique, l'entrepôt ou la forge ouverts : vendre, déposer ou placer.</div></div>
 <div id="dialog" class="win"></div>
-<div id="shop" class="win"><div class="win-title"><span id="shop-name">Boutique</span> <span id="shop-close">✕</span></div>
-  <div class="win-sub">Clic : acheter · Clic sur un objet de l'inventaire pendant que la boutique est ouverte : vendre</div>
-  <div id="shop-grid" class="grid"></div></div>
+<div id="shop" class="cw" style="width:268px;height:492px;background-image:url(/ui/DialogMpcGoods.webp)">
+  <div class="cw-x" id="shop-close">✕</div><div class="cw-title" id="shop-name" style="top:-2px">Boutique</div>
+  <div id="shop-grid" class="cgrid" style="left:28px;top:28px"></div>
+  <div class="cw-hint" style="top:392px">Clic : acheter (survol : prix).<br>Clic sur un objet de ton inventaire : le vendre.</div></div>
 <div id="minimap"><canvas id="minimap-c" width="200" height="200"></canvas>
   <div class="mm-btns"><button id="mini-in" title="Zoomer">+</button><button id="mini-out" title="Dézoomer">−</button><button id="mini-big" title="Grande carte (M)">⤢</button><button id="sound-btn" title="Son">♪</button></div>
   <div id="minimap-pos"></div></div>

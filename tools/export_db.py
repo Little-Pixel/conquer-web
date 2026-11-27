@@ -17,8 +17,8 @@ def query(sql):
 
 
 items = {r[0]: {'n': r[1], 'lv': int(r[2]), 'hp': int(r[3]), 'mp': int(r[4]), 'p': int(r[5]),
-                'amin': int(r[6]), 'amax': int(r[7]), 'def': int(r[8])}
-         for r in query('select id,name,req_level,life,mana,price,attack_min,attack_max,defense from zf.cq_itemtype')}
+                'amin': int(r[6]), 'amax': int(r[7]), 'def': int(r[8]), **({'cp': int(r[9])} if int(r[9]) else {})}
+         for r in query('select id,name,req_level,life,mana,price,attack_min,attack_max,defense,emoney_price from zf.cq_itemtype')}
 
 magic = {}
 for t, name, level, sort, target, ground, use_mp, use_xp, distance in query(

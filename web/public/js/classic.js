@@ -50,8 +50,8 @@ const CSS = `
 `;
 
 export class ClassicBar {
-  constructor({ ui, data, onPk, onWalk, onToggleMap, onSound, chat }) {
-    Object.assign(this, { ui, data, onPk, onWalk, onToggleMap, onSound, chat });
+  constructor({ ui, data, onPk, onWalk, onToggleMap, onSound, chat, onChar }) {
+    Object.assign(this, { ui, data, onPk, onWalk, onToggleMap, onSound, chat, onChar });
     this.pk = 1;
     this.walk = false;
     const style = document.createElement('style'); style.textContent = CSS; document.head.append(style);
@@ -90,7 +90,7 @@ export class ClassicBar {
       const s = e.target.closest('.cslot');
       if (s && s.dataset.type) this.ui.selectSkill(Number(s.dataset.type));
     });
-    bar.querySelector('#cmagic').onclick = () => this.toggle('skills');
+    bar.querySelector('#cmagic').onclick = () => this.onChar(2);
     bar.querySelector('#crun').onclick = () => {
       this.walk = !this.walk;
       bar.querySelector('#crun').style.backgroundImage = `url(${U(this.walk ? 'RunChk2' : 'RunChk1')})`;
@@ -101,8 +101,8 @@ export class ClassicBar {
     bar.querySelector('#csnd').onclick = () => this.onSound();
     addEventListener('keydown', (e) => {
       if (document.activeElement?.tagName === 'INPUT') return;
-      if (e.key === 's' || e.key === 'S') this.toggle('status');
-      if (e.key === 'k' || e.key === 'K') this.toggle('skills');
+      if (e.key === 's' || e.key === 'S') this.onChar(0);
+      if (e.key === 'k' || e.key === 'K') this.onChar(2);
     });
     addEventListener('resize', () => this.fit());
     this.fit();
@@ -133,7 +133,8 @@ export class ClassicBar {
 
   press(key) {
     if (key === 'items') return this.ui.toggleInventory();
-    if (key === 'status' || key === 'options') return this.toggle(key);
+    if (key === 'status') return this.onChar(0);
+    if (key === 'options') return this.toggle(key);
     if (key === 'pk') { this.pk = (this.pk + 1) % PK.length; this.onPk(this.pk); this.setPk(this.pk); return; }
     this.chat('Cette fenêtre n\'est pas encore disponible.', 'sys');
   }

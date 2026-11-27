@@ -4,6 +4,8 @@ import { T, Action, Interact, ItemAction, Attr, msgAction, msgRegister, msgTalk,
 import { UI } from './ui.js';
 import { AdminPanel } from './admin.js';
 import { ClassicBar } from './classic.js';
+import { Windows } from './windows.js';
+import * as P from './packets.js';
 import { Sound } from './sound.js';
 import { MapView } from './mapview.js';
 import { Actor, ACT, DX, DY, dirTo, makeLabel } from './actor.js';
@@ -129,6 +131,7 @@ async function spawn(p, kind) {
     id: p.id, kind, name: p.name, x: p.x, y: p.y, direction: p.direction ?? 0,
     labelColor: kind === 'monster' ? '#ffd27a' : kind === 'npc' ? '#9fe3ff' : '#ffffff',
   });
+  a.npcType = p.npcType;
   state.entities.set(p.id, a);
   scene.add(a.group);
   try {
@@ -163,8 +166,12 @@ async function onPacket(p) {
       state.ui?.setItem(p) ?? (state.pendingItems ??= []).push(p);
       syncEquipment();
       break;
+    case T.MsgPackage:
+      state.windows?.onPackage(p);
+      break;
     case T.MsgItem:
       if (!state.ui) break;
+      if (p.action === ItemAction.BankQuery) { state.windows?.onBank(p.command); break; }
       if (p.action === ItemAction.EquipmentWear) state.ui.moveItem(p.id, p.command);
       else if (p.action === ItemAction.EquipmentRemove) state.ui.moveItem(p.id, 0);
       else if (p.action === ItemAction.InventoryRemove) state.ui.removeItem(p.id);
@@ -305,6 +312,7 @@ function onAttributes(p) {
     else if (type === Attr.Cps) u.cps = v;
     else if (type === Attr.Stamina) u.stamina = v;
     else if (type === Attr.XpCircle) u.xpCircle = v;
+    else if (type === Attr.VipLevel) u.vip = v;
   }
   if (state.hero) {
     if (u.hp <= 0 && !state.hero.dead) { state.hero.die(); state.ui?.setDead(true); }
@@ -372,6 +380,7 @@ function talkTo(npc) {
   const goods = state.data.shops[npc.id];
   approach(npc, 3, () => {
     faceTo(state.hero, npc.id);
+    if (npc.npcType === 3) { state.conn.send(msgNpc(npc.id)); setTimeout(() => state.windows?.openWarehouse(npc), 300); return; }
     if (goods) state.ui.openShop(npc, goods);
     else state.conn.send(msgNpc(npc.id));
   });
@@ -471,17 +480,26 @@ async function enterWorld(mapId, x, y, direction) {
     });
     if (!state.classic) {
       const ui = state.ui;
+      state.windows = new Windows({
+        ui, data: state.data, P, chat,
+        send: (buf) => state.conn.send(buf),
+        gm: (text) => state.conn.send(msgTalk({ id: state.user.id, mesh: state.user.mesh, sender: state.user.name, message: text })),
+        isAdmin: () => state.admin,
+      });
       state.classic = new ClassicBar({
-        ui, data: state.data, chat,
+        ui, data: state.data, chat, onChar: (tab) => state.windows.toggleChar(tab),
         onPk: (mode) => state.conn.send(msgAction({ id: state.user.id, action: Action.PkMode, command: mode })),
         onWalk: (walk) => { state.walkMode = walk; },
         onToggleMap: () => { const m = $('minimap'); m.style.visibility = m.style.visibility === 'hidden' ? 'visible' : 'hidden'; },
         onSound: () => { const on = sound.toggle(); chat(on ? 'Son activé.' : 'Son coupé.', 'sys'); },
       });
       const setStatus = ui.setStatus.bind(ui);
-      ui.setStatus = (u) => { setStatus(u); state.classic.status(u); };
+      ui.setStatus = (u) => {
+        setStatus(u); state.classic.status(u); state.windows.renderChar();
+        $('inv-money').textContent = (u.silver ?? 0).toLocaleString('fr-FR'); $('inv-cps').textContent = (u.cps ?? 0).toLocaleString('fr-FR');
+      };
       const renderSkills = ui.renderSkills.bind(ui);
-      ui.renderSkills = () => { renderSkills(); state.classic.skills(); };
+      ui.renderSkills = () => { renderSkills(); state.classic.skills(); state.windows.renderChar(); };
     }
     ensureAdmin();
     for (const it of state.pendingItems ?? []) state.ui.setItem(it);
@@ -508,6 +526,7 @@ async function enterWorld(mapId, x, y, direction) {
   $('chat').style.display = 'block';
   $('chat-tools').style.display = 'flex';
   state.classic.show();
+  state.windows.show();
   state.classic.skills();
   state.ui.setStatus(u);
   syncEquipment();

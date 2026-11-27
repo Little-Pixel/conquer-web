@@ -1,7 +1,7 @@
 // Conquer 5187 packet builders / parsers (plaintext; the bridge handles crypto).
 export const T = {
   MsgRegister: 1001, MsgTalk: 1004, MsgUserInfo: 1006, MsgItemInfo: 1008, MsgItem: 1009, MsgInteract: 1022, MsgData: 1033,
-  MsgMapItem: 1101, MsgMagicInfo: 1103, MsgMagicEffect: 1105, MsgNpcInfoEx: 1109, MsgNpcInfo: 2030, MsgNpc: 2031, MsgTaskDialog: 2032, MsgWalk: 10005,
+  MsgAllot: 1024, MsgMapItem: 1101, MsgPackage: 1102, MsgDataArray: 2036, MsgMagicInfo: 1103, MsgMagicEffect: 1105, MsgNpcInfoEx: 1109, MsgNpcInfo: 2030, MsgNpc: 2031, MsgTaskDialog: 2032, MsgWalk: 10005,
   MsgAction: 10010, MsgPlayer: 10014, MsgUserAttrib: 10017,
 };
 
@@ -12,9 +12,10 @@ export const Action = {
 };
 
 export const Interact = { Attack: 2, Kill: 14, MagicAttack: 24, Shoot: 28 };
-export const ItemAction = { ShopPurchase: 1, ShopSell: 2, InventoryRemove: 3, InventoryEquip: 4, EquipmentWear: 5, EquipmentRemove: 6 };
+export const ItemAction = { ShopPurchase: 1, ShopSell: 2, InventoryRemove: 3, InventoryEquip: 4, EquipmentWear: 5, EquipmentRemove: 6,
+  BankQuery: 9, BankDeposit: 10, BankWithdraw: 11, Repair: 14, RepairAll: 15, Improve: 19, LevelUp: 20 };
 export const Dialog = { Dialog: 1, Option: 2, Input: 3, Avatar: 4, Finish: 100, Answer: 101 };
-export const Attr = { Hp: 0, MaxHp: 1, Mp: 2, MaxMp: 3, Money: 4, Exp: 5, PkPoints: 6, Stamina: 8, Points: 10, Level: 12, Spirit: 13, Vitality: 14, Strength: 15, Agility: 16, XpCircle: 27, Cps: 29 };
+export const Attr = { Hp: 0, MaxHp: 1, Mp: 2, MaxMp: 3, Money: 4, Exp: 5, PkPoints: 6, Stamina: 8, Points: 10, Level: 12, Spirit: 13, Vitality: 14, Strength: 15, Agility: 16, XpCircle: 27, Cps: 29, VipLevel: 39 };
 
 const enc = new TextEncoder();
 const dec = new TextDecoder('latin1');
@@ -141,6 +142,30 @@ export function msgItemEx({ id, command, action, argument = 0 }) {
   return p.buf;
 }
 
+// Répartition d'un point de caractéristique (le serveur en traite un par champ non nul).
+export function msgAllot({ str = 0, agi = 0, vit = 0, spi = 0 }) {
+  const p = packet(T.MsgAllot, 8);
+  p.u8[4] = str; p.u8[5] = agi; p.u8[6] = vit; p.u8[7] = spi;
+  return p.buf;
+}
+
+// Entrepôt : action 0 = liste, 1 = déposer (param = objet), 2 = retirer ; mode 10 = entrepôt de PNJ.
+export function msgPackage({ id, action = 0, mode = 10, param = 0 }) {
+  const p = packet(T.MsgPackage, 16);
+  p.v.setUint32(4, id, true);
+  p.u8[8] = action; p.u8[9] = mode;
+  p.v.setUint32(12, param, true);
+  return p.buf;
+}
+
+// Forge : mode 0 = composition (objet cible puis matériaux).
+export function msgDataArray({ mode = 0, items }) {
+  const p = packet(T.MsgDataArray, 8 + items.length * 4);
+  p.u8[4] = mode; p.u8[5] = items.length;
+  items.forEach((id, i) => p.v.setUint32(8 + i * 4, id, true));
+  return p.buf;
+}
+
 export function msgWalk({ id, direction, mode }) {
   const p = packet(T.MsgWalk, 16);
   p.v.setUint32(4, direction, true);
@@ -219,6 +244,17 @@ export function parse(buf) {
     case T.MsgItemInfo:
       return { type, uid: v.getUint32(4, true), itemtype: v.getUint32(8, true), amount: v.getUint16(12, true),
         amountLimit: v.getUint16(14, true), mode: v.getUint16(16, true), position: v.getUint16(18, true), plus: u8[28] };
+    case T.MsgPackage: {
+      const items = [];
+      if (u8.length >= 16 && u8[8] === 0) {
+        const n = v.getUint32(12, true);
+        for (let i = 0; i < n && 16 + i * 36 + 36 <= u8.length; i++) {
+          const o = 16 + i * 36;
+          items.push({ uid: v.getUint32(o, true), itemtype: v.getUint32(o + 4, true), plus: u8[o + 13] });
+        }
+      }
+      return { type, id: v.getUint32(4, true), action: u8[8], mode: u8[9], items };
+    }
     case T.MsgItem:
       return { type, id: v.getUint32(4, true), command: v.getUint32(8, true), action: v.getUint32(12, true), argument: v.getUint32(20, true) };
     case T.MsgInteract:

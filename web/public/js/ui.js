@@ -78,12 +78,16 @@ export class UI {
     if (d.def) parts.push(`Défense : ${d.def}`);
     if (d.hp) parts.push(`Rend ${d.hp} PV`);
     if (d.mp) parts.push(`Rend ${d.mp} PM`);
+    if (it.durability != null && it.maxDurability) parts.push(`Durabilité : ${Math.ceil(it.durability / 100)} / ${Math.ceil(it.maxDurability / 100)}`);
     if (it.amountLimit > 1 && it.amount) parts.push(`Quantité : ${it.amount}`);
     return parts.join('\n');
   }
 
   renderInventory() {
+    this.renderEquip();
     if ($('inventory').style.display !== 'block') return;
+    $('inv-money').textContent = (this.u?.silver ?? 0).toLocaleString('fr-FR');
+    $('inv-cps').textContent = (this.u?.cps ?? 0).toLocaleString('fr-FR');
     const bag = [...this.items.values()].filter((i) => i.position === 0);
     const grid = $('inv-grid');
     grid.innerHTML = '';
@@ -93,15 +97,21 @@ export class UI {
       cell.className = 'slot';
       if (it) {
         cell.innerHTML = `<img src="/icon/${it.itemtype}.webp" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{textContent:'?'}))">`;
-        cell.title = this.tooltip(it) + '\n\nClic : utiliser / équiper';
         if ((this.data.items[it.itemtype]?.lv ?? 0) > (this.u?.level ?? 999)) cell.classList.add('locked');
-        cell.title = this.tooltip(it) + (this.shopNpc ? `\n\nClic : vendre (${Math.floor((this.data.items[it.itemtype]?.p ?? 0) / 3)} argent)` : '\n\nClic : utiliser / équiper');
-        cell.onclick = () => (this.shopNpc ? this.onSell(this.shopNpc, it) : this.onUse(it, slotFor(it.itemtype)));
+        const hook = this.itemHook?.(it, true);   // fenêtre ouverte (entrepôt, forge) qui veut l'objet
+        cell.title = this.tooltip(it) + (hook ? `\n\nClic : ${hook}`
+          : this.shopNpc ? `\n\nClic : vendre (${Math.floor((this.data.items[it.itemtype]?.p ?? 0) / 3)} argent)` : '\n\nClic : utiliser / équiper');
+        cell.onclick = () => (hook ? this.itemHook(it, false)
+          : this.shopNpc ? this.onSell(this.shopNpc, it) : this.onUse(it, slotFor(it.itemtype)));
         cell.oncontextmenu = (e) => { e.preventDefault(); cell.onclick(); };
       }
       grid.appendChild(cell);
     }
+  }
+
+  renderEquip() {
     const eq = $('inv-equip');
+    if (!eq) return;
     eq.innerHTML = '';
     for (const [pos, name] of Object.entries(SLOT_NAMES)) {
       const it = this.equipped(Number(pos));
@@ -120,12 +130,13 @@ export class UI {
     $('shop-name').textContent = npc.name;
     const grid = $('shop-grid');
     grid.innerHTML = '';
-    for (const [type] of goods) {
+    for (const [type, money] of goods) {
       const d = this.data.items[type] ?? {};
       const cell = document.createElement('div');
       cell.className = 'slot';
       cell.innerHTML = `<img src="/icon/${type}.webp" alt="">`;
-      cell.title = `${this.itemName(type)}\nPrix : ${(d.p ?? 0).toLocaleString('fr-FR')} argent` + (d.lv ? `\nNiveau requis : ${d.lv}` : '') + '\n\nClic : acheter';
+      const price = money === 1 ? `${(d.cp ?? 0).toLocaleString('fr-FR')} CPs` : `${(d.p ?? 0).toLocaleString('fr-FR')} argent`;
+      cell.title = `${this.itemName(type)}\nPrix : ${price}` + (d.lv ? `\nNiveau requis : ${d.lv}` : '') + '\n\nClic : acheter';
       cell.onclick = () => this.onBuy(npc.id, type);
       grid.appendChild(cell);
     }

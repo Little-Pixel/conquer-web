@@ -44,6 +44,7 @@ systemctl enable -q --now conquer-autoupdate.timer
 [ -f "$APP/rates.conf" ] || install -m 644 "$SRC/deploy/server/rates.conf" "$APP/rates.conf"
 (cd "$APP/bridge" && npm i --silent >/dev/null)
 python3 "$APP/tools/export_ui.py" "$APP/build/client/App_Executables" "$APP/web/public"
+python3 "$APP/tools/export_db.py" "$APP/web/public" -uroot
 
 say "Recompilation du serveur de jeu (2-3 minutes)"
 python3 "$APP/deploy/patch_server.py" "$APP/server-src"

@@ -234,7 +234,7 @@ export class Actor {
   }
 
   playOnce(action) {
-    if (this.dead) return;
+    if (this.dead || !this.motionFor) return;
     this.oneShot = { action, start: performance.now() };
     if (!this.motions.has(action)) this.ensureMotion(action);
   }
