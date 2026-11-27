@@ -27,3 +27,10 @@ journalctl -u conquer-bridge -f
 ```
 
 Voir NOTICE.md pour les crédits.
+
+## Réglages et mises à jour (sur le VPS)
+
+- **Taux** (XP, drops, argent, Météores, Dragonballs…) : `sudo nano /opt/conquer/rates.conf`, puis on enregistre.
+  C'est pris en compte en quelques secondes, sans redémarrage.
+- **Mise à jour** (nouveau code poussé sur GitHub) : `sudo conquer-update`.
+  Cette commande ne touche ni aux personnages ni aux taux.

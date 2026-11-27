@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Mise à jour du serveur Conquer depuis GitHub :  sudo conquer-update
+# Récupère le dernier code, recompile le serveur avec nos modifications, redémarre tout.
+# Ne touche ni à la base de données (personnages, objets) ni à /opt/conquer/rates.conf.
+set -euo pipefail
+[ "$(id -u)" = 0 ] || exec sudo "$0" "$@"
+
+APP=/opt/conquer
+SRC=/opt/conquer-repo
+REPO_URL=https://github.com/Little-Pixel/conquer-web
+LOG=/var/log/conquer-update.log
+exec > >(tee -a "$LOG") 2>&1
+say() { printf '\n\033[1;33m==> %s\033[0m\n' "$*"; }
+
+say "Récupération des dernières modifications"
+if [ -d "$SRC/.git" ]; then git -C "$SRC" pull -q --ff-only; else git clone -q "$REPO_URL" "$SRC"; fi
+git -C "$SRC" log -1 --format='    version : %h — %s'
+
+say "Copie du client web, de la passerelle et des outils"
+cp -r "$SRC/tools" "$SRC/deploy" "$APP/"
+cp -r "$SRC/bridge/." "$APP/bridge/"
+cp -r "$SRC/web/public/." "$APP/web/public/"
+install -m 755 "$SRC/deploy/update.sh" /usr/local/bin/conquer-update
+[ -f "$APP/rates.conf" ] || install -m 644 "$SRC/deploy/server/rates.conf" "$APP/rates.conf"
+(cd "$APP/bridge" && npm i --silent >/dev/null)
+
+say "Recompilation du serveur de jeu (2-3 minutes)"
+python3 "$APP/deploy/patch_server.py" "$APP/server-src"
+KEEP="$(mktemp -d)"; cp "$APP"/server/*.config "$KEEP/"
+cd "$APP/server-src"
+dotnet publish src/Comet.Account -c Release -o "$APP/server" -nologo -v q
+dotnet publish src/Comet.Game -c Release -o "$APP/server" -nologo -v q
+cp "$KEEP"/*.config "$APP/server/"; rm -rf "$KEEP"
+chown -R conquer:conquer "$APP"
+
+say "Redémarrage"
+systemctl restart conquer-account
+sleep 3
+systemctl restart conquer-game conquer-bridge
+sleep 5
+for s in conquer-account conquer-game conquer-bridge; do
+  printf '    %-16s %s\n' "$s" "$(systemctl is-active "$s")"
+done
+say "Mise à jour terminée"

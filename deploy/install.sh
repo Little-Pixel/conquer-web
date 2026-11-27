@@ -48,6 +48,7 @@ fi
 cd "$APP/server-src"
 grep -rl "net5.0" --include=*.csproj . | xargs -r sed -i 's/net5.0/net8.0/'
 sed -i 's/Environment\.TickCount\b/Environment.TickCount64/g' src/Comet.Core/TimeOut*.cs
+python3 "$APP/deploy/patch_server.py" "$APP/server-src" || echo "  (taux réglables non appliqués — à refaire avec conquer-update)"
 dotnet publish src/Comet.Account -c Release -o "$APP/server" -nologo -v q
 dotnet publish src/Comet.Game -c Release -o "$APP/server" -nologo -v q
 ln -sfn "$CLIENT/ini" "$APP/server/ini"
@@ -98,6 +99,8 @@ python3 "$APP/tools/export_sound.py" "$CLIENT" "$PUB"
 MAPS=$(python3 -c "import sys; sys.path.insert(0,'$APP/tools'); from coassets import Client, game_map_catalog; print(' '.join(str(k) for k in sorted(game_map_catalog(Client('$CLIENT')))))")
 for m in $MAPS; do python3 "$APP/tools/export_map.py" "$CLIENT" "$PUB" "$m" || echo "  carte $m ignorée"; done
 cd "$APP/bridge" && npm i --silent >/dev/null
+install -m 644 "$APP/deploy/server/rates.conf" "$APP/rates.conf"
+install -m 755 "$APP/deploy/update.sh" /usr/local/bin/conquer-update
 chown -R conquer:conquer "$APP"
 
 # ---------------------------------------------------------------- services

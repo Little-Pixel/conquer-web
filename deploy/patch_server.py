@@ -1,0 +1,43 @@
+#!/usr/bin/env python3
+"""Applique nos modifications au code source de Comet (idempotent).
+Usage : patch_server.py <dossier server-src>"""
+import pathlib, shutil, sys
+
+src = pathlib.Path(sys.argv[1]) / "src" / "Comet.Game"
+here = pathlib.Path(__file__).resolve().parent
+shutil.copy(here / "server" / "Rates.cs", src / "Rates.cs")
+
+def patch(rel, pairs):
+    f = src / rel
+    text = f.read_text(encoding="utf-8-sig")
+    for old, new in pairs:
+        if new in text:
+            continue
+        n = text.count(old)
+        if n != 1:
+            sys.exit(f"patch_server : motif introuvable ou ambigu ({n}) dans {rel} :\n{old}")
+        text = text.replace(old, new)
+    f.write_text(text, encoding="utf-8")
+
+patch("States/Character.cs", [
+    ("                nExp *= BATTLE_EXP_TAX;\n",
+     "                nExp *= BATTLE_EXP_TAX;\n\n            nExp = (long) (nExp * Rates.Get(\"XP\"));\n"),
+])
+
+patch("States/Monster.cs", [
+    ("            if (await Kernel.ChanceCalcAsync(chanceAdjust))\n",
+     "            if (await Kernel.ChanceCalcAsync(Math.Min(100d, chanceAdjust * Rates.Get(\"ARGENT_CHANCE\"))))\n"),
+    ("                uint money = (uint)(moneyMin + await Kernel.NextAsync(moneyMin, moneyMax) + 1);\n",
+     "                uint money = (uint)((moneyMin + await Kernel.NextAsync(moneyMin, moneyMax) + 1) * Rates.Get(\"ARGENT_MONTANT\"));\n"),
+    ("ChanceCalcAsync(50, 16500))", "ChanceCalcAsync(Rates.Scale(50, \"SACS_CPS\"), 16500))"),
+    ("ChanceCalcAsync(625, 54_000_000))", "ChanceCalcAsync(Rates.Scale(625, \"DRAGONBALL\"), 54_000_000))"),
+    ("ChanceCalcAsync(50, 42500))", "ChanceCalcAsync(Rates.Scale(50, \"METEORE\"), 42500))"),
+    ("ChanceCalcAsync(100, 45500))", "ChanceCalcAsync(Rates.Scale(100, \"GEMMES\"), 45500))"),
+    ("ChanceCalcAsync(625, 20000000))", "ChanceCalcAsync(Rates.Scale(625, \"SUPER\"), 20000000))"),
+    ("ChanceCalcAsync(625, 4000000))", "ChanceCalcAsync(Rates.Scale(625, \"ELITE\"), 4000000))"),
+    ("ChanceCalcAsync(100, 40000))", "ChanceCalcAsync(Rates.Scale(100, \"UNIQUE\"), 40000))"),
+    ("ChanceCalcAsync(312, 25000))", "ChanceCalcAsync(Rates.Scale(312, \"REFINED\"), 25000))"),
+    ("            int rate = await Kernel.NextAsync(0, 10000);\n",
+     "            int rate = (int) (await Kernel.NextAsync(0, 10000) / Math.Max(0.0001, Rates.Get(\"OBJETS\")));\n"),
+])
+print("patch_server : OK")
