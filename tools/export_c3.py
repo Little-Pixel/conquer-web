@@ -107,7 +107,33 @@ def parse_motion(b):
                 matrices=b64('f', [v for k in keys for v in k[1]]))
 
 
-def parse_c3(b):
+def parse_ptcl(b):
+    """Système de particules C3 (PTCL) : nom, texture, puis par image : nombre, positions, âges, tailles, matrice."""
+    o = 0
+    for _ in range(2):
+        (n,) = struct.unpack_from('<I', b, o); o += 4 + n
+    grid, maxn, frames = struct.unpack_from('<III', b, o); o += 12   # grid : texture découpée en grid × grid images
+    out = []
+    for _ in range(frames):
+        if o + 4 > len(b):
+            break
+        (n,) = struct.unpack_from('<I', b, o)
+        if n == 0:                       # image vide : 4 octets seulement, pas de matrice
+            o += 4
+            out.append(dict(n=0, pos='', age='', size='', m=[]))
+            continue
+        if n > maxn or o + 4 + n * 20 + 64 > len(b):
+            break
+        o += 4
+        pos = struct.unpack_from(f'<{n * 3}f', b, o); o += n * 12
+        age = struct.unpack_from(f'<{n}f', b, o); o += n * 4
+        size = struct.unpack_from(f'<{n}f', b, o); o += n * 4
+        m = struct.unpack_from('<16f', b, o); o += 64
+        out.append(dict(n=n, pos=b64('f', pos), age=b64('f', age), size=b64('f', size), m=[round(x, 4) for x in m]))
+    return dict(max=maxn, grid=max(1, min(16, grid)), frames=out)
+
+
+def parse_c3(b, particles=None):
     assert b[:11] == b'MAXFILE C3 ', 'not a C3 file'
     o, meshes, motions = 16, [], []
     while o + 8 <= len(b):
@@ -119,6 +145,11 @@ def parse_c3(b):
             meshes.append(parse_mesh(tag, chunk))
         elif tag == b'MOTI':
             motions.append(parse_motion(chunk))
+        elif tag == b'PTCL' and particles is not None:
+            try:
+                particles.append(parse_ptcl(chunk))
+            except struct.error:
+                pass
     return meshes, motions
 
 
@@ -232,8 +263,9 @@ def main():
         data = client.read(path) if path else None
         if not data:
             sys.exit(f'effet {key} introuvable')
-        meshes, motions = parse_c3(data)
-        write_json(os.path.join(out, 'c3', 'eff', f'{key}.json'), dict(id=key, meshes=meshes, motions=motions))
+        particles = []
+        meshes, motions = parse_c3(data, particles)
+        write_json(os.path.join(out, 'c3', 'eff', f'{key}.json'), dict(id=key, meshes=meshes, motions=motions, particles=particles))
         return
     if kind == 'obj':
         path = id_catalog(client, 'ini/3dobj.ini').get(key)

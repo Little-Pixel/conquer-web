@@ -46,6 +46,11 @@ systemctl enable -q --now conquer-autoupdate.timer
 python3 "$APP/tools/export_ui.py" "$APP/build/client/App_Executables" "$APP/web/public"
 python3 "$APP/tools/export_db.py" "$APP/web/public" -uroot
 python3 "$APP/tools/export_c3.py" "$APP/build/client/App_Executables" "$APP/web/public" effects
+# Modèles d'effets convertis à la demande : on vide le cache quand leur format change (particules…).
+EFF_V=2
+if [ "$(cat "$APP/web/public/c3/eff/.version" 2>/dev/null)" != "$EFF_V" ]; then
+  rm -rf "$APP/web/public/c3/eff"; mkdir -p "$APP/web/public/c3/eff"; echo "$EFF_V" > "$APP/web/public/c3/eff/.version"
+fi
 # Cartes : ré-export complet quand le format change (une seule fois, 10 à 30 minutes).
 MAPS_V=2
 if [ "$(cat "$APP/web/public/maps/.version" 2>/dev/null)" != "$MAPS_V" ]; then

@@ -76,6 +76,63 @@ class EffPiece {
   get frames() { return Math.max(1, this.motion?.frames ?? 1); }
 }
 
+// Système de particules (PTCL) : par image, des points avec âge (0→1) et taille, transformés par la matrice
+// de l'image, dessinés en carrés face à la caméra qui s'effacent avec l'âge.
+class PtclPiece {
+  constructor(sys, tex, asb, adb) {
+    this.frames = sys.frames.map((f) => (f.n ? { n: f.n, pos: b64(f.pos, Float32Array), age: b64(f.age, Float32Array), size: b64(f.size, Float32Array), m: f.m } : { n: 0 }));
+    const max = Math.max(1, sys.max);
+    this.max = max;
+    this.grid = sys.grid ?? 1;
+    this.out = new Float32Array(max * 4 * 3);
+    this.col = new Float32Array(max * 4 * 4);
+    const uv = new Float32Array(max * 8), idx = new Uint16Array(max * 6);
+    for (let i = 0; i < max; i++) {
+      uv.set([0, 0, 1, 0, 1, 1, 0, 1], i * 8);
+      idx.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3], i * 6);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(this.out, 3).setUsage(THREE.DynamicDrawUsage));
+    geo.setAttribute('color', new THREE.BufferAttribute(this.col, 4).setUsage(THREE.DynamicDrawUsage));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2).setUsage(THREE.DynamicDrawUsage));
+    this.uv = uv;
+    geo.setIndex(new THREE.BufferAttribute(idx, 1));
+    const mat = effMaterial(tex, asb, adb);
+    mat.vertexColors = true;
+    this.object = new THREE.Mesh(geo, mat);
+    this.object.frustumCulled = false;
+  }
+  get count() { return Math.max(1, this.frames.length); }
+
+  draw(frame, ox, oy, c, s, off) {
+    const f = this.frames[Math.min(this.frames.length - 1, Math.floor(frame))];
+    const out = this.out, col = this.col, ts = Math.sin(-Math.PI / 4), tc = Math.cos(-Math.PI / 4);
+    out.fill(0);
+    const n = f ? Math.min(f.n, this.max) : 0;
+    for (let i = 0; i < n; i++) {
+      const x = f.pos[i * 3], y = f.pos[i * 3 + 1], z = f.pos[i * 3 + 2], M = f.m;
+      const px = x * M[0] + y * M[4] + z * M[8] + M[12] + off[0];
+      const py = x * M[1] + y * M[5] + z * M[9] + M[13] + off[1];
+      const pz = x * M[2] + y * M[6] + z * M[10] + M[14] + off[2];
+      const rx = px * c - py * s, ry = px * s + py * c;
+      const cx = ox + rx * 0.75, cy = -(oy + (ry * ts + pz * tc) * 0.75);
+      const h = f.size[i] * 0.75 * 0.5;
+      out.set([cx - h, cy + h, 0, cx + h, cy + h, 0, cx + h, cy - h, 0, cx - h, cy - h, 0], i * 12);
+      // Texture en planche (grid × grid) : l'âge de la particule choisit l'image ; sinon léger fondu en fin de vie.
+      const age = Math.min(0.999, Math.max(0, f.age[i])), g = this.grid;
+      let a = 1;
+      if (g > 1) {
+        const k = Math.floor(age * g * g), u0 = (k % g) / g, v0 = Math.floor(k / g) / g, d = 1 / g;
+        this.uv.set([u0, v0, u0 + d, v0, u0 + d, v0 + d, u0, v0 + d], i * 8);
+      } else if (age > 0.7) a = (1 - age) / 0.3;
+      for (let k = 0; k < 4; k++) col.set([1, 1, 1, a], i * 16 + k * 4);
+    }
+    this.object.geometry.attributes.position.needsUpdate = true;
+    this.object.geometry.attributes.color.needsUpdate = true;
+    this.object.geometry.attributes.uv.needsUpdate = true;
+  }
+}
+
 class EffInstance {
   constructor(def, anchor, opts) {
     const [delay, loops, interval, loopInterval, ox, oy, oz, parts] = def;
@@ -83,6 +140,7 @@ class EffInstance {
     this.loops = loops > 1000 ? Infinity : Math.max(1, loops);
     this.start = performance.now();
     this.pieces = [];
+    this.ptcl = [];
     this.group = new THREE.Group();
     this.ready = Promise.all(parts.map(async ([eid, tex, asb, adb]) => {
       try {
@@ -92,17 +150,22 @@ class EffInstance {
           const piece = new EffPiece(m, mo ? decodeMotion(mo) : null, tex, asb, adb);
           this.pieces.push(piece); this.group.add(piece.object);
         });
+        for (const sys of doc.particles ?? []) {
+          if (!sys.frames.length) continue;
+          const pp = new PtclPiece(sys, tex, asb, adb);
+          this.ptcl.push(pp); this.group.add(pp.object);
+        }
       } catch { /* modèle absent */ }
-    }));
+    })).then(() => { this.start = performance.now(); });   // le chrono démarre une fois les modèles chargés
   }
 
   /** false quand l'effet est terminé. */
   update(now) {
-    if (!this.pieces.length) return now - this.start < 4000;
+    if (!this.pieces.length && !this.ptcl.length) return now - this.start < 4000;
     const a = this.anchor();
     if (!a) return false;
     const [ox, oy, order, dir] = a;
-    const frames = Math.max(...this.pieces.map((p) => p.frames));
+    const frames = Math.max(1, ...this.pieces.map((p) => p.frames), ...this.ptcl.map((p) => p.count));
     const loopLen = frames * this.interval + this.loopInterval;
     const t = now - this.start - this.delay;
     if (t < 0) { this.group.visible = false; return true; }
@@ -133,10 +196,11 @@ class EffInstance {
       p.object.geometry.attributes.position.needsUpdate = true;
       p.object.renderOrder = order;
     }
+    for (const p of this.ptcl) { p.draw(frame, ox, oy, c, s, this.off); p.object.renderOrder = order + 1; }
     return true;
   }
 
-  dispose() { for (const p of this.pieces) { p.object.geometry.dispose(); p.object.material.dispose(); } }
+  dispose() { for (const p of [...this.pieces, ...this.ptcl]) { p.object.geometry.dispose(); p.object.material.dispose(); } }
 }
 
 export class Effects {
