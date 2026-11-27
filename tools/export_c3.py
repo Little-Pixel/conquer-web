@@ -133,7 +133,27 @@ def parse_ptcl(b):
     return dict(max=maxn, grid=max(1, min(16, grid)), frames=out)
 
 
-def parse_c3(b, particles=None):
+def parse_shap(b):
+    """Traînée (SHAP) : une ligne de points (souvent 2 : base et pointe de la lame) dont le moteur garde les
+    dernières positions (segment) pour dessiner un ruban derrière l'arme."""
+    o = 0
+    _, o = sized_string(b, o)
+    (nl,) = struct.unpack_from('<I', b, o); o += 4
+    lines = []
+    for _ in range(nl):
+        (nv,) = struct.unpack_from('<I', b, o); o += 4
+        lines.append([round(v, 3) for v in struct.unpack_from(f'<{nv * 3}f', b, o)]); o += 12 * nv
+    _, o = sized_string(b, o)
+    (seg,) = struct.unpack_from('<I', b, o)
+    return dict(lines=lines, seg=max(2, min(40, seg)))
+
+
+def parse_smot(b):
+    (n,) = struct.unpack_from('<I', b, 0)
+    return dict(bones=1, frames=n, keyFrames=list(range(n)), matrices=b64('f', struct.unpack_from(f'<{16 * n}f', b, 4)))
+
+
+def parse_c3(b, particles=None, shapes=None):
     assert b[:11] == b'MAXFILE C3 ', 'not a C3 file'
     o, meshes, motions = 16, [], []
     while o + 8 <= len(b):
@@ -150,6 +170,13 @@ def parse_c3(b, particles=None):
                 particles.append(parse_ptcl(chunk))
             except struct.error:
                 pass
+        elif tag == b'SHAP' and shapes is not None:
+            try:
+                shapes.append(parse_shap(chunk))
+            except struct.error:
+                pass
+        elif tag == b'SMOT' and shapes:
+            shapes[-1]['motion'] = parse_smot(chunk)
     return meshes, motions
 
 
@@ -192,6 +219,27 @@ def effects_catalog(client):
         if parts:
             effects[name] = [num(s.get('delay')), num(s.get('looptime'), 1), num(s.get('frameinterval'), 33),
                              num(s.get('loopinterval')), num(s.get('offsetx')), num(s.get('offsety')), num(s.get('offsetz')), parts]
+    # Effets « au sol » composés (ini/tme, ini/TerrainMagic) : plusieurs effets décalés dans l'espace et le temps.
+    tme = {}
+    for d in ('ini/tme', 'ini/TerrainMagic'):
+        for fname in client.listdir(d):
+            if not fname.lower().endswith('.tme'):
+                continue
+            raw = client.read(f'{d}/{fname}') or b''
+            if len(raw) < 4:
+                continue
+            (n,) = struct.unpack_from('<I', raw, 0)
+            recs = []
+            for i in range(min(n, (len(raw) - 4) // 144)):
+                o = 4 + i * 144
+                nm = raw[o:o + 128].split(b'\0')[0].decode('latin1').lower()
+                delay, _, x, y = struct.unpack_from('<4i', raw, o + 128)
+                if nm in effects:
+                    recs.append([nm, delay, x, y])
+            key = fname[:-4].lower()
+            # Un TME qui ne fait que rejouer l'effet du même nom sans décalage n'apporte rien.
+            if recs and not (len(recs) == 1 and recs[0] == [key, 0, 0, 0] and key in effects):
+                tme[key] = recs
     magic = {}
     raw = client.read('ini/MagicType.dat')
     if raw:
@@ -199,7 +247,7 @@ def effects_catalog(client):
             f = line.split(' ')
             if len(f) < 44 or not f[0].isdigit():
                 continue
-            pick = lambda v: v.lower() if v not in ('NULL', '0', '') and v.lower() in effects else ''
+            pick = lambda v: v.lower() if v not in ('NULL', '0', '') and (v.lower() in effects or v.lower() in tme) else ''
             magic.setdefault(f[0], {})[f[7]] = [num(f[33]), pick(f[36]), pick(f[37]), pick(f[38]), pick(f[41]),
                                                f[42].replace('\\', '/') if f[42] != 'NULL' else '']
     weapon = parse_ini(client.read('ini/WeaponEffect.ini') or b'')
@@ -217,7 +265,13 @@ def effects_catalog(client):
             aura[f'{p[2]}.{p[3]}'] = v
         elif len(p) == 4 and p[0] == '999' and p[1] in ('401', '402', '403'):
             flash[f'{p[1]}.{p[2]}.{p[3]}'] = v
-    return dict(effects=effects, magic=magic, hit=hit, aura=aura)
+    # Effets liés au sol pendant une action (poussière de course, éclaboussures, plumes…) : « <corps><action><terrain> ».
+    ground = {}
+    for k, v in parse_ini(client.read('ini/ActionMap3DEffect.ini') or b'').items():
+        e = (v.get('effect') or '').lower()
+        if len(k) == 9 and k.isdigit() and e in effects:
+            ground[k] = [e, num(v.get('showtime')), num(v.get('direnable'))]
+    return dict(effects=effects, magic=magic, hit=hit, aura=aura, flash=flash, tme=tme, ground=ground)
 
 
 def write_json(path, doc):
@@ -263,9 +317,11 @@ def main():
         data = client.read(path) if path else None
         if not data:
             sys.exit(f'effet {key} introuvable')
-        particles = []
-        meshes, motions = parse_c3(data, particles)
-        write_json(os.path.join(out, 'c3', 'eff', f'{key}.json'), dict(id=key, meshes=meshes, motions=motions, particles=particles))
+        particles, shapes = [], []
+        meshes, motions = parse_c3(data, particles, shapes)
+        shapes = [x for x in shapes if x.get('motion') and x['lines']]
+        write_json(os.path.join(out, 'c3', 'eff', f'{key}.json'),
+                   dict(id=key, meshes=meshes, motions=motions, particles=particles, shapes=shapes))
         return
     if kind == 'obj':
         path = id_catalog(client, 'ini/3dobj.ini').get(key)

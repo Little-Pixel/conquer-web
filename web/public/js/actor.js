@@ -3,7 +3,7 @@
 // initial * motion(bone, frame) * attachment, rotated by facing, projected with the
 // 45° Conquer camera at 0.75 scale.
 import * as THREE from '../vendor/three.module.js';
-import { effMaterial } from './effects.js';
+import { effMaterial, EffInstance } from './effects.js';
 
 const b64 = (s, T) => { const b = Uint8Array.from(atob(s), (c) => c.charCodeAt(0)); return new T(b.buffer); };
 const cache = new Map();
@@ -165,23 +165,22 @@ export class Actor {
     // Les flèches (1050xxx) occupent la main gauche côté serveur mais ne s'affichent pas en main.
     const showLeft = left && Math.floor(left / 1000) !== 1050;
     await attach(C.weapon[left] ?? C.weapon[Math.floor(left / 10) * 10], showLeft ? trackOf('v_l_weapon') : -1);
-    // Auras des armes et boucliers Super (ini/Action3DEffect.ini « 999.999.<type>.<niveau><qualité> »), sur la main qui tient l'objet.
-    const aura = async (item, track) => {
-      const fx = C.fx, name = item && fx?.aura[`${Math.floor(item / 1000)}.${String(item % 1000).padStart(3, '0')}`];
-      const def = name && fx.effects[name];
-      if (!def || track < 0) return;
-      for (const [eid, tex, asb, adb] of def[7]) {
-        try {
-          const doc = await cached(`/c3/eff/${eid}.json`);
-          doc.meshes.forEach((mesh, i) => {
-            const mo = doc.motions[i] ?? doc.motions[0];
-            parts.push(new Part(mesh, tex, mo ? decodeMotion(mo) : null, track, [asb, adb]));
-          });
-        } catch { /* effet absent */ }
-      }
+    // Effets portés par l'arme, animés à leur propre rythme et attachés à l'os de la main qui la tient :
+    //  - auras des armes et boucliers Super (Action3DEffect.ini « 999.999.<type>.<niveau><qualité> ») ;
+    //  - éclairs/traînées pendant l'attaque (« 999.401.<type>.<niveau><qualité> », armes raffinées et plus).
+    const fx = [];
+    const fxKey = (item) => `${Math.floor(item / 1000)}.${String(item % 1000).padStart(3, '0')}`;
+    const carry = (item, track) => {
+      if (!item || track < 0 || !C.fx) return;
+      const aura = C.fx.effects[C.fx.aura[fxKey(item)]];
+      if (aura) fx.push({ track, inst: new EffInstance(aura, () => this.fxAnchor(track), { forever: true }) });
+      const flash = C.fx.effects[C.fx.flash?.[`401.${fxKey(item)}`]];
+      if (flash) fx.push({ track, flash: true, inst: new EffInstance(flash, () => this.fxAnchor(track), { forever: true, emit: false }) });
     };
-    await aura(right, trackOf(bow ? 'v_l_weapon' : 'v_r_weapon'));
-    if (showLeft) await aura(left, trackOf('v_l_weapon'));
+    carry(right, trackOf(bow ? 'v_l_weapon' : 'v_r_weapon'));
+    if (showLeft) carry(left, trackOf('v_l_weapon'));
+    await Promise.all(fx.map((f) => f.inst.ready));
+    this.setFx(fx);
     this.setParts(parts);
     this.motionFor = (action) => {
       const w = this.weaponAction;
@@ -196,6 +195,7 @@ export class Actor {
   }
 
   async setMonsterLook(lookface) {
+    this.look = lookface;
     const id = lookface * 1e6;
     const model = await cached(`/c3/obj/${id}.json`);
     this.setParts(model.meshes.map((m, i) => new Part(m, id, null, i)));
@@ -224,6 +224,21 @@ export class Actor {
     this.intervalFor = () => [];
     await this.ensureMotion(ACT.idle);
     this.ready = true;
+  }
+
+  setFx(list) {
+    for (const f of this.fx ?? []) { this.group.remove(f.inst.group); f.inst.dispose(); }
+    this.fx = list;
+    for (const f of list) this.group.add(f.inst.group);
+  }
+
+  fxAnchor(track) {
+    const a = this.fxAt;
+    if (!a) return null;
+    const clk = this.fxClock;
+    // Attache à un instant quelconque (traînées échantillonnées entre deux images).
+    const attAt = clk ? (t) => matrixAt(clk.m.tracks[track] ?? clk.m.tracks[0], 0, clk.frameAt(t), new Float32Array(16)) : null;
+    return [a[0], a[1], a[2], this.direction, a[3][track], attAt];
   }
 
   setParts(parts) {
@@ -266,6 +281,7 @@ export class Actor {
     this.dead = true;
     this.deadAt = performance.now();
     this.steps.length = 0;
+    Actor.ground?.(this, ACT.die, this.cell, 0);
     this.ensureMotion(ACT.die);
   }
 
@@ -314,6 +330,8 @@ export class Actor {
       if (dx || dy) this.direction = Math.max(Math.abs(dx), Math.abs(dy)) === 1 ? dirTo(dx, dy) : dirToward(0, 0, dx, dy);
       this.rightFoot = !this.rightFoot;
       this.play(s.jump ? ACT.jump : s.run ? (this.rightFoot ? ACT.runR : ACT.runL) : (this.rightFoot ? ACT.walkR : ACT.walkL));
+      s.action = this.action;
+      Actor.ground?.(this, s.action, s.to, 0);
       this.onStep?.(s);
     }
     this.lift = 0;
@@ -325,6 +343,7 @@ export class Actor {
       if (t >= 1) {
         this.pos = [...s.to];
         this.step = null;
+        Actor.ground?.(this, s.action, s.to, 1);
         if (!this.steps.length) { this.play(ACT.idle); this.onArrive?.(); }
       }
     }
@@ -393,10 +412,23 @@ export class Actor {
       part.object.renderOrder = part.blend ? order + 1 : order;
     }
     if (top > 20) this.height = this.height * 0.9 + top * 0.1;
+    if (this.fx?.length) {
+      const fr = frames, st = start, iv = m.interval;
+      this.fxClock = { m, frameAt: (t) => (t < st ? 0 : hold ? Math.min((t - st) / iv, fr - 1) : (((t - st) / iv) % fr + fr) % fr) };
+      const atts = {};
+      for (const f of this.fx) if (!atts[f.track]) atts[f.track] = matrixAt(m.tracks[f.track] ?? m.tracks[0], 0, frame, new Float32Array(16));
+      this.fxAt = [ox, oy, order + 1, atts];
+      const swinging = !this.dead && action >= 400 && action < 410 && this.oneShot && !this.step;
+      for (const f of this.fx) {
+        if (f.flash) f.inst.emit = swinging;
+        f.inst.update(now);
+      }
+    }
   }
 
   dispose() {
     this.setParts([]);
+    this.setFx([]);
     if (this.label) { this.label.material.map.dispose(); this.label.material.dispose(); }
   }
 }

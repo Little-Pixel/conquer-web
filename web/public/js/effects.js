@@ -104,13 +104,14 @@ class PtclPiece {
   }
   get count() { return Math.max(1, this.frames.length); }
 
-  draw(frame, ox, oy, c, s, off) {
+  draw(frame, ox, oy, c, s, off, att) {
     const f = this.frames[Math.min(this.frames.length - 1, Math.floor(frame))];
     const out = this.out, col = this.col, ts = Math.sin(-Math.PI / 4), tc = Math.cos(-Math.PI / 4);
     out.fill(0);
     const n = f ? Math.min(f.n, this.max) : 0;
+    const M = n && att ? mul(f.m, att, this.tmp ??= new Float32Array(16)) : f?.m;
     for (let i = 0; i < n; i++) {
-      const x = f.pos[i * 3], y = f.pos[i * 3 + 1], z = f.pos[i * 3 + 2], M = f.m;
+      const x = f.pos[i * 3], y = f.pos[i * 3 + 1], z = f.pos[i * 3 + 2];
       const px = x * M[0] + y * M[4] + z * M[8] + M[12] + off[0];
       const py = x * M[1] + y * M[5] + z * M[9] + M[13] + off[1];
       const pz = x * M[2] + y * M[6] + z * M[10] + M[14] + off[2];
@@ -133,14 +134,100 @@ class PtclPiece {
   }
 }
 
-class EffInstance {
-  constructor(def, anchor, opts) {
+// Traînée (SHAP + SMOT) : une ligne (base → pointe de lame) dont on garde les positions récentes ;
+// le ruban entre ces positions s'efface avec l'âge. Sert aux éclairs d'armes pendant les attaques.
+const TRAIL_MAX = 96;
+class ShapePiece {
+  constructor(shape, tex, asb, adb, interval) {
+    this.lines = shape.lines.map((l) => new Float32Array(l)).filter((l) => l.length >= 6);
+    this.motion = decodeMotion(shape.motion);
+    this.life = Math.max(2, shape.seg) * Math.max(16, interval);   // durée de vie d'un échantillon (ms)
+    this.hist = [];
+    const nv = Math.max(2, ...this.lines.map((l) => l.length / 3));
+    this.nv = nv;
+    const nl = Math.max(1, this.lines.length);
+    this.out = new Float32Array(nl * TRAIL_MAX * nv * 3);
+    this.col = new Float32Array(nl * TRAIL_MAX * nv * 4);
+    this.uv = new Float32Array(nl * TRAIL_MAX * nv * 2);
+    this.idx = new Uint16Array(nl * (TRAIL_MAX - 1) * (nv - 1) * 6);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(this.out, 3).setUsage(THREE.DynamicDrawUsage));
+    geo.setAttribute('color', new THREE.BufferAttribute(this.col, 4).setUsage(THREE.DynamicDrawUsage));
+    geo.setAttribute('uv', new THREE.BufferAttribute(this.uv, 2).setUsage(THREE.DynamicDrawUsage));
+    geo.setIndex(new THREE.BufferAttribute(this.idx, 1).setUsage(THREE.DynamicDrawUsage));
+    const mat = effMaterial(tex, asb, adb);
+    mat.vertexColors = true;
+    this.object = new THREE.Mesh(geo, mat);
+    this.object.frustumCulled = false;
+    this.tmp = new Float32Array(16);
+  }
+  get frames() { return Math.max(1, this.motion.frames); }
+
+  /** Ajoute les positions depuis le dernier échantillon (pas de 8 ms, pour des courbes lisses même à faible
+   *  fréquence d'images) puis reconstruit le ruban. place(t) → matrice (mouvement propre × attache) à l'instant t. */
+  draw(now, place, ox, oy, c, s, off, emit) {
+    const ts = Math.sin(-Math.PI / 4), tc = Math.cos(-Math.PI / 4);
+    if (emit) {
+      const last = this.emitting && this.hist.length ? this.hist[this.hist.length - 1].t : now - 8;
+      const from = Math.max(last + 8, now - 120);
+      for (let t = Math.min(from, now); t <= now; t += 8) {
+        const W = place(t, this.motion);
+        const pts = this.lines.map((l) => {
+          const r = new Float32Array(this.nv * 2);
+          for (let j = 0; j < this.nv; j++) {
+            const k = Math.min(j, l.length / 3 - 1) * 3, x = l[k], y = l[k + 1], z = l[k + 2];
+            const px = x * W[0] + y * W[4] + z * W[8] + W[12] + off[0];
+            const py = x * W[1] + y * W[5] + z * W[9] + W[13] + off[1];
+            const pz = x * W[2] + y * W[6] + z * W[10] + W[14] + off[2];
+            const rx = px * c - py * s, ry = px * s + py * c;
+            r[j * 2] = ox + rx * 0.75; r[j * 2 + 1] = -(oy + (ry * ts + pz * tc) * 0.75);
+          }
+          return r;
+        });
+        this.hist.push({ t, pts });
+        if (this.hist.length > TRAIL_MAX) this.hist.shift();
+      }
+    }
+    this.emitting = emit;
+    while (this.hist.length && now - this.hist[0].t > this.life) this.hist.shift();
+    const h = this.hist, n = h.length, nv = this.nv;
+    let vi = 0, ii = 0;
+    for (let li = 0; li < this.lines.length && n >= 2; li++) {
+      const base = vi;
+      for (let k = 0; k < n; k++) {
+        const age = Math.min(1, (now - h[k].t) / this.life), p = h[k].pts[li];
+        for (let j = 0; j < nv; j++, vi++) {
+          this.out[vi * 3] = p[j * 2]; this.out[vi * 3 + 1] = p[j * 2 + 1]; this.out[vi * 3 + 2] = 0;
+          this.uv[vi * 2] = age; this.uv[vi * 2 + 1] = j / (nv - 1);
+          this.col.set([1, 1, 1, 1 - age], vi * 4);
+        }
+      }
+      for (let k = 0; k + 1 < n; k++)
+        for (let j = 0; j + 1 < nv; j++) {
+          const a = base + k * nv + j, b = a + nv;
+          this.idx.set([a, b, a + 1, a + 1, b, b + 1], ii); ii += 6;
+        }
+    }
+    const g = this.object.geometry;
+    g.setDrawRange(0, ii);
+    g.attributes.position.needsUpdate = g.attributes.color.needsUpdate = g.attributes.uv.needsUpdate = true;
+    g.index.needsUpdate = true;
+    return n > 0;
+  }
+}
+
+export class EffInstance {
+  /** def : entrée de 3DEffect.ini ; anchor() → [x, y, renderOrder, direction, matriceAttache?] ;
+   *  opts.forever : boucle sans fin ; inst.emit : traînées et pièces visibles (éclairs d'armes). */
+  constructor(def, anchor, opts = {}) {
     const [delay, loops, interval, loopInterval, ox, oy, oz, parts] = def;
     Object.assign(this, { delay, interval: Math.max(10, interval), loopInterval, off: [ox, oy, oz], anchor, opts });
-    this.loops = loops > 1000 ? Infinity : Math.max(1, loops);
+    this.loops = opts.forever || loops > 1000 ? Infinity : Math.max(1, loops);
+    this.emit = opts.emit ?? true;
     this.start = performance.now();
     this.pieces = [];
     this.ptcl = [];
+    this.shapes = [];
     this.group = new THREE.Group();
     this.ready = Promise.all(parts.map(async ([eid, tex, asb, adb]) => {
       try {
@@ -155,34 +242,61 @@ class EffInstance {
           const pp = new PtclPiece(sys, tex, asb, adb);
           this.ptcl.push(pp); this.group.add(pp.object);
         }
+        for (const sh of doc.shapes ?? []) {
+          const sp = new ShapePiece(sh, tex, asb, adb, this.interval);
+          if (sp.lines.length) { this.shapes.push(sp); this.group.add(sp.object); }
+        }
       } catch { /* modèle absent */ }
     })).then(() => { this.start = performance.now(); });   // le chrono démarre une fois les modèles chargés
   }
 
   /** false quand l'effet est terminé. */
   update(now) {
-    if (!this.pieces.length && !this.ptcl.length) return now - this.start < 4000;
+    if (!this.pieces.length && !this.ptcl.length && !this.shapes.length) return now - this.start < 4000;
     const a = this.anchor();
     if (!a) return false;
-    const [ox, oy, order, dir] = a;
-    const frames = Math.max(1, ...this.pieces.map((p) => p.frames), ...this.ptcl.map((p) => p.count));
+    const [ox, oy, order, dir, att, attAt] = a;
+    const frames = Math.max(1, ...this.pieces.map((p) => p.frames), ...this.ptcl.map((p) => p.count), ...this.shapes.map((p) => p.frames));
     const loopLen = frames * this.interval + this.loopInterval;
     const t = now - this.start - this.delay;
     if (t < 0) { this.group.visible = false; return true; }
-    if (t >= loopLen * this.loops) return false;
+    const over = t >= loopLen * this.loops;
     this.group.visible = true;
-    const frame = Math.min(frames - 0.001, (t % loopLen) / this.interval);
+    const frame = over ? frames - 0.001 : Math.min(frames - 0.001, (t % loopLen) / this.interval);
     const facing = -((dir ?? this.opts.dir ?? 0) + 1) * Math.PI / 4;
     const s = Math.sin(facing), c = Math.cos(facing);
     const ts = Math.sin(-Math.PI / 4), tc = Math.cos(-Math.PI / 4);
     const tmp = new Float32Array(16), [dx, dy, dz] = this.off;
+    let trails = false;
+    // Position d'une traînée à l'instant t : son mouvement propre (SMOT) puis l'attache (os de la main) à cet instant.
+    const place = (tt, motion) => {
+      const ft = Math.min(frames - 0.001, (Math.max(0, tt - this.start - this.delay) % loopLen) / this.interval);
+      const M = matrixAt(motion, 0, ft, new Float32Array(16));
+      const A = attAt ? attAt(tt) : att;
+      return A ? mul(M, A, new Float32Array(16)) : M;
+    };
+    for (const p of this.shapes) {
+      if (p.draw(now, place, ox, oy, c, s, this.off, this.emit && !over)) trails = true;
+      p.object.renderOrder = order + 1;
+    }
+    if (over) {
+      for (const p of [...this.pieces, ...this.ptcl]) p.object.visible = false;
+      return trails;
+    }
     for (const p of this.pieces) {
+      p.object.visible = this.emit;
+      if (!this.emit) continue;
       const nb = p.motion ? p.motion.bones : 0;
-      for (let b = 0; b < nb; b++) mul(p.matrix, matrixAt(p.motion, b, frame, tmp), p.pal[b] ?? (p.pal[b] = new Float32Array(16)));
+      for (let b = 0; b < nb; b++) {
+        const pal = p.pal[b] ?? (p.pal[b] = new Float32Array(16));
+        mul(p.matrix, matrixAt(p.motion, b, frame, tmp), pal);
+        if (att) mul(pal.slice(), att, pal);
+      }
+      const M0 = nb ? null : (att ? mul(p.matrix, att, p.m0 ??= new Float32Array(16)) : p.matrix);
       const pos = p.pos, out = p.out;
       for (let v = 0, n = p.mesh.vertices; v < n; v++) {
         const bi = p.bone[v];
-        const M = bi >= 0 && bi < nb ? p.pal[bi] : nb ? p.pal[0] : p.matrix;
+        const M = M0 ?? (bi >= 0 && bi < nb ? p.pal[bi] : p.pal[0]);
         const x = pos[v * 3], y = pos[v * 3 + 1], z = pos[v * 3 + 2];
         const px = x * M[0] + y * M[4] + z * M[8] + M[12] + dx;
         const py = x * M[1] + y * M[5] + z * M[9] + M[13] + dy;
@@ -196,11 +310,15 @@ class EffInstance {
       p.object.geometry.attributes.position.needsUpdate = true;
       p.object.renderOrder = order;
     }
-    for (const p of this.ptcl) { p.draw(frame, ox, oy, c, s, this.off); p.object.renderOrder = order + 1; }
+    for (const p of this.ptcl) {
+      p.object.visible = this.emit;
+      if (this.emit) p.draw(frame, ox, oy, c, s, this.off, att);
+      p.object.renderOrder = order + 1;
+    }
     return true;
   }
 
-  dispose() { for (const p of [...this.pieces, ...this.ptcl]) { p.object.geometry.dispose(); p.object.material.dispose(); } }
+  dispose() { for (const p of [...this.pieces, ...this.ptcl, ...this.shapes]) { p.object.geometry.dispose(); p.object.material.dispose(); } }
 }
 
 export class Effects {
@@ -208,14 +326,31 @@ export class Effects {
     this.scene = scene;
     this.live = [];
     this.cat = null;
-    this.loading = fetch('/c3/effects.json').then((r) => r.json()).then((c) => { this.cat = c; }).catch(() => { this.cat = { effects: {}, magic: {}, hit: {}, aura: {} }; });
+    this.loading = fetch('/c3/effects.json').then((r) => r.json()).then((c) => { this.cat = c; }).catch(() => { this.cat = { effects: {}, magic: {}, hit: {}, aura: {}, flash: {}, tme: {}, ground: {} }; });
   }
 
   /** Joue l'effet `name` ancré par `anchor()` → [x, y, renderOrder, direction] (coordonnées du monde). */
   play(name, anchor, opts = {}) {
-    const def = name && this.cat?.effects[name.toLowerCase()];
-    if (!def) return null;
-    const inst = new EffInstance(def, anchor, opts);
+    const key = name?.toLowerCase(), cat = this.cat;
+    if (!key || !cat) return null;
+    // Effet composé (ini/tme) : plusieurs effets décalés (unités du monde, tournés avec l'orientation) et retardés.
+    const tme = cat.tme?.[key];
+    if (tme && (tme.length > 1 || !cat.effects[key])) {
+      let first = null;
+      for (const [sub, delay, x, y] of tme) {
+        const d = cat.effects[sub];
+        if (!d) continue;
+        const def = [d[0] + delay, d[1], d[2], d[3], d[4] + y, d[5] - x, d[6], d[7]];
+        const inst = this.add(new EffInstance(def, anchor, opts));
+        first ??= inst;
+      }
+      return first;
+    }
+    const def = cat.effects[key];
+    return def ? this.add(new EffInstance(def, anchor, opts)) : null;
+  }
+
+  add(inst) {
     this.scene.add(inst.group);
     this.live.push(inst);
     return inst;

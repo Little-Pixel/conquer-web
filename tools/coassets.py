@@ -108,6 +108,18 @@ class Client:
                 return f.read(size)
         return None
 
+    def listdir(self, vdir):
+        """Noms des fichiers d'un dossier du client (fichiers libres uniquement)."""
+        cur = self.root
+        for part in vdir.replace('\\', '/').split('/'):
+            if not part:
+                continue
+            name = self._listdir(cur).get(part.lower())
+            if name is None:
+                return []
+            cur = os.path.join(cur, name)
+        return sorted(self._listdir(cur).values()) if os.path.isdir(cur) else []
+
     def exists(self, vpath):
         return self.read(vpath) is not None
 
@@ -162,11 +174,13 @@ def parse_dmap(b):
     puzzle = fixed(b, o, 260); o += 260
     w, h = struct.unpack_from('<II', b, o); o += 8
     access = bytearray(w * h)
+    surface = bytearray(w * h)
     elevation = [0] * (w * h)
     for y in range(h):
         for x in range(w):
             a, s, e = struct.unpack_from('<hhh', b, o); o += 6
             access[y * w + x] = 1 if a != 0 else 0
+            surface[y * w + x] = s & 0xFF
             elevation[y * w + x] = e
         o += 4
     (pc,) = struct.unpack_from('<i', b, o); o += 4
@@ -199,7 +213,7 @@ def parse_dmap(b):
             o += 260 + 24 if ext else 276
         else:
             raise ValueError(f'DMap: objet de type {t} non géré')
-    return dict(header=header, puzzle=puzzle, width=w, height=h, access=access,
+    return dict(header=header, puzzle=puzzle, width=w, height=h, access=access, surface=surface,
                 elevation=elevation, portals=portals, scenes=scenes, terrains=terrains, effects=effects)
 
 

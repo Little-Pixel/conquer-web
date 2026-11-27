@@ -34,6 +34,11 @@ export class MapView {
     const raw = Uint8Array.from(atob(m.access), (c) => c.charCodeAt(0));
     const ds = new DecompressionStream('deflate');
     this.access = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(ds)).arrayBuffer());
+    this.surface = null;
+    if (m.surface) {
+      const rs = Uint8Array.from(atob(m.surface), (c) => c.charCodeAt(0));
+      this.surface = new Uint8Array(await new Response(new Blob([rs]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
+    }
     this.group.clear();
     this.ground = new Map();   // tile index -> mesh (lazy)
     this.sprites = m.sprites.map((s) => ({ ...s, mesh: null }));
@@ -50,6 +55,12 @@ export class MapView {
     const d = (px - m.pixelWidth / 2) / 32;
     const s = (py - m.pixelHeight / 2) / 16 + (m.height - 1);
     return [(s + d) / 2, (s - d) / 2];
+  }
+
+  surfaceAt(x, y) {
+    const m = this.data;
+    x = Math.round(x); y = Math.round(y);
+    return this.surface && x >= 0 && y >= 0 && x < m.width && y < m.height ? this.surface[y * m.width + x] : 0;
   }
 
   walkable(x, y) {

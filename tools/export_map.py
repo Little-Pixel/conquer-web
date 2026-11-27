@@ -149,6 +149,8 @@ def export(client, root, out, map_id):
         sprites=out_sprites,
         portals=[dict(x=p[0], y=p[1], i=p[2]) for p in d['portals']],
         access=base64.b64encode(zlib.compress(bytes(d['access']), 9)).decode(),
+        # Nature du sol par cellule (eau, terre…) : choisit poussière ou éclaboussures sous les pas.
+        surface=base64.b64encode(zlib.compress(bytes(d['surface']), 9)).decode(),
     )
     os.makedirs(os.path.join(out, 'maps'), exist_ok=True)
     # Minimap: ground tiles downscaled 16x.

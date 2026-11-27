@@ -304,6 +304,26 @@ function anchorAt(cx, cy) {
   return () => { if (state.mapId !== mapId) return null; const [x, y] = project(cx, cy); return [x, y, (cx + cy) * 10 + 8, 0]; };
 }
 
+// Effets au sol liés aux actions (ini/ActionMap3DEffect.ini « <corps><action><sol> ») : poussière de course,
+// éclaboussures dans l'eau, plumes ou sang à la mort. when : 0 = début de l'action, 1 = fin.
+Actor.ground = (a, action, [x, y], when) => {
+  const g = effects.cat?.ground;
+  if (!g || a.kind === 'npc' || !mapView.data) return;
+  const p3 = (v) => String(v).padStart(3, '0');
+  const act = p3(action), surf = p3(mapView.surfaceAt(x, y));
+  const body = a.kind === 'monster' && a.look ? p3(a.look % 1000) : '999';
+  for (const k of [body + act + surf, body + act + '999', '999' + act + surf, '999' + act + '999']) {
+    const e = g[k];
+    if (!e) continue;
+    if (e[1] === when) {
+      const dir = e[2] ? a.direction : 0;
+      const at = anchorAt(x, y);
+      effects.play(e[0], () => { const r = at(); if (r) r[3] = dir; return r; });
+    }
+    return;
+  }
+};
+
 function onInteract(p) {
   if (p.action === Interact.Attack || p.action === Interact.Shoot) {
     const att = actorById(p.sender);
