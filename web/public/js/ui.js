@@ -22,10 +22,12 @@ export function slotFor(type) {
 }
 
 // Lueur animée des objets de qualité (ani/effect.ani) sur leur icône, partout où elle s'affiche
-// (inventaire, équipement, entrepôt, forge…). Qualité = dernier chiffre du type pour l'équipement.
-const QUALITY_LIGHT = { 6: 'royalbluelight', 7: 'bluelight', 8: 'redlight', 9: 'goldenlight' };
+// (inventaire, équipement, entrepôt, forge…). Ordre du client : Fire, Red, Blue, RoyalBlue pour l'équipement
+// Super → Raffiné (dernier chiffre 9 → 6), Yellow et Golden pour les gemmes raffinées et Super.
+const QUALITY_LIGHT = { 9: 'firelight', 8: 'redlight', 7: 'bluelight', 6: 'royalbluelight' };
 export function qualityLight(type) {
   type = Number(type);
+  if (Math.floor(type / 1000) === 700) return { 2: 'yellowlight', 3: 'goldenlight' }[type % 10] ?? null;
   if (!slotFor(type) || Math.floor(type / 1000) === 1050) return null;
   return QUALITY_LIGHT[type % 10] ?? null;
 }
