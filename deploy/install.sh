@@ -19,9 +19,9 @@ while true; do
   [[ "$GAME_PASS" =~ ^[A-Za-z0-9]{6,15}$ ]] && break
   echo "Lettres et chiffres uniquement, 6 à 15 caractères."
 done
-DB_PASS="$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 24)"
-REALM_USER="$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 16)"
-REALM_PASS="$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 16)"
+DB_PASS="$(openssl rand -hex 12)"
+REALM_USER="u$(openssl rand -hex 7)"
+REALM_PASS="$(openssl rand -hex 8)"
 PUBLIC_IP="$(curl -4fsS https://api.ipify.org || hostname -I | awk '{print $1}')"
 HOST="${PUBLIC_IP//./-}.sslip.io"
 
