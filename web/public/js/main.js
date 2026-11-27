@@ -102,7 +102,7 @@ async function connect(account, password) {
   const conn = new Connection(wsUrl);
   state.conn = conn;
   conn.addEventListener('packet', (e) => onPacket(e.packet).catch((err) => console.error(err)));
-  conn.addEventListener('close', () => { if (state.conn === conn && state.user) chat('Déconnecté du serveur.', 'sys'); });
+  conn.addEventListener('close', () => { if (state.conn === conn && state.user) { chat('Déconnecté du serveur.', 'sys'); state.classic?.resetKo(); } });
   conn.addEventListener('json', (e) => {
     if (e.msg.op === 'pong') { state.ping = Math.round(performance.now() - e.msg.t); return; }
     state.adminPanel?.onJson(e.msg);

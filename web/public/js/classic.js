@@ -54,7 +54,7 @@ const CSS = `
 #cxpsk { position: fixed; display: none; gap: 4px; z-index: 21; padding: 4px; background: rgba(10,20,28,.75); border: 1px solid #c9a94a; border-radius: 4px; }
 #cxpsk div { width: 36px; height: 36px; cursor: pointer; box-shadow: 0 0 6px #ffd34a; border: 1px solid #ffe27a; }
 #cxpsk img { width: 36px; height: 36px; display: block; }
-#cko { position: fixed; right: 8px; display: none; z-index: 19; min-width: 120px; padding: 2px 6px 4px; cursor: pointer; text-align: right;
+#cko { position: fixed; right: 8px; display: none; z-index: 19; min-width: 120px; padding: 2px 6px 4px; pointer-events: auto; text-align: right;
   font: 11px Verdana, sans-serif; color: #ffe9a8; text-shadow: 1px 1px 0 #000, 0 0 3px #000; }
 #cko .ko { display: flex; align-items: center; justify-content: flex-end; gap: 2px; }
 #cko .ko img { height: 34px; }
@@ -67,7 +67,6 @@ export class ClassicBar {
   constructor({ ui, data, onPk, onWalk, onToggleMap, onSound, chat, onChar, onXpSkill }) {
     Object.assign(this, { ui, data, onPk, onWalk, onToggleMap, onSound, chat, onChar, onXpSkill });
     this.kills = new Map();     // nom du monstre → nombre tué
-    this.koTotal = 0;
     this.pk = 1;
     this.walk = false;
     const style = document.createElement('style'); style.textContent = CSS; document.head.append(style);
@@ -100,9 +99,8 @@ export class ClassicBar {
     this.xpEl = Object.assign(document.createElement('div'), { id: 'cxpsk' });
     this.xpEl.onclick = (e) => { const d = e.target.closest('[data-t]'); if (d) this.onXpSkill?.(Number(d.dataset.t)); };
     document.body.append(this.xpEl);
-    // Compteur « Ko » des monstres tués (total et par type), en bas à droite. Clic : remise à zéro.
-    this.koEl = Object.assign(document.createElement('div'), { id: 'cko', title: 'Monstres tués · clic : remettre à zéro' });
-    this.koEl.onclick = () => { this.kills.clear(); this.koTotal = 0; this.renderKo(); };
+    // Compteur « Ko » d'origine, en bas à droite : compte par type de monstre, remis à zéro à la déconnexion.
+    this.koEl = Object.assign(document.createElement('div'), { id: 'cko' });
     document.body.append(this.koEl);
 
     this.win('status', 'Statut');
@@ -151,21 +149,22 @@ export class ClassicBar {
     this.xpEl.style.bottom = `${Math.round(innerHeight - r.top) + 4}px`;
   }
 
-  /** Monstre tué par le héros. */
+  /** Monstre tué par le héros : le compteur Ko affiche le total de la session pour le dernier type de monstre tué. */
   kill(name) {
-    this.koTotal++;
     this.kills.set(name, (this.kills.get(name) ?? 0) + 1);
+    this.lastKill = name;
     this.renderKo();
   }
 
+  resetKo() { this.kills.clear(); this.lastKill = null; this.renderKo(); }
+
   renderKo() {
-    const el = this.koEl;
-    if (!this.koTotal) { el.style.display = 'none'; return; }
+    const el = this.koEl, n = this.kills.get(this.lastKill) ?? 0;
+    if (!n) { el.style.display = 'none'; return; }
     el.style.display = 'block';
-    const digits = String(this.koTotal).split('').map((d) => `<span class="kd" style="--d:url(${U('num/' + d)})"></span>`).join('');
-    const rows = [...this.kills.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8)
-      .map(([n, c]) => `<div class="row">${n.replace(/[<>&]/g, '')}<b>${c}</b></div>`).join('');
-    el.innerHTML = `<div class="ko"><img src="${U('ko')}" alt="Ko">${digits}</div>${rows}`;
+    el.title = `${this.lastKill} : ${n} tué${n > 1 ? 's' : ''} cette session`;
+    const digits = String(n).split('').map((d) => `<span class="kd" style="--d:url(${U('num/' + d)})"></span>`).join('');
+    el.innerHTML = `<div class="ko"><img src="${U('ko')}" alt="Ko">${digits}</div>`;
   }
 
   win(key, title) {
