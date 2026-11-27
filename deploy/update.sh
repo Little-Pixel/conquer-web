@@ -33,6 +33,9 @@ dotnet publish src/Comet.Game -c Release -o "$APP/server" -nologo -v q
 cp "$KEEP"/*.config "$APP/server/"; rm -rf "$KEEP"
 chown -R conquer:conquer "$APP"
 
+say "Corrections de la base de données"
+mariadb zf < "$APP/deploy/sql/fixes.sql"
+
 say "Redémarrage"
 ADMINS="$(mariadb -N -e "SELECT GROUP_CONCAT(Username) FROM account_zf.account WHERE AuthorityID>=3" 2>/dev/null || true)"
 mkdir -p /etc/systemd/system/conquer-bridge.service.d

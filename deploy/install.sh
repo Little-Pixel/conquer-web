@@ -88,6 +88,7 @@ DELETE FROM account_zf.account WHERE Username='$GAME_USER';
 INSERT INTO account_zf.account (AccountID,Username,Password,AuthorityID,StatusID) VALUES (100,'$GAME_USER','$GAME_PASS',3,1);
 FLUSH PRIVILEGES;
 EOF
+mariadb zf < "$APP/deploy/sql/fixes.sql"
 
 # ---------------------------------------------------------------- assets web
 say "Conversion des cartes, données et sons pour le navigateur (10 à 30 minutes)"
