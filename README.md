@@ -34,3 +34,6 @@ Voir NOTICE.md pour les crédits.
   C'est pris en compte en quelques secondes, sans redémarrage.
 - **Mise à jour** (nouveau code poussé sur GitHub) : `sudo conquer-update`.
   Cette commande ne touche ni aux personnages ni aux taux.
+- **Mises à jour automatiques** : le VPS vérifie GitHub toutes les 5 minutes et lance `conquer-update` tout seul
+  s'il y a du nouveau. Le journal est dans `/var/log/conquer-update.log`.
+  Pour désactiver : `sudo systemctl disable --now conquer-autoupdate.timer`.

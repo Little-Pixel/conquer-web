@@ -21,6 +21,25 @@ cp -r "$SRC/tools" "$SRC/deploy" "$APP/"
 cp -r "$SRC/bridge/." "$APP/bridge/"
 cp -r "$SRC/web/public/." "$APP/web/public/"
 install -m 755 "$SRC/deploy/update.sh" /usr/local/bin/conquer-update
+install -m 755 "$SRC/deploy/autoupdate.sh" /usr/local/bin/conquer-autoupdate
+cat > /etc/systemd/system/conquer-autoupdate.service <<UNIT
+[Unit]
+Description=Mise à jour automatique Conquer depuis GitHub
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/conquer-autoupdate
+UNIT
+cat > /etc/systemd/system/conquer-autoupdate.timer <<UNIT
+[Unit]
+Description=Vérifie GitHub toutes les 5 minutes
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+[Install]
+WantedBy=timers.target
+UNIT
+systemctl daemon-reload
+systemctl enable -q --now conquer-autoupdate.timer
 [ -f "$APP/rates.conf" ] || install -m 644 "$SRC/deploy/server/rates.conf" "$APP/rates.conf"
 (cd "$APP/bridge" && npm i --silent >/dev/null)
 
