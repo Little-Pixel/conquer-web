@@ -6,8 +6,13 @@ set -euo pipefail
 [ "$(id -u)" = 0 ] || exec sudo "$0" "$@"
 # Une seule mise à jour à la fois (manuelle ou automatique toutes les 5 minutes) : deux compilations en même temps
 # se marchent dessus (« file is being used by another process »).
-exec 9>/run/conquer-update.lock
-flock -n 9 || { echo "Une mise à jour est déjà en cours (sans doute l'automatique) : attends quelques minutes puis regarde /var/log/conquer-update.log."; exit 0; }
+# Le verrou est tenu par flock lui-même (-o) : les processus laissés par dotnet (serveurs de compilation) ne le gardent pas.
+if [ -z "${CONQUER_LOCKED:-}" ]; then
+  rc=0; CONQUER_LOCKED=1 flock -n -o -E 75 /run/conquer-update.lock bash "$0" "$@" || rc=$?
+  [ "$rc" = 75 ] && echo "Une mise à jour est déjà en cours : attends quelques minutes puis regarde /var/log/conquer-update.log."
+  exit $(( rc == 75 ? 0 : rc ))
+fi
+export DOTNET_CLI_TELEMETRY_OPTOUT=1 MSBUILDDISABLENODEREUSE=1 DOTNET_CLI_USE_MSBUILD_SERVER=0
 
 APP=/opt/conquer
 SRC=/opt/conquer-repo
@@ -71,8 +76,9 @@ KEEP="$(mktemp -d)"; cp "$APP"/server/*.config "$KEEP/"
 STAGE="$(mktemp -d)"
 cd "$APP/server-src"
 # Compilation à part : le serveur en marche verrouille ses fichiers (.dll, .pdb), on ne les remplace qu'une fois arrêté.
-dotnet publish src/Comet.Account -c Release -o "$STAGE" -nologo -v q
-dotnet publish src/Comet.Game -c Release -o "$STAGE" -nologo -v q
+dotnet publish src/Comet.Account -c Release -o "$STAGE" -nologo -v q -p:UseSharedCompilation=false
+dotnet publish src/Comet.Game -c Release -o "$STAGE" -nologo -v q -p:UseSharedCompilation=false
+dotnet build-server shutdown >/dev/null 2>&1 || true
 systemctl stop conquer-game conquer-account || true
 cp -a "$STAGE/." "$APP/server/"
 cp "$KEEP"/*.config "$APP/server/"; rm -rf "$KEEP" "$STAGE"
