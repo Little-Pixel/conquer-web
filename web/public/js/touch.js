@@ -57,8 +57,8 @@ body.touch.land #admin-btn { left: calc(6px + var(--sl)); top: 6px; padding: 2px
 body.touch.land #tmenu-btn { left: calc(6px + var(--sl)); top: 34px; padding: 5px 10px; font-size: 12px; }
 body.touch.land #infobar { left: calc(90px + var(--sl)); top: 9px; font-size: 11px; }
 body.touch.land #buffs { left: calc(96px + var(--sl)); top: 32px; }
-body.touch.land #guide { left: calc(6px + var(--sl)); top: 78px; width: 190px; max-height: calc(100vh - 190px); }
-body.touch.land #soc-team { left: calc(6px + var(--sl)) !important; top: 116px !important; }
+body.touch.land #guide { left: calc(6px + var(--sl)); top: calc(80px / var(--uiz, 1)); width: 190px; max-height: calc(100vh - 190px); }
+body.touch.land #soc-team { left: calc(6px + var(--sl)) !important; top: calc(118px / var(--uiz, 1)) !important; }
 body.touch.land #minimap { right: calc(6px + var(--sr)); top: 6px; transform: scale(.45); }
 body.touch.land #tpad { right: calc(8px + var(--sr)); }
 body.touch.land #cko { right: calc(196px + var(--sr)) !important; bottom: calc(8px + var(--sb)) !important; }
@@ -85,6 +85,7 @@ export class Touch {
     this.buildPad();
     this.buildMenu();
     this.slotTaps();
+    this.watchWindows();
     setInterval(() => this.refresh(), 400);
   }
 
@@ -250,6 +251,37 @@ export class Touch {
       if (['pk', 'team', 'friend'].includes(k)) this.api.classic?.press(k);
       if (k === 'pk') this.api.chat?.(`Mode PK : ${['PK libre', 'Paix', 'Équipe', 'Capture'][this.api.classic.pk]}`, 'sys');
     };
+  }
+
+  /* -------------------------------------------------------------- fenêtres à la taille de l'écran */
+  // Les fenêtres d'origine (boutique : 492 px de haut) dépassent l'écran d'un téléphone à l'horizontale :
+  // chacune reçoit son propre zoom dès qu'elle s'affiche, pour tenir entière, collée en haut.
+  watchWindows() {
+    const fit = (el) => {
+      if (getComputedStyle(el).display === 'none') return;
+      const uiz = Number(getComputedStyle(document.documentElement).getPropertyValue('--uiz')) || 1;
+      const z0 = Number(el.style.zoom) || uiz;
+      const r = el.getBoundingClientRect(), w = r.width / z0, h = r.height / z0;
+      if (!w || !h) return;
+      const z = Math.min(uiz, (innerHeight - 10) / h, (innerWidth - 10) / w);
+      if (Math.abs(z - Number(el.style.zoom || 0)) > 0.005) el.style.zoom = z.toFixed(3);
+      if (!document.body.classList.contains('land') || !el.classList.contains('cw') || el.id === 'cw-vip' || el.id === 'cw-mallinfo') return;
+      // À l'horizontale : collée en haut ; boutique et inventaire côte à côte (sinon l'un cache l'autre).
+      const zz = Number(el.style.zoom) || z, shown = (id) => document.getElementById(id)?.style.display === 'block';
+      const pair = (el.id === 'shop' || el.id === 'inventory') && shown('shop') && shown('inventory');
+      const x = !pair ? (innerWidth - w * zz) / 2 : el.id === 'shop' ? innerWidth / 2 - w * zz - 4 : innerWidth / 2 + 4;
+      const set = (k, v) => { if (el.style.getPropertyValue(k) !== v) el.style.setProperty(k, v, 'important'); };
+      set('top', `${(5 / zz).toFixed(1)}px`); set('left', `${(Math.max(4, x) / zz).toFixed(1)}px`); set('transform', 'none');
+      const other = document.getElementById(el.id === 'shop' ? 'inventory' : 'shop');
+      if (pair && !other.__fitting) { el.__fitting = other.__fitting = true; fit(other); el.__fitting = other.__fitting = false; }
+    };
+    const all = () => document.querySelectorAll('.cw, #dialog').forEach(fit);
+    new MutationObserver((ms) => {
+      for (const m of ms) if (m.target.matches?.('.cw, #dialog') && m.attributeName === 'style' && !m.target.__fitting) {
+        m.target.__fitting = true; fit(m.target); m.target.__fitting = false;
+      }
+    }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['style'] });
+    addEventListener('resize', () => setTimeout(all, 50));
   }
 
   /* -------------------------------------------------------------- objets dans les fenêtres */

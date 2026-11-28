@@ -337,6 +337,8 @@ export class UI {
     tip.id = 'tip'; document.body.append(tip);
     let cur = null;
     addEventListener('mouseover', (e) => {
+      // Tactile : pas de survol (Safari en simule un à chaque toucher et la bulle restait affichée).
+      if (document.body.classList.contains('touch')) { if (cur !== null || !e.target.closest('.slot, .cslot')) tip.style.display = 'none'; cur = null; return; }
       const el = e.target.closest('[title], [data-tip]');
       if (el?.title) { el.dataset.tip = el.title; el.removeAttribute('title'); }
       cur = el?.dataset.tip ? el : null;
