@@ -1049,7 +1049,7 @@ addEventListener('keydown', (e) => {
   if (e.key === 'm' || e.key === 'M') $('mini-big').click();
 });
 // Chat : taille du texte réglable, masquable ; réglage gardé dans le navigateur.
-let chatFs = Number(pref('chatFs')) || 13;
+let chatFs = Number(pref('chatFs')) || (matchMedia('(pointer: coarse)').matches ? 11 : 13);   // plus petit sur téléphone
 const applyChat = () => document.documentElement.style.setProperty('--chat-fs', `${chatFs}px`);
 applyChat();
 $('chat-tools').onclick = (e) => {

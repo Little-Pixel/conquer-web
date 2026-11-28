@@ -59,8 +59,11 @@ export class Social {
       ['whisper', 'Chuchoter'],
     ].filter(Boolean);
     this.menu.innerHTML = items.map(([k, t]) => `<div class="${k === 't' ? 't' : ''}" data-k="${k}">${t}</div>`).join('');
-    this.menu.style.left = `${Math.min(x, innerWidth - 190)}px`; this.menu.style.top = `${Math.min(y, innerHeight - 200)}px`;
+    this.menu.style.left = `${x}px`; this.menu.style.top = `${y}px`;
     this.menu.style.display = 'block';
+    const r = this.menu.getBoundingClientRect();     // recale dans l'écran (zoom tactile compris)
+    if (r.right > innerWidth - 6) this.menu.style.left = `${Math.max(6, x - (r.right - innerWidth) - 6)}px`;
+    if (r.bottom > innerHeight - 6) this.menu.style.top = `${Math.max(6, y - (r.bottom - innerHeight) - 6)}px`;
     this.menu.onclick = (e) => {
       const k = e.target.closest('[data-k]')?.dataset.k; if (!k || k === 't') return;
       this.menu.style.display = 'none';

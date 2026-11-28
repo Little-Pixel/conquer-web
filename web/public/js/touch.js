@@ -32,6 +32,23 @@ body.touch #tmenu-btn { display: block; }
 #tmenu .grid button { height: 70px; margin: 0; padding: 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
   font: 11px Verdana; letter-spacing: 0; border: 1px solid #7d6a35; border-radius: 6px; background: linear-gradient(#24485a, #12293a); color: #f3e2a8; }
 #tmenu .grid button i { font-style: normal; font-size: 22px; }
+/* Écran bas (téléphone à l'horizontale) : menu sur 5 colonnes pour tenir en hauteur. */
+@media (max-height: 520px) {
+  #tmenu .grid { grid-template-columns: repeat(5, 92px); gap: 8px; padding: 10px; }
+  #tmenu .grid button { height: 58px; }
+}
+/* Ajouts (guide, bonus, guilde, noblesse, équipe, échange, quiz) : compacts et dans l'écran. */
+body.touch .soc { zoom: var(--uiz, 1); font-size: 12px; max-height: calc(100vh - 24px); }
+body.touch #gw, body.touch #noble, body.touch #quiz, body.touch #soc-trade, body.touch #soc-friends {
+  top: 8px !important; left: 50% !important; right: auto !important; transform: translateX(-50%) !important; }
+body.touch #soc-menu { zoom: 1; font-size: 14px; } body.touch #soc-menu div { padding: 8px 14px; white-space: nowrap; }
+body.touch #buffs { left: 92px; top: 44px; gap: 4px; }
+body.touch #buffs .ic { width: 28px; } body.touch #buffs .ic img { width: 26px; height: 26px; }
+body.touch #guide { top: 84px; width: 220px; }
+body.touch #guide.min .g { display: none; }
+body.touch #soc-team { top: 124px !important; width: 170px; }
+
+body.touch #revive { top: 70px; }
 `;
 
 export class Touch {
