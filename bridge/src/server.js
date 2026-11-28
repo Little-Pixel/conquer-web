@@ -21,6 +21,7 @@ const cfg = {
   clientDir: process.env.CLIENT_DIR ?? '',
   admins: (process.env.ADMIN_USERS ?? '').toLowerCase().split(',').map((s) => s.trim()).filter(Boolean),
   ratesFile: process.env.RATES_FILE ?? '/opt/conquer/rates.conf',
+  prefsDir: process.env.PREFS_DIR ?? '',
   exporter: process.env.C3_EXPORTER ?? path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../tools/export_c3.py'),
 };
 
@@ -87,6 +88,7 @@ wss.on('connection', (ws, req) => {
   let game = null;
   let token = 0n;
   let isAdmin = false;
+  let account = '';
 
   const fail = (message) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ op: 'error', message })); ws.close(); };
 
@@ -103,6 +105,18 @@ wss.on('connection', (ws, req) => {
     let msg;
     try { msg = JSON.parse(data.toString()); } catch { return fail('Message invalide'); }
     if (msg.op === 'ping') { ws.send(JSON.stringify({ op: 'pong', t: msg.t })); return; }
+    // Réglages du joueur (barre F1–F10, options, chasse auto) : un petit fichier JSON par compte, pour les retrouver partout.
+    if (msg.op === 'prefs_get' || msg.op === 'prefs_set') {
+      if (!game || !account) return;
+      const file = path.join(cfg.prefsDir || path.join(path.dirname(cfg.ratesFile), 'prefs'), `${account}.json`);
+      let prefs = {};
+      try { prefs = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* premier enregistrement */ }
+      if (msg.op === 'prefs_set' && /^co-[\w-]{1,60}$/.test(String(msg.key ?? '')) && JSON.stringify(msg.value ?? null).length < 8000) {
+        if (msg.value == null) delete prefs[msg.key]; else prefs[msg.key] = msg.value;
+        try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(prefs)); } catch (e) { console.log(`[bridge] prefs : ${e.message}`); }
+      } else if (msg.op === 'prefs_get') ws.send(JSON.stringify({ op: 'prefs', prefs }));
+      return;
+    }
     if (msg.op !== 'login') {
       if (!isAdmin) return;
       try {
@@ -124,6 +138,7 @@ wss.on('connection', (ws, req) => {
       game.on('error', () => ws.close());
       await game.connect(auth.token);
       isAdmin = cfg.admins.includes(String(msg.username ?? '').toLowerCase());
+      account = String(msg.username ?? '').toLowerCase().replace(/[^a-z0-9_]/g, '');
       ws.send(JSON.stringify({ op: 'login_ok', admin: isAdmin }));
       // Le serveur coupe une connexion silencieuse au bout de 30 s : la passerelle envoie un « ping » de jeu
       // (MsgItem action 27) toutes les 10 s, même quand l'onglet du navigateur est en arrière-plan.

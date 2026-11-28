@@ -1,3 +1,4 @@
+import { prefs } from './prefs.js';
 // Barre principale classique de Conquer (5187), reconstruite avec les images d'origine du client.
 // Les positions viennent de ini/GUI.ini (dialogue 130, 1024 × 141) ; les images de ani/Control.Ani.
 
@@ -181,8 +182,9 @@ export class ClassicBar {
     if (!n || this.koHidden) { el.style.display = 'none'; return; }
     el.style.display = 'block';
     el.title = `${this.lastKill} : ${n} tué${n > 1 ? 's' : ''} cette session`;
-    // Compteur d'origine (c3/effect/CountB|P|R) : chiffres puis « 斩 ». Couleur selon le total : bleu, rose, rouge.
-    const c = n >= 500 ? 'r' : n >= 100 ? 'p' : 'b';
+    // Compteur d'origine : le client (KoImgString.cpp) n'utilise que la série rouge « CountK » (c3/effect/CountR),
+    // chiffres puis « 斩 ». Les séries bleue et rose servent à d'autres compteurs (arène, jeux).
+    const c = 'r';
     const digits = String(n).split('').map((d) => `<img src="${U('count/' + c + d)}" alt="">`).join('');
     el.innerHTML = `<div class="kn pop">${digits}<img class="z" src="${U('count/' + c + 'z')}" alt="Ko"></div>`;
   }
@@ -265,7 +267,7 @@ export class ClassicBar {
   /** 10 cases : null | { k: 's', t: magie } | { k: 'i', t: type d'objet }. Par défaut : les 10 premières compétences. */
   hotList() {
     if (!this.hot && this.u?.name) {
-      try { const v = JSON.parse(localStorage.getItem(this.hotKey()) ?? 'null'); if (Array.isArray(v)) this.hot = v; } catch { /* stockage indisponible */ }
+      const v = prefs.get(this.hotKey()); if (Array.isArray(v)) this.hot = v;
     }
     if (this.hot) return this.hot;
     const list = [...this.ui.skills.keys()].slice(0, 10).map((t) => ({ k: 's', t }));
@@ -276,7 +278,7 @@ export class ClassicBar {
     const h = [...this.hotList()];
     h[i] = entry;
     this.hot = h;
-    try { localStorage.setItem(this.hotKey(), JSON.stringify(h)); } catch { /* stockage indisponible */ }
+    prefs.set(this.hotKey(), h);
     this.skills();
   }
 
@@ -319,7 +321,7 @@ export class ClassicBar {
       } else if (from != null) h[from] = null;   // case glissée hors de la barre : vidée
       else return;
       this.hot = h;
-      try { localStorage.setItem(this.hotKey(), JSON.stringify(h)); } catch { /* stockage indisponible */ }
+      prefs.set(this.hotKey(), h);
       this.skills();
     };
     addEventListener('mousemove', move); addEventListener('mouseup', up, true);

@@ -1,6 +1,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { Connection } from './net.js';
 import { T, Action, Interact, ItemAction, Attr, msgAction, msgRegister, msgTalk, msgWalk, msgInteract, msgNpc, msgDialogAnswer, msgItem, msgItemEx, msgMapItem, professionName } from './packets.js';
+import { prefs } from './prefs.js';
 import { UI } from './ui.js';
 import { AdminPanel } from './admin.js';
 import { ClassicBar } from './classic.js';
@@ -8,6 +9,7 @@ import { Windows } from './windows.js';
 import { Effects } from './effects.js';
 import { AutoHunt } from './autohunt.js';
 import { Touch } from './touch.js';
+import { Social } from './social.js';
 import * as P from './packets.js';
 import { Sound } from './sound.js';
 import { MapView } from './mapview.js';
@@ -28,7 +30,7 @@ scene.background = new THREE.Color(0x000000);
 const camera = new THREE.OrthographicCamera(0, 1, 0, -1, 0.1, 5000);
 camera.position.z = 2000;
 const mapView = window.__mapView = new MapView(scene);
-window.__debug = { castSkill: (...a) => castSkill(...a), attack: (...a) => attack(...a), killOrb: (m) => killOrb(m) };   // outils de test
+window.__debug = { castSkill: (...a) => castSkill(...a), attack: (...a) => attack(...a), killOrb: (m) => killOrb(m), fx: (n, o) => effects.play(n, anchorOf(state.hero), o) };   // outils de test
 const effects = window.__effects = new Effects(scene);
 let zoom = 1;
 let view = { left: 0, right: 1, top: 0, bottom: 1 };
@@ -90,6 +92,25 @@ function chat(text, cls = '') {
 
 // Panneau admin : créé dès qu'on connaît à la fois le statut admin et les données du jeu
 // (les paquets du monde peuvent arriver avant la réponse de connexion).
+/** Équipe, échange, amis : créé au premier besoin (la liste d'amis arrive pendant la connexion). */
+function social() {
+  return state.social ??= new Social({
+    state, chat,
+    get ui() { return state.ui; },
+    send: (buf) => state.conn.send(buf),
+    get data() { return state.data; },
+    whisper: (name) => { const i = $('chat-input'); i.style.display = 'block'; i.value = `@${name} `; i.focus(); },
+  });
+}
+
+/** Réglages reçus du serveur : on les réapplique aux fenêtres déjà ouvertes. */
+function reloadPrefs() {
+  state.windows?.reloadOptions?.();
+  state.hunt?.load();
+  if (state.classic) { state.classic.hot = null; state.classic.skills(); }
+  chatFs = Number(pref('chatFs')) || chatFs; applyChat();
+}
+
 function ensureAdmin() {
   if (!state.admin || !state.data || !state.user || state.adminPanel) return;
   state.adminPanel = new AdminPanel({
@@ -108,9 +129,11 @@ async function connect(account, password) {
   conn.addEventListener('close', () => { if (state.conn === conn && state.user) { chat('Déconnecté du serveur.', 'sys'); state.classic?.resetKo(); } });
   conn.addEventListener('json', (e) => {
     if (e.msg.op === 'pong') { state.ping = Math.round(performance.now() - e.msg.t); return; }
+    if (e.msg.op === 'prefs') { if (prefs.receive(e.msg.prefs)) reloadPrefs(); return; }
     state.adminPanel?.onJson(e.msg);
   });
   state.admin = Boolean((await conn.login(account, password))?.admin);
+  prefs.attach(conn);
   ensureAdmin();
 }
 
@@ -171,7 +194,8 @@ async function onPacket(p) {
         // Aucun script ne correspond : ces PNJ de quête attendent en général un objet précis dans l'inventaire.
         chat('Ce personnage n\'a rien à te dire pour l\'instant (il attend peut-être un objet de quête).', 'sys');
       } else if (p.message && p.message.charCodeAt(0) >= 32) {   // skip GM debug traces
-        chat(p.sender && p.sender !== 'SYSTEM' ? `${p.sender} : ${p.message}` : p.message, p.sender === 'SYSTEM' ? 'sys' : '');
+        if (p.channel === 2001 && p.sender !== state.user?.name) chat(`${p.sender} (chuchote) : ${p.message}`, 'sys');
+        else chat(p.sender && p.sender !== 'SYSTEM' ? `${p.sender} : ${p.message}` : p.message, p.sender === 'SYSTEM' ? 'sys' : '');
       }
       break;
     case T.MsgUserInfo:
@@ -182,6 +206,7 @@ async function onPacket(p) {
       break;
     case T.MsgItemInfo:
       state.npcWait = null;
+      if (p.mode === 2) { social().theirItem(p); break; }   // objet proposé par le partenaire d'échange
       state.ui?.setItem(p) ?? (state.pendingItems ??= []).push(p);
       syncEquipment();
       break;
@@ -229,6 +254,9 @@ async function onPacket(p) {
     case T.MsgMagicInfo:
       state.ui?.setSkill(p.magic, p.level, p.exp) ?? (state.pendingSkills ??= []).push(p);
       break;
+    case T.MsgTeam: case T.MsgTeamMember: case T.MsgTrade: case T.MsgFriend:
+      social().onPacket(p);
+      break;
     case T.MsgTaskDialog:
       state.npcWait = null;
       state.ui?.dialogPacket(p);
@@ -261,6 +289,13 @@ async function onAction(p) {
     case Action.PkMode:
       if (p.id === me) state.classic?.setPk(p.command);
       break;
+    case 126: {   // fenêtre du client d'origine demandée par un PNJ (ActionUserOpenDialog)
+      state.npcWait = null;
+      if (state.windows?.openDialog?.(p.command)) break;
+      const names = { 368: "l'élevage de montures", 341: "l'entrepôt VIP", 336: 'la récupération des objets saisis' };
+      chat(`Cette fenêtre (${names[p.command] ?? 'n° ' + p.command}) n'existe pas encore dans la version navigateur.`, 'sys');
+      break;
+    }
     case Action.LoginSpawn:
       await enterWorld(p.command, p.x, p.y, p.direction);
       break;
@@ -327,6 +362,7 @@ function killOrb(mob) {
   const orb = effects.play('expball', at, { forever: true });
   setTimeout(() => {
     if (orb) orb.loops = 0;
+    if (state.mapId === mapId && !hero.dead) effects.play('getxp1', anchorOf(hero), { scale: 0.7 });   // anneaux d'absorption
     state.classic?.kill(name);
   }, dur);
 }
@@ -660,6 +696,7 @@ async function enterWorld(mapId, x, y, direction) {
     state.ui ??= new UI({
       data: state.data,
       onUse: (it, slot) => {
+        if (state.social?.trade && it.position === 0) { state.social.offer(it); return; }
         const lv = state.data.items[it.itemtype]?.lv ?? 0;
         if (slot && lv > state.user.level) { chat(`${state.data.items[it.itemtype].n} : niveau ${lv} requis.`, 'err'); return; }
         state.conn.send(msgItem({ id: it.uid, command: slot, action: ItemAction.InventoryEquip }));
@@ -725,6 +762,14 @@ async function enterWorld(mapId, x, y, direction) {
         setStatus(u); state.classic.status(u); state.windows.renderChar();
         $('inv-money').textContent = (u.silver ?? 0).toLocaleString('fr-FR'); $('inv-cps').textContent = (u.cps ?? 0).toLocaleString('fr-FR');
       };
+      const press = state.classic.press.bind(state.classic);
+      state.classic.press = (key) => {
+        if (key === 'team') return social().toggleTeam();
+        if (key === 'friend') return social().toggleFriends();
+        if (key === 'trade') return chat('Pour échanger, clique sur un joueur puis « Proposer un échange ».', 'sys');
+        return press(key);
+      };
+      setInterval(() => state.social?.team.length && state.social.renderTeam(), 1000);
       const renderSkills = ui.renderSkills.bind(ui);
       ui.renderSkills = () => { renderSkills(); state.classic.skills(); state.windows.renderChar(); };
       const renderInv = ui.renderInventory.bind(ui);
@@ -826,6 +871,7 @@ canvas.addEventListener('mousedown', (e) => {
   if (loot) { pickUp(loot); return; }
   if (ent?.kind === 'monster') { attack(ent); return; }
   if (ent?.kind === 'npc') { talkTo(ent); return; }
+  if (ent?.kind === 'player' && ent !== hero && !hero.ghost) { social().playerMenu(ent, e.clientX, e.clientY); return; }
   state.attackTarget = 0;
   state.hunt?.stop('Chasse automatique arrêtée (déplacement manuel).');
   hero.onArrive = checkPortal;
@@ -856,6 +902,12 @@ addEventListener('keydown', (e) => {
   input.style.display = 'none';
   input.blur();
   if (!text) return;
+  const w = /^@(\S+)\s+(.+)$/.exec(text);   // « @Nom message » : chuchotement (canal 2001)
+  if (w) {
+    state.conn.send(msgTalk({ id: state.user.id, mesh: state.user.mesh, sender: state.user.name, recipient: w[1], message: w[2], channel: 2001 }));
+    chat(`→ ${w[1]} : ${w[2]}`, 'sys');
+    return;
+  }
   state.conn.send(msgTalk({ id: state.user.id, mesh: state.user.mesh, sender: state.user.name, message: text }));
   if (!text.startsWith('/')) chat(`${state.user.name} : ${text}`);
 });
@@ -888,7 +940,7 @@ function drawMinimap() {
   dot(state.hero.pos[0], state.hero.pos[1], '#4dff6a', 2.5);
 }
 $('sound-btn').onclick = () => { $('sound-btn').style.opacity = sound.toggle() ? 1 : 0.4; };
-const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { return null; } };
+const pref = (k, v) => { if (v === undefined) return prefs.get('co-' + k); prefs.set('co-' + k, v); };
 function setBigMap(big) {
   const c = $('minimap-c');
   c.width = c.height = big ? Math.min(560, innerHeight - 260) : 200;

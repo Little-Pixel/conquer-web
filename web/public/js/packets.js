@@ -3,6 +3,7 @@ export const T = {
   MsgRegister: 1001, MsgTalk: 1004, MsgUserInfo: 1006, MsgItemInfo: 1008, MsgItem: 1009, MsgInteract: 1022, MsgData: 1033,
   MsgAllot: 1024, MsgMapItem: 1101, MsgPackage: 1102, MsgDataArray: 2036, MsgMagicInfo: 1103, MsgMagicEffect: 1105, MsgNpcInfoEx: 1109, MsgNpcInfo: 2030, MsgNpc: 2031, MsgTaskDialog: 2032, MsgWalk: 10005,
   MsgAction: 10010, MsgPlayer: 10014, MsgUserAttrib: 10017,
+  MsgFriend: 1019, MsgTeam: 1023, MsgTeamMember: 1026, MsgTrade: 1056,
 };
 
 export const Action = {
@@ -98,6 +99,30 @@ export function msgInteract({ sender, target = 0, x = 0, y = 0, action, magic = 
   p.v.setUint32(20, action, true);
   return p.buf;
 }
+
+
+/* ---- multijoueur : équipe, échange, amis */
+export const Team = { Create: 0, RequestJoin: 1, Leave: 2, AcceptInvite: 3, RequestInvite: 4, AcceptJoin: 5, Dismiss: 6, Kick: 7 };
+export const Trade = { Apply: 1, Quit: 2, Open: 3, Success: 4, Fail: 5, AddItem: 6, AddMoney: 7, ShowMoney: 8, Accept: 10, AddItemFail: 11, ShowCps: 12, AddCps: 13, Timeout: 17 };
+export const Friend = { Request: 10, New: 11, Online: 12, Offline: 13, Remove: 14, Add: 15, EnemyOnline: 16, EnemyOffline: 17, RemoveEnemy: 18, AddEnemy: 19 };
+
+export function msgTeam({ action, id = 0 }) {
+  const p = packet(T.MsgTeam, 12);
+  p.v.setUint32(4, action, true); p.v.setUint32(8, id, true);
+  return p.buf;
+}
+export function msgTrade({ action, data = 0 }) {
+  const p = packet(T.MsgTrade, 12);
+  p.v.setUint32(4, data, true); p.v.setUint32(8, action, true);
+  return p.buf;
+}
+export function msgFriend({ action, id, name = '' }) {
+  const p = packet(T.MsgFriend, 36);
+  p.v.setUint32(4, id, true); p.u8[8] = action;
+  p.u8.set(enc.encode(name).subarray(0, 15), 20);
+  return p.buf;
+}
+const fixedStr = (u8, o, n) => new TextDecoder('latin1').decode(u8.subarray(o, o + n)).replace(/\0.*$/s, '');
 
 export function msgNpc(id) {
   const p = packet(T.MsgNpc, 16);
@@ -198,6 +223,18 @@ export function parse(buf) {
   const v = new DataView(buf), u8 = new Uint8Array(buf);
   const type = v.getUint16(2, true);
   switch (type) {
+    case T.MsgTeam:
+      return { type, action: v.getUint32(4, true), id: v.getUint32(8, true) };
+    case T.MsgTeamMember: {
+      const members = [];
+      for (let i = 0, o = 8; i < u8[5] && o + 28 <= u8.length; i++, o += 28)
+        members.push({ name: fixedStr(u8, o, 16), id: v.getUint32(o + 16, true), look: v.getUint32(o + 20, true), maxHp: v.getUint16(o + 24, true), hp: v.getUint16(o + 26, true) });
+      return { type, action: u8[4], members };
+    }
+    case T.MsgTrade:
+      return { type, data: v.getUint32(4, true), action: v.getUint32(8, true) };
+    case T.MsgFriend:
+      return { type, id: v.getUint32(4, true), action: u8[8], online: !!u8[9], name: fixedStr(u8, 20, 16) };
     case T.MsgTalk: {
       const s = strings(u8, 24);
       return { type, channel: v.getUint16(8, true), sender: s[0], recipient: s[1], message: s[3] ?? '' };

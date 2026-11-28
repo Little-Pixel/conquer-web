@@ -1,3 +1,4 @@
+import { prefs } from './prefs.js';
 // Chasse automatique (absente du client 5187) : autour du point de départ, le héros attaque le monstre le plus
 // proche, ramasse le butin choisi, boit ses potions quand la vie ou la mana baissent et lance ses compétences XP.
 // Tout passe par les mêmes actions que les clics du joueur (aucun privilège côté serveur).
@@ -29,7 +30,7 @@ export class AutoHunt {
   constructor(api) {
     this.api = api;           // { state, chat, attack, castSkill, pickUp, walkTo, useItem, frame }
     this.on = false;
-    try { this.o = { ...DEF, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; } catch { this.o = { ...DEF }; }
+    this.load();
     this.skip = new Map();    // id → instant jusqu'auquel on l'ignore (cible inaccessible, butin refusé)
     const st = document.createElement('style'); st.textContent = CSS; document.head.append(st);
     this.badge = Object.assign(document.createElement('div'), { id: 'hunt-badge', textContent: '⚔ Chasse auto · clic : arrêter' });
@@ -38,7 +39,8 @@ export class AutoHunt {
     this.timer = setInterval(() => this.tick(), 350);
   }
 
-  save() { try { localStorage.setItem(KEY, JSON.stringify(this.o)); } catch { /* stockage indisponible */ } }
+  load() { this.o = { ...DEF, ...(prefs.get(KEY) ?? {}) }; }
+  save() { prefs.set(KEY, this.o); }
 
   /** Panneau de réglages (fenêtre classique). */
   panel(frame) {

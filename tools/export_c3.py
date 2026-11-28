@@ -321,6 +321,29 @@ def write_json(path, doc):
     os.replace(tmp, path)
 
 
+def mount_path(client, kind, key):
+    """Montures (hors des catalogues .ini, décrites par mounttype.dat chiffré) : clés synthétiques.
+    obj 8010000 = cheval, 80100xx = selles ; tex 801xx00 = robes du cheval ; mot 8010000000 + action = cheval,
+    (1000 + corps) * 1e6 + arme * 1000 + action = cavalier (c3/1001…1004)."""
+    cands = []
+    if kind == 'obj' and key == 8010000:
+        cands = ['c3/Mount/801/8010000.C3']
+    elif kind == 'obj' and 8010001 <= key < 8010100:
+        cands = [f'c3/MountSaddle/801/{key}.C3']
+    elif kind == 'tex' and 8010000 <= key < 8020000:
+        cands = [f'c3/Mount/801/{key}.dds', f'c3/MountSaddle/801/{key}.dds']
+    elif kind == 'mot' and 8010000000 <= key < 8010001000:
+        cands = [f'c3/Mount/801/{key % 1000}.C3']
+    elif kind == 'mot' and 1001000000 <= key < 1005000000:
+        b, w, a = key // 1000000, key // 1000 % 1000, key % 1000
+        cands = [f'c3/{b}/{w:03d}/{a}.C3', f'c3/{b}/{w:03d}/{a}.c3']
+    for c in cands:
+        data = client.read(c)
+        if data:
+            return data
+    return None
+
+
 def main():
     root, out, kind = sys.argv[1], sys.argv[2], sys.argv[3]
     client = Client(root)
@@ -364,14 +387,14 @@ def main():
         return
     if kind == 'obj':
         path = id_catalog(client, 'ini/3dobj.ini').get(key)
-        data = client.read(path) if path else None
+        data = (client.read(path) if path else None) or mount_path(client, 'obj', key)
         if not data:
             sys.exit(f'modèle {key} introuvable')
         meshes, motions = parse_c3(data)
         write_json(os.path.join(out, 'c3', 'obj', f'{key}.json'), dict(id=key, meshes=meshes, motions=motions))
     elif kind == 'mot':
         path = id_catalog(client, 'ini/3dmotion.ini').get(key)
-        data = client.read(path) if path else None
+        data = (client.read(path) if path else None) or mount_path(client, 'mot', key)
         if not data:
             sys.exit(f'animation {key} introuvable')
         _, motions = parse_c3(data)
@@ -415,7 +438,7 @@ def main():
         os.replace(dst + '.tmp.webp', dst)
     elif kind == 'tex':
         path = id_catalog(client, 'ini/3dtexture.ini').get(key)
-        data = client.read(path) if path else None
+        data = (client.read(path) if path else None) or mount_path(client, 'tex', key)
         if not data:
             sys.exit(f'texture {key} introuvable')
         im = Image.open(io.BytesIO(data)).convert('RGBA')

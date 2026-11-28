@@ -1,3 +1,4 @@
+import { prefs } from './prefs.js';
 // Fenêtres classiques avec les images d'origine du client 5187 :
 // fiche du personnage (DialogQuery), entrepôt (DialogMpcGoods), forge (DialogFuse), amélioration (DialogImprove),
 // plus VIP et boutique en CPs (Shopping Mall = PNJ virtuel 2888).
@@ -11,9 +12,9 @@ const DRAGONBALL = 1088000, METEOR = 1088001;
 const OPT_KEY = 'co-options';
 function loadOptions() {
   const def = { music: 0.35, sfx: 0.6, names: true, ko: true, fx: 'full' };
-  try { return { ...def, ...JSON.parse(localStorage.getItem(OPT_KEY) ?? '{}') }; } catch { return def; }
+  return { ...def, ...(prefs.get(OPT_KEY) ?? {}) };
 }
-function saveOptions(o) { try { localStorage.setItem(OPT_KEY, JSON.stringify(o)); } catch { /* stockage indisponible */ } }
+function saveOptions(o) { prefs.set(OPT_KEY, o); }
 function confirmQuit() { return true; }
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -113,6 +114,15 @@ export class Windows {
   }
 
   open(id) { this.$(id).style.display = 'block'; }
+
+  /** Fenêtre demandée par un PNJ (n° OpenWindow du serveur) : vrai si on sait l'ouvrir. */
+  openDialog(n) {
+    const side = (w) => document.querySelector(`#cside button[data-w="${w}"]`)?.click();
+    if (n === 4) return true;                                  // entrepôt : ouvert par le clic sur le PNJ
+    if (n === 1 || n === 422 || n === 438) { side('imp'); return true; }   // composition / gemmes
+    if (n === 2 || n === 425) { side('craft'); return true; }   // forge, ouverture de trous
+    return false;
+  }
   close(id) {
     this.$(id).style.display = 'none';
     if (id === 'cw-wh') this.wh.npc = 0;
@@ -240,6 +250,7 @@ export class Windows {
       if (a === 'quit' && confirmQuit()) location.reload();
     });
     this.syncOptions = sync;
+    this.reloadOptions = () => { Object.assign(o, loadOptions()); sync(); };
 
     // ---- boutons latéraux (sous la minimap)
     const side = document.createElement('div');

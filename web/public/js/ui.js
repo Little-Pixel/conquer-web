@@ -4,8 +4,8 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 
 // Emplacements du panneau d'équipement d'origine (GUI.ini, dialogue 135) : x, y, taille, sans cadre dessiné.
 const EQUIP_POS = { 1: [153, 14, 40], 2: [153, 67, 40], 6: [153, 116, 40], 4: [129, 170, 65], 3: [129, 245, 65],
-  5: [55, 253, 65, 1], 9: [7, 164, 40], 7: [7, 217, 40], 8: [7, 269, 40] };
-export const SLOT_NAMES = { 1: 'Casque', 2: 'Collier', 3: 'Armure', 4: 'Main droite', 5: 'Main gauche', 6: 'Anneau', 8: 'Bottes', 9: 'Costume' };
+  5: [55, 253, 65, 1], 9: [7, 164, 40], 7: [7, 217, 40], 8: [7, 269, 40], 12: [7, 111, 40] };
+export const SLOT_NAMES = { 1: 'Casque', 2: 'Collier', 3: 'Armure', 4: 'Main droite', 5: 'Main gauche', 6: 'Anneau', 8: 'Bottes', 9: 'Costume', 12: 'Monture' };
 
 /** Equipment slot for an item type (0 = consumable / not equippable). */
 export function slotFor(type) {
@@ -16,6 +16,7 @@ export function slotFor(type) {
   if (t === 150 || t === 151 || t === 152) return 6;
   if (t === 160) return 8;
   if (t >= 181 && t <= 194) return 9;
+  if (t === 300) return 12;                                   // Steed (emplacement monture)
   if (t === 900 || t === 1050) return 5;                     // shields, arrows
   if ((t >= 400 && t <= 699) || t === 500 || t === 601) return 4;
   return 0;

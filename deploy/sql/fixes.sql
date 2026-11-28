@@ -38,3 +38,24 @@ REPLACE INTO cq_task (id, id_next, id_nextfail, itemname1, itemname2, money, pro
  (50140, 9900010, 0, '', '', 0, 0, 999, -100000, 100000, 999, 0, 0, -1, 0, 0),   -- Alchemist
  (405526, 9900020, 0, '', '', 0, 0, 999, -100000, 100000, 999, 0, 0, -1, 0, 0),  -- SnakemanLeader
  (600700, 600700, 0, '', '', 0, 0, 999, -100000, 100000, 999, 0, 0, -1, 0, 0);   -- Mr.Pine
+
+-- MountRetailer (écurie, carte 1006) : son script ouvrait la boutique de montures des versions récentes
+-- (action 1511, inconnue du serveur). On la remplace par un achat simple : une Steed + la compétence Riding.
+REPLACE INTO cq_action (id, id_next, id_nextfail, type, data, param) VALUES
+ (9900100, 9900101, 0, 101, 0, 'A~good~steed~is~a~faithful~companion.~I~sell~a~Steed~for~100,000~silver,~and~I~will~teach~you~how~to~ride~it.'),
+ (9900101, 9900102, 0, 102, 0, 'Buy~a~Steed~(100,000~silver). 9900110'),
+ (9900102, 610015, 0, 102, 0, 'No,~thanks. 0'),
+ (9900110, 9900111, 9900120, 1001, 0, 'money >= 100000'),
+ (9900111, 9900112, 0, 1001, 0, 'money += -100000'),
+ (9900112, 9900113, 0, 501, 300000, ''),
+ (9900113, 9900115, 9900114, 1020, 0, 'check 7001'),
+ (9900114, 9900115, 0, 1020, 0, 'learn 7001'),
+ (9900115, 9900116, 0, 101, 0, 'Here~is~your~Steed!~Equip~it~in~the~steed~slot,~then~use~the~Riding~skill~to~mount~or~dismount.'),
+ (9900116, 610015, 0, 102, 0, 'Thanks! 0'),
+ (9900120, 9900116, 0, 101, 0, 'You~do~not~have~enough~silver.');
+UPDATE cq_action SET id_nextfail = 9900100 WHERE id = 9977420;
+UPDATE cq_action SET id_next = 9900100 WHERE id = 9977421;
+UPDATE cq_action SET param = 'I~want~to~buy~a~Steed. 9900100' WHERE id = 9977433;
+REPLACE INTO cq_task (id, id_next, id_nextfail, itemname1, itemname2, money, profession, sex, min_pk, max_pk, team, metempsychosis, query, marriage, client_active, remote_transfer) VALUES
+ (9900100, 9900100, 0, '', '', 0, 0, 999, -100000, 100000, 999, 0, 0, -1, 0, 0),
+ (9900110, 9900110, 0, '', '', 0, 0, 999, -100000, 100000, 999, 0, 0, -1, 0, 0);

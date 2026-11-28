@@ -186,7 +186,9 @@ export class Actor {
     this.setParts(parts);
     this.motionFor = (action) => {
       const w = this.weaponAction;
-      return [body * 1e6 + w * 1000 + action, 1e6 + w * 1000 + action, body * 1e6 + action, 1e6 + action];
+      // À cheval : animations du cavalier (c3/100<corps>/<arme>/…, clés synthétiques ≥ 1e9), puis celles à pied.
+      const ride = this.mount ? [(1000 + body) * 1e6 + w * 1000 + action, (1000 + body) * 1e6 + action] : [];
+      return [...ride, body * 1e6 + w * 1000 + action, 1e6 + w * 1000 + action, body * 1e6 + action, 1e6 + action];
     };
     this.intervalFor = (action) => {
       const w = this.weaponAction;
@@ -244,6 +246,37 @@ export class Actor {
   }
 
   /** Transformation (WaterElf, NightDevil, Golem… et fantôme 98/99 à la mort) : modèle de monstre à la place du joueur. */
+  /** Monture (état RIDING du serveur) : cheval c3/Mount/801 sous le personnage, animations de cavalier. */
+  async setRiding(on) {
+    on = !!on && this.kind === 'player';
+    if (!!this.mount === on) return;
+    if (!on) {
+      for (const p of this.mount.parts) { this.group.remove(p.object); p.object.geometry.dispose(); p.object.material.dispose(); }
+      this.mount = null; this.motions.clear(); this.ensureMotion(ACT.idle);
+      return;
+    }
+    const mount = { parts: [], motions: new Map() };
+    this.mount = mount;
+    try {
+      const model = await cached('/c3/obj/8010000.json');
+      if (this.mount !== mount) return;
+      model.meshes.forEach((m, i) => {
+        if (m.name === 'v_body') mount.parts.push(new Part(m, 8010000 + (this.mountColor ?? 0) * 100, null, i));
+        if (m.name === 'v_mount') mount.seat = new Part(m, 0, null, i);   // point d'attache du cavalier (non affiché)
+      });
+      for (const p of mount.parts) this.group.add(p.object);
+    } catch { /* modèle indisponible : le cavalier s'affiche seul */ }
+    this.motions.clear(); this.ensureMotion(ACT.idle);
+  }
+
+  async mountMotion(action) {
+    const mm = this.mount?.motions;
+    if (!mm || mm.has(action)) return;
+    mm.set(action, undefined);
+    try { const doc = await cached(`/c3/mot/${8010000000 + action}.json`); mm.set(action, { tracks: doc.motions.map(decodeMotion), interval: 33 }); }
+    catch { mm.set(action, null); }
+  }
+
   async setTransform(lookface) {
     lookface = lookface || 0;
     if ((this.transform ?? 0) === lookface) return;
@@ -261,6 +294,7 @@ export class Actor {
     const f = BigInt(Math.trunc(flags)), want = new Set();
     this.flying = ((f >> 27n) & 1n) === 1n;      // FLY (28)
     this.intensified = ((f >> 28n) & 1n) === 1n; // INTENSIFY (29)
+    this.setRiding(((f >> 50n) & 1n) === 1n);   // RIDING (51) : à cheval
     if (!cat?.status) return;
     for (const [bit, name] of Object.entries(cat.status)) if ((f >> BigInt(bit)) & 1n) want.add(name);
     // Le serveur pose Superman sur l'état 13 (bit 12) alors que le client l'attend au bit 18 : même effet.
@@ -285,17 +319,21 @@ export class Actor {
   async ensureMotion(action) {
     if (this.motions.has(action)) return this.motions.get(action);
     if (!this.motionFor) return null;
-    const key = this.motionFor(action).find((k) => this.motionKeys.has(k));
-    if (key == null) { this.motions.set(action, null); return null; }
+    const keys = this.motionFor(action).filter((k) => k >= 1e9 || this.motionKeys.has(k));
+    if (!keys.length) { this.motions.set(action, null); return null; }
     this.motions.set(action, undefined);  // loading
-    try {
-      const doc = await cached(`/c3/mot/${key}.json`);
-      const ai = this.cat.actionInterval;
-      const iv = this.intervalFor(action).map((k) => ai[k]).find(Boolean) ?? 33;
-      const m = { tracks: doc.motions.map(decodeMotion), interval: Math.max(5, iv) };
-      this.motions.set(action, m);
-      return m;
-    } catch { this.motions.set(action, null); return null; }
+    for (const key of keys) {
+      try {
+        const doc = await cached(`/c3/mot/${key}.json`);
+        const ai = this.cat.actionInterval;
+        const iv = this.intervalFor(action).map((k) => ai[k]).find(Boolean) ?? 33;
+        const m = { tracks: doc.motions.map(decodeMotion), interval: Math.max(5, iv) };
+        this.motions.set(action, m);
+        return m;
+      } catch { /* clé suivante */ }
+    }
+    this.motions.set(action, null);
+    return null;
   }
 
   play(action) {
@@ -422,9 +460,55 @@ export class Actor {
     const facing = -(this.direction + 1) * Math.PI / 4;
     const s = Math.sin(facing), c = Math.cos(facing);
     const ts = Math.sin(-Math.PI / 4), tc = Math.cos(-Math.PI / 4);
+    if (this.mount?.parts.length) {
+      // Le cheval suit la même action (pas, course, attente) avec ses propres animations.
+      const ma = this.dead ? ACT.idle : action, mm = this.mount.motions;
+      if (!mm.has(ma)) this.mountMotion(ma);
+      const hm = mm.get(ma) || mm.get(ACT.idle) || (this.mountMotion(ACT.idle), null);
+      if (hm) {
+        const hf = Math.max(1, hm.tracks[0]?.frames ?? 1);
+        const hfr = this.step?.jump ? Math.min(hf - 0.01, ((now - this.step.start) / this.step.dur) * hf) : ((now - start) / hm.interval) % hf;
+        // Le modèle du cheval est décalé vers le haut d'environ 40 px : on le pose au sol.
+        this.skin(this.mount.seat ? [...this.mount.parts, this.mount.seat] : this.mount.parts, hm, hfr, ox, oy + (this.mount.drop ?? 40), s, c, ts, tc, order);
+        if (this.mount.seat) {
+          const o = this.mount.seat.out; let sx = 0, sy = 0; const n = o.length / 3;
+          for (let v = 0; v < n; v++) { sx += o[v * 3]; sy += o[v * 3 + 1]; }
+          this.mount.seatAt = [sx / n - ox, -sy / n - oy];
+        }
+      }
+    }
+    // Cavalier : posé sur la selle (point v_mount du cheval).
+    const seat = this.mount?.seatAt;
+    const rx0 = seat ? ox + seat[0] : ox, ry0 = seat ? oy + seat[1] + (this.mount.riderDrop ?? 0) : oy;
+    let top = this.skin(this.parts, m, frame, rx0, ry0, s, c, ts, tc, order + (seat ? 1 : 0)) + (oy - ry0);
+    if (top > 20) this.height = this.height * 0.9 + top * 0.1;
+    // Options « effets simples » : pas d'auras, de traînées ni d'effets d'état.
+    for (const inst of this.statusFx?.values() ?? []) inst.group.visible = !Actor.simpleFx;
+    for (const f of this.fx ?? []) f.inst.group.visible = !Actor.simpleFx;
+    if (Actor.simpleFx) return;
+    if (this.statusFx?.size) {
+      this.stAnchor = [ox, oy, order + 2, this.direction];
+      for (const inst of this.statusFx.values()) inst.update(now);
+    }
+    if (this.fx?.length) {
+      const fr = frames, st = start, iv = m.interval;
+      this.fxClock = { m, frameAt: (t) => (t < st ? 0 : hold ? Math.min((t - st) / iv, fr - 1) : (((t - st) / iv) % fr + fr) % fr) };
+      const atts = {};
+      for (const f of this.fx) if (!atts[f.track]) atts[f.track] = matrixAt(m.tracks[f.track] ?? m.tracks[0], 0, frame, new Float32Array(16));
+      this.fxAt = [ox, oy, order + 1, atts];
+      const swinging = !this.dead && action >= 400 && action < 410 && this.oneShot && !this.step;
+      for (const f of this.fx) {
+        if (f.flash) f.inst.emit = swinging;
+        f.inst.update(now);
+      }
+    }
+  }
+
+  /** Déforme les maillages selon l'animation (os) puis les projette à l'écran ; rend la hauteur atteinte. */
+  skin(parts, m, frame, ox, oy, s, c, ts, tc, order) {
     const tmp = new Float32Array(16), tmp2 = new Float32Array(16), att = new Float32Array(16);
     let top = 0;
-    for (const part of this.parts) {
+    for (const part of parts) {
       const track = m.tracks[part.track] ?? m.tracks[0];
       const motion = part.local ?? track;
       if (part.local) matrixAt(track, 0, frame, att); else att.set(IDENTITY);
@@ -452,27 +536,7 @@ export class Actor {
       part.object.geometry.attributes.position.needsUpdate = true;
       part.object.renderOrder = part.blend ? order + 1 : order;
     }
-    if (top > 20) this.height = this.height * 0.9 + top * 0.1;
-    // Options « effets simples » : pas d'auras, de traînées ni d'effets d'état.
-    for (const inst of this.statusFx?.values() ?? []) inst.group.visible = !Actor.simpleFx;
-    for (const f of this.fx ?? []) f.inst.group.visible = !Actor.simpleFx;
-    if (Actor.simpleFx) return;
-    if (this.statusFx?.size) {
-      this.stAnchor = [ox, oy, order + 2, this.direction];
-      for (const inst of this.statusFx.values()) inst.update(now);
-    }
-    if (this.fx?.length) {
-      const fr = frames, st = start, iv = m.interval;
-      this.fxClock = { m, frameAt: (t) => (t < st ? 0 : hold ? Math.min((t - st) / iv, fr - 1) : (((t - st) / iv) % fr + fr) % fr) };
-      const atts = {};
-      for (const f of this.fx) if (!atts[f.track]) atts[f.track] = matrixAt(m.tracks[f.track] ?? m.tracks[0], 0, frame, new Float32Array(16));
-      this.fxAt = [ox, oy, order + 1, atts];
-      const swinging = !this.dead && action >= 400 && action < 410 && this.oneShot && !this.step;
-      for (const f of this.fx) {
-        if (f.flash) f.inst.emit = swinging;
-        f.inst.update(now);
-      }
-    }
+    return top;
   }
 
   dispose() {
