@@ -260,8 +260,9 @@ export class Touch {
     const fit = (el) => {
       if (getComputedStyle(el).display === 'none') return;
       const uiz = Number(getComputedStyle(document.documentElement).getPropertyValue('--uiz')) || 1;
-      const z0 = Number(el.style.zoom) || uiz;
-      const r = el.getBoundingClientRect(), w = r.width / z0, h = r.height / z0;
+      // Taille d'origine lue dans le style de la fenêtre, jamais mesurée : Safari renvoie des mesures non zoomées
+      // et la fenêtre rétrécissait à chaque passage jusqu'à disparaître.
+      const w = parseFloat(el.style.width), h = parseFloat(el.style.height);
       if (!w || !h) return;
       const z = Math.min(uiz, (innerHeight - 10) / h, (innerWidth - 10) / w);
       if (Math.abs(z - Number(el.style.zoom || 0)) > 0.005) el.style.zoom = z.toFixed(3);
@@ -275,9 +276,9 @@ export class Touch {
       const other = document.getElementById(el.id === 'shop' ? 'inventory' : 'shop');
       if (pair && !other.__fitting) { el.__fitting = other.__fitting = true; fit(other); el.__fitting = other.__fitting = false; }
     };
-    const all = () => document.querySelectorAll('.cw, #dialog').forEach(fit);
+    const all = () => document.querySelectorAll('.cw').forEach(fit);
     new MutationObserver((ms) => {
-      for (const m of ms) if (m.target.matches?.('.cw, #dialog') && m.attributeName === 'style' && !m.target.__fitting) {
+      for (const m of ms) if (m.target.matches?.('.cw') && m.attributeName === 'style' && !m.target.__fitting) {
         m.target.__fitting = true; fit(m.target); m.target.__fitting = false;
       }
     }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['style'] });
