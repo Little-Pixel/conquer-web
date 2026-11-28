@@ -247,9 +247,14 @@ export class Actor {
   setStatus(flags) {
     const cat = this.cat.fx;
     this.statusFlags = flags;
-    if (!cat?.status || flags == null) return;
+    if (flags == null) return;
     const f = BigInt(Math.trunc(flags)), want = new Set();
+    this.flying = ((f >> 27n) & 1n) === 1n;      // FLY (28)
+    this.intensified = ((f >> 28n) & 1n) === 1n; // INTENSIFY (29)
+    if (!cat?.status) return;
     for (const [bit, name] of Object.entries(cat.status)) if ((f >> BigInt(bit)) & 1n) want.add(name);
+    // Intensify n'a pas d'effet dans statuseffect.ini : on garde l'effet de concentration de l'archer tant qu'il dure.
+    if (this.intensified && cat.effects['zf2-e058']) want.add('zf2-e058');
     this.statusFx ??= new Map();
     for (const [n, inst] of this.statusFx) if (!want.has(n)) { this.group.remove(inst.group); inst.dispose(); this.statusFx.delete(n); }
     for (const n of want) {
@@ -290,6 +295,8 @@ export class Actor {
 
   playOnce(action) {
     if (this.dead || !this.motionFor) return;
+    // Mouvement de sort absent pour cette arme (ex. Scatter 801 à l'arc) : le client joue l'attaque normale.
+    if (action >= 500 && !this.motionFor(action).some((k) => this.motionKeys.has(k))) action = ACT.attack + ((Math.random() * 3) | 0);
     this.oneShot = { action, start: performance.now() };
     if (!this.motions.has(action)) this.ensureMotion(action);
   }
@@ -374,7 +381,11 @@ export class Actor {
     this.tickMovement(now);
     if (!this.ready) return;
     const [ox, oyGround] = project(this.pos[0], this.pos[1]);
-    const oy = oyGround - (this.lift ?? 0);
+    // Fly (état 28 du serveur) : le personnage s'élève et flotte doucement, comme dans le client d'origine.
+    const flyTarget = this.flying ? 70 + Math.sin(now / 420) * 5 : 0;
+    this.flyLift = (this.flyLift ?? 0) + (flyTarget - (this.flyLift ?? 0)) * 0.08;
+    if (Math.abs(this.flyLift) < 0.2) this.flyLift = 0;
+    const oy = oyGround - (this.lift ?? 0) - this.flyLift;
     const order = (this.pos[0] + this.pos[1]) * 10 + 5;
     if (this.label) this.label.position.set(ox, -(oy - this.height - 14), 0);
     if (this.hpBar) { this.hpBar.position.set(ox, -(oy - this.height - 2), 0); this.hpBar.visible = !this.dead && this.hp < this.maxHp; }

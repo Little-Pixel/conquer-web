@@ -358,6 +358,57 @@ export class EffInstance {
   dispose() { for (const p of [...this.pieces, ...this.ptcl, ...this.shapes]) { p.object.geometry.dispose(); p.object.material.dispose(); } }
 }
 
+// Flèche d'arc (modèle 1050000 du client, MagicEffectArrow) : vole de l'archer vers la cible, orientée à l'écran.
+let arrowDoc = null;
+class ArrowFx {
+  constructor(from, to, delay = 0) {
+    Object.assign(this, { from, to });
+    this.group = new THREE.Group();
+    this.start = performance.now() + delay;
+    this.ready = (arrowDoc ??= getJson('/c3/obj/1050000.json')).then((doc) => {
+      const m = doc.meshes[0];
+      this.pos = b64(m.pos, Float32Array);
+      this.out = new Float32Array(m.vertices * 3);
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(this.out, 3).setUsage(THREE.DynamicDrawUsage));
+      geo.setAttribute('uv', new THREE.BufferAttribute(b64(m.uv, Float32Array), 2));
+      geo.setIndex(new THREE.BufferAttribute(b64(m.idx, Uint16Array), 1));
+      this.mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: effTexture(1050000), transparent: true, alphaTest: 0.2, side: THREE.DoubleSide, depthTest: false }));
+      this.mesh.frustumCulled = false;
+      this.group.add(this.mesh);
+    }).catch(() => {});
+  }
+
+  update(now) {
+    if (!this.mesh) return now - this.start < 2000;
+    const a = this.from(), b = this.to();
+    if (!a || !b) return false;
+    // Départ : arc à hauteur de poitrine ; arrivée : buste de la cible. ~1 100 px/s.
+    const sx = a[0], sy = a[1] - 52, tx = b[0], ty = b[1] - 40;
+    const dist = Math.hypot(tx - sx, ty - sy), dur = Math.max(110, (dist / 1100) * 1000);
+    const t = (now - this.start) / dur;
+    if (t < 0) { this.group.visible = false; return true; }
+    if (t >= 1) return false;
+    this.group.visible = true;
+    const ux = (tx - sx) / (dist || 1), uy = (ty - sy) / (dist || 1);
+    const px = sx + (tx - sx) * t, py = sy + (ty - sy) * t - Math.sin(t * Math.PI) * dist * 0.06;   // légère courbe
+    const k = 0.5;   // taille à l'écran
+    for (let v = 0; v < this.out.length / 3; v++) {
+      const x = this.pos[v * 3], y = this.pos[v * 3 + 1];
+      // axe de la flèche = y du modèle (pointe vers +y) → direction du vol ; x → perpendiculaire.
+      const along = (y - 101) * k, side = x * k * 0.7;
+      this.out[v * 3] = px + ux * along - uy * side;
+      this.out[v * 3 + 1] = -(py + uy * along + ux * side);
+      this.out[v * 3 + 2] = 0;
+    }
+    this.mesh.geometry.attributes.position.needsUpdate = true;
+    this.mesh.renderOrder = Math.max(a[2], b[2]) + 2;
+    return true;
+  }
+
+  dispose() { this.mesh?.geometry.dispose(); this.mesh?.material.dispose(); }
+}
+
 export class Effects {
   constructor(scene) {
     this.scene = scene;
@@ -386,6 +437,9 @@ export class Effects {
     const def = cat.effects[key];
     return def ? this.add(new EffInstance(def, anchor, opts)) : null;
   }
+
+  /** Flèche de l'archer vers une cible (anchor → [x, y, ordre, dir]). */
+  arrow(from, to, delay = 0) { return this.add(new ArrowFx(from, to, delay)); }
 
   add(inst) {
     this.scene.add(inst.group);

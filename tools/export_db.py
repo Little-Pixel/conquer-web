@@ -31,11 +31,17 @@ addition = {f'{r[0]}.{r[1]}': [int(x) for x in r[2:]]
             for r in query('select typeid,level,attack_min,attack_max,defense,magic_atk,magic_def,dodge,life from zf.cq_itemaddition')}
 
 magic = {}
-for t, name, level, sort, target, ground, use_mp, use_xp, distance in query(
-        'select type,name,level,sort,target,ground,use_mp,use_xp,distance from zf.cq_magictype order by type,level'):
+for t, name, level, sort, target, ground, use_mp, use_xp, distance, intone, status, secs in query(
+        'select type,name,level,sort,target,ground,use_mp,use_xp,distance,intone_speed,status,step_secs '
+        'from zf.cq_magictype order by type,level'):
     m = magic.setdefault(t, {'n': name, 'sort': int(sort), 'target': int(target), 'ground': int(ground),
-                             'xp': int(use_xp), 'mp': [], 'range': int(distance)})
+                             'xp': int(use_xp), 'mp': [], 'range': int(distance), 'st': int(status)})
     m['mp'].append(int(use_mp))
+    # Temps d'incantation (ms) et durée de l'état (s) par niveau : Intensify se charge 2 à 5 s, Fly dure 40 à 60 s…
+    if int(intone):
+        m.setdefault('intone', []).append(int(intone))
+    if int(secs):
+        m.setdefault('secs', []).append(int(secs))
 
 monsters = {}
 for name, life, level in query('select name,life,level from zf.cq_monstertype'):

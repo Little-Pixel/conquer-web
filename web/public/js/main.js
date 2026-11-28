@@ -28,6 +28,7 @@ scene.background = new THREE.Color(0x000000);
 const camera = new THREE.OrthographicCamera(0, 1, 0, -1, 0.1, 5000);
 camera.position.z = 2000;
 const mapView = window.__mapView = new MapView(scene);
+window.__debug = { castSkill: (...a) => castSkill(...a), attack: (...a) => attack(...a) };   // outils de test
 const effects = window.__effects = new Effects(scene);
 let zoom = 1;
 let view = { left: 0, right: 1, top: 0, bottom: 1 };
@@ -200,11 +201,16 @@ async function onPacket(p) {
       // [motion du lanceur, intonation, lanceur, sur soi, cible, son] — tiré de MagicType.dat du client.
       const fx = effects.magic(p.magic, p.level);
       if (att) { att.playOnce(fx?.[0] > 100 ? fx[0] : ACT.attack + ((Math.random() * 3) | 0)); if (p.targets[0]) faceTo(att, p.targets[0].id); }
+      // Compétences d'arc (RapidFire, Scatter…) : une flèche part de l'archer vers chaque cible.
+      const bow = att && hasBow(att) && [1, 4].includes(state.data.magic[p.magic]?.sort);
+      if (bow) p.targets.forEach((t, i) => { const a = actorById(t.id); if (a) effects.arrow(anchorOf(att), anchorOf(a), 120 + i * 35); });
       if (fx) {
         if (att) { effects.play(fx[2], anchorOf(att)); effects.play(fx[3], anchorOf(att)); }
         let shown = 0;
-        for (const t of p.targets) { const a = actorById(t.id); if (a && effects.play(fx[4], anchorOf(a))) shown++; }
-        if (!shown && fx[4] && (p.x || p.y)) effects.play(fx[4], anchorAt(p.x, p.y));
+        // Scatter : MagicType.dat indique « fire-bomb » sur les cibles ; masqué à la demande (les flèches suffisent).
+        const tfx = p.magic === 8001 ? '' : fx[4];
+        for (const t of p.targets) { const a = actorById(t.id); if (a && effects.play(tfx, anchorOf(a))) shown++; }
+        if (!shown && tfx && (p.x || p.y)) effects.play(tfx, anchorAt(p.x, p.y));
         if (fx[5] && (att === state.hero || p.targets.some((t) => t.id === state.user?.id))) sound.play(fx[5], 0.5);
       }
       for (const t of p.targets) hit(t.id, t.damage);
@@ -299,6 +305,8 @@ function hit(id, damage) {
 }
 
 // Ancrage d'un effet sur un acteur (suit ses déplacements) ou sur une cellule du sol.
+function hasBow(a) { return Math.floor(((a === state.hero ? state.equip?.[4] : a.lookArgs?.right) ?? 0) / 1000) === 500; }
+
 function anchorOf(a) {
   return () => {
     if (a !== state.hero && !state.entities.has(a.id)) return null;
@@ -345,6 +353,8 @@ function onInteract(p) {
     const att = actorById(p.sender);
     if (att) { att.playOnce(ACT.attack + ((Math.random() * 3) | 0)); faceTo(att, p.target); }
     if (att === state.hero || p.target === state.user?.id) sound.play(`sound/attack00${1 + (p.data % 5)}.wav`, 0.35);
+    const tg = actorById(p.target);
+    if (att && tg && hasBow(att)) effects.arrow(anchorOf(att), anchorOf(tg), 120);
     // Impact de l'arme (WeaponEffect.ini) sur la cible.
     const tgt = actorById(p.target);
     if (tgt && p.data > 0) {
@@ -388,7 +398,14 @@ function onAttributes(p) {
     else if (type === Attr.Cps) u.cps = v;
     else if (type === Attr.Stamina) u.stamina = v;
     else if (type === Attr.XpCircle) u.xpCircle = v;
-    else if (type === Attr.StatusFlag) { u.xpFull = (v & 16) !== 0; u.statusFlag = v; state.hero?.setStatus(v); }   // START_XP (5) : compétences XP
+    else if (type === Attr.StatusFlag) {
+      const before = state.hero ? [state.hero.flying, state.hero.intensified] : [false, false];
+      u.xpFull = (v & 16) !== 0; u.statusFlag = v; state.hero?.setStatus(v);
+      if (state.hero) {
+        if (state.hero.flying !== before[0]) chat(state.hero.flying ? 'Fly : tu t\'élèves dans les airs, hors de portée des attaques au corps à corps.' : 'Fly terminé.', 'sys');
+        if (state.hero.intensified && !before[1]) chat('Intensify actif : ton prochain coup sera renforcé (bouger ou attaquer le consomme).', 'sys');
+      }
+    }   // START_XP (5) : compétences XP
     else if (type === Attr.VipLevel) u.vip = v;
   }
   if (state.hero) {
@@ -447,10 +464,40 @@ function castSkill(type, target, cell) {
   const range = Math.max(1, m?.range ?? 8);
   const go = () => {
     const [x, y] = target ? target.cell : cell;
-    if (target) faceTo(state.hero, target.id);
+    if (target && target !== state.hero) faceTo(state.hero, target.id);   // pas de changement de direction sur soi : il interrompt l'incantation
     state.conn.send(msgInteract({ sender: state.user.id, target: target?.id ?? 0, x, y, action: Interact.MagicAttack, magic: type }));
+    const lv = state.ui.skills.get(type)?.level ?? 0, intone = m?.intone?.[Math.min(lv, m.intone.length - 1)];
+    if (intone) startIntone(type, lv, intone);
   };
   if (target && target !== state.hero) approach(target, range, go); else go();
+}
+
+// Incantation (Intensify : 5 s immobile) : le serveur ne répond qu'à la fin. On montre la concentration et une jauge ;
+// être touché, bouger ou attaquer l'interrompt, comme dans le jeu d'origine.
+function startIntone(type, level, ms) {
+  const hero = state.hero, fx = effects.magic(type, level), m = state.data.magic[type];
+  state.attackTarget = 0;
+  hero.playOnce(fx?.[0] > 100 ? fx[0] : ACT.attack);
+  const inst = fx?.[1] && effects.play(fx[1], anchorOf(hero));
+  let bar = document.getElementById('castbar');
+  if (!bar) {
+    bar = Object.assign(document.createElement('div'), { id: 'castbar' });
+    bar.style.cssText = 'position:fixed;left:50%;bottom:calc(var(--cbar-h,141px) + 60px);transform:translateX(-50%);width:200px;height:16px;'
+      + 'border:1px solid #c9a94a;background:rgba(10,20,28,.85);z-index:24;font:bold 10px Verdana;color:#fff;text-align:center;line-height:16px;text-shadow:1px 1px 0 #000;display:none';
+    document.body.append(bar);
+  }
+  const t0 = performance.now(), hp0 = state.user.hp, cell0 = hero.cell.join();
+  clearInterval(state.intoneTimer);
+  const stop = (msg) => { clearInterval(state.intoneTimer); bar.style.display = 'none'; if (inst) inst.loops = 0; if (msg) chat(msg, 'sys'); };
+  bar.style.display = 'block';
+  state.intoneTimer = setInterval(() => {
+    const t = performance.now() - t0;
+    if (state.user.hp < hp0 || hero.cell.join() !== cell0 || hero.moving || hero.dead)
+      return stop(`${m?.n ?? 'Incantation'} interrompu : il faut rester immobile sans être touché pendant ${(ms / 1000).toFixed(0)} s.`);
+    if (t >= ms) return stop(null);
+    bar.style.background = `linear-gradient(90deg, #b8923a ${(t / ms) * 100}%, rgba(10,20,28,.85) 0)`;
+    bar.textContent = `${m?.n ?? 'Incantation'} · ${((ms - t) / 1000).toFixed(1)} s`;
+  }, 80);
 }
 
 function talkTo(npc) {
