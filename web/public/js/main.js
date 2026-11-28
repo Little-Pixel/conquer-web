@@ -11,6 +11,8 @@ import { AutoHunt } from './autohunt.js';
 import { Touch } from './touch.js';
 import { Social } from './social.js';
 import { Guild } from './guild.js';
+import { Guide } from './guide.js';
+import { Quiz } from './quiz.js';
 import * as P from './packets.js';
 import { Sound } from './sound.js';
 import { MapView } from './mapview.js';
@@ -290,6 +292,9 @@ async function onPacket(p) {
     case T.MsgName: case T.MsgSynAttr: case T.MsgSyndicate: case T.MsgSynMemberList:
       guild().onPacket(p);
       break;
+    case T.MsgQuiz:
+      (state.quiz ??= new Quiz({ send: (b) => state.conn.send(b), chat })).onPacket(p);
+      break;
     case T.MsgTaskDialog:
       state.npcWait = null;
       state.ui?.dialogPacket(p);
@@ -499,6 +504,8 @@ function onAttributes(p) {
     else if (type === Attr.MaxMp) u.maxMp = v;
     else if (type === Attr.Money) { if (v > u.silver && state.hero) sound.play('sound/dropmoney.wav', 0.4); u.silver = v; }
     else if (type === Attr.Exp) u.exp = v;
+    else if (type === 7) { u.profession = v; u.className = professionName(v); }   // promotion
+    else if (type === 22) u.reborn = v;
     else if (type === Attr.Level) { if (v > u.level) { chat(`Niveau ${v} atteint !`, 'sys'); sound.play('sound/levelup.wav'); } u.level = v; }
     else if (type === Attr.Strength) u.str = v;
     else if (type === Attr.Agility) u.agi = v;
@@ -635,6 +642,24 @@ function talkTo(npc) {
   });
 }
 
+/** Longs trajets sur la carte (guide) : chemin calculé sur une zone plus large que pour un simple clic. */
+function travel(cell) {
+  const hero = state.hero;
+  if (!hero || hero.dead) return;
+  const start = hero.step ? hero.step.to : hero.cell;
+  const d = Math.max(Math.abs(cell[0] - start[0]), Math.abs(cell[1] - start[1]));
+  // Cible souvent sur une case bloquée (PNJ, portail) : on vise la case libre la plus proche.
+  let goal = cell;
+  for (let r = 0; r <= 4 && !isFree(goal); r++)
+    for (let dx = -r; dx <= r && !isFree(goal); dx++) for (let dy = -r; dy <= r; dy++) { const c = [cell[0] + dx, cell[1] + dy]; if (isFree(c)) { goal = c; break; } }
+  const path = findPath(mapView, start, goal, Math.min(450, d + 30));
+  if (!path) return chat('Chemin introuvable d\'ici : rapproche-toi un peu.', 'err');
+  hero.steps.length = 0;
+  for (const c of path) hero.queueMove(c, { run: !state.walkMode });
+  chat(`En route vers (${cell[0]}, ${cell[1]}).`, 'sys');
+}
+function isFree([x, y]) { return mapView.walkable?.(x, y) ?? true; }
+
 function walkTo(cell) {
   const hero = state.hero;
   const start = hero.step ? hero.step.to : hero.cell;
@@ -757,6 +782,7 @@ async function enterWorld(mapId, x, y, direction) {
         isAdmin: () => state.admin,
         getPreview: () => ({ cat: state.catalogs, look: state.hero?.lookArgs }),
         onOptions: (o) => applyOptions(o),
+        getUser: () => state.user,
       });
       state.classic = new ClassicBar({
         ui, data: state.data, chat, onChar: (tab) => state.windows.toggleChar(tab),
@@ -805,6 +831,11 @@ async function enterWorld(mapId, x, y, direction) {
       };
       setInterval(() => state.social?.team.length && state.social.renderTeam(), 1000);
       state.windows.onGuild = () => guild().toggle();
+      state.guide = new Guide({
+        state, chat, travel,
+        openWindow: (w) => document.querySelector(`#cside button[data-w="${w}"]`)?.click(),
+      });
+      state.windows.onGuide = () => state.guide.toggle();
       addEventListener('keydown', (e) => { if ((e.key === 'g' || e.key === 'G') && document.activeElement?.tagName !== 'INPUT') guild().toggle(); });
       const renderSkills = ui.renderSkills.bind(ui);
       ui.renderSkills = () => { renderSkills(); state.classic.skills(); state.windows.renderChar(); };

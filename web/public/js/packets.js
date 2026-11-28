@@ -4,7 +4,7 @@ export const T = {
   MsgAllot: 1024, MsgMapItem: 1101, MsgPackage: 1102, MsgDataArray: 2036, MsgMagicInfo: 1103, MsgMagicEffect: 1105, MsgNpcInfoEx: 1109, MsgNpcInfo: 2030, MsgNpc: 2031, MsgTaskDialog: 2032, MsgWalk: 10005,
   MsgAction: 10010, MsgPlayer: 10014, MsgUserAttrib: 10017,
   MsgFriend: 1019, MsgTeam: 1023, MsgTeamMember: 1026, MsgTrade: 1056,
-  MsgName: 1015, MsgSynAttr: 1106, MsgSyndicate: 1107, MsgSynMemberList: 2102,
+  MsgName: 1015, MsgSynAttr: 1106, MsgSyndicate: 1107, MsgSynMemberList: 2102, MsgQuiz: 2068,
 };
 
 export const Action = {
@@ -144,6 +144,17 @@ export function msgName({ id, action, strings = [] }) {
   putStrs(p.u8, 9, bs);
   return p.buf;
 }
+export function msgGemEmbed({ user, item, gem, pos, action = 0 }) {
+  const p = packet(1027, 20);
+  p.v.setUint32(4, user, true); p.v.setUint32(8, item, true); p.v.setUint32(12, gem, true);
+  p.v.setUint16(16, pos, true); p.v.setUint16(18, action, true);
+  return p.buf;
+}
+export function msgQuiz({ action, p1 = 0, p2 = 0 }) {
+  const p = packet(T.MsgQuiz, 25);
+  p.v.setUint16(4, action, true); p.v.setUint16(6, p1, true); p.v.setUint16(8, p2, true);
+  return p.buf;
+}
 export function msgSynMembers(index = 0) {
   const p = packet(T.MsgSynMemberList, 16);
   p.v.setUint32(8, index, true);
@@ -262,6 +273,15 @@ export function parse(buf) {
         members.push({ name: fixedStr(u8, o, 16), level: v.getInt32(o + 24, true), rank: v.getUint32(o + 28, true), donation: v.getInt32(o + 36, true), online: v.getInt32(o + 40, true) === 1 });
       return { type, index: v.getInt32(8, true), members };
     }
+    case T.MsgQuiz: {
+      const prm = Array.from({ length: 7 }, (_, i) => v.getUint16(6 + i * 2, true));
+      const q = { type, action: v.getUint16(4, true), p: prm, strings: [], scores: [] };
+      if (q.action === 5) {   // fin : classement
+        const n = u8.length >= 24 ? v.getInt32(20, true) : 0;
+        for (let i = 0, o = 24; i < n && o + 20 <= u8.length; i++, o += 20) q.scores.push({ name: fixedStr(u8, o, 16), score: v.getUint16(o + 16, true), time: v.getUint16(o + 18, true) });
+      } else if (u8.length > 25) q.strings = strings(u8, 24);
+      return q;
+    }
     case T.MsgTeam:
       return { type, action: v.getUint32(4, true), id: v.getUint32(8, true) };
     case T.MsgTeamMember: {
@@ -285,7 +305,7 @@ export function parse(buf) {
         silver: v.getUint32(14, true), cps: v.getUint32(18, true), exp: Number(v.getBigUint64(22, true)),
         str: v.getUint16(50, true), agi: v.getUint16(52, true), vit: v.getUint16(54, true), spi: v.getUint16(56, true),
         points: v.getUint16(58, true), pk: v.getInt16(64, true),
-        hp: v.getUint16(60, true), mp: v.getUint16(62, true), level: u8[66], profession: u8[67],
+        hp: v.getUint16(60, true), mp: v.getUint16(62, true), level: u8[66], profession: u8[67], reborn: u8[69],
         name: s[0], spouse: s[1],
       };
     }

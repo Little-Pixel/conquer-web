@@ -81,8 +81,8 @@ const CSS = `
 `;
 
 export class Windows {
-  constructor({ ui, data, send, P, chat, gm, isAdmin, getPreview, onOptions }) {
-    Object.assign(this, { ui, data, send, P, chat, gm, isAdmin, getPreview, onOptions });
+  constructor({ ui, data, send, P, chat, gm, isAdmin, getPreview, onOptions, getUser }) {
+    Object.assign(this, { ui, data, send, P, chat, gm, isAdmin, getPreview, onOptions, getUser });
     this.tab = 0;
     this.wh = { npc: 0, items: [], money: 0 };
     this.craft = { target: null, mats: [] };
@@ -196,12 +196,20 @@ export class Windows {
     // ---- amélioration (qualité / niveau / réparation)
     const im = this.frame('cw-imp', `<div class="big" id="imp-big" data-tip="Clic sur un équipement de ton inventaire"></div>
       <div class="small" id="imp-small"></div>
-      <div class="cw-btns" style="top:128px;padding:0 10px"><button data-a="q" data-tip="Consomme des DragonBalls">Qualité</button><button data-a="l" data-tip="Consomme des Météores">Niveau</button><button data-a="r">Réparer</button></div>
+      <div class="cw-btns" style="top:128px;padding:0 10px"><button data-a="q" data-tip="Consomme des DragonBalls">Qualité</button><button data-a="l" data-tip="Consomme des Météores">Niveau</button><button data-a="r">Réparer</button><button data-a="g" data-tip="Sertit la première gemme de ton sac dans un trou libre">Sertir</button></div>
       <div class="cw-hint" style="top:186px;left:14px;right:14px">Qualité : DragonBall · Niveau : Météore</div>`);
     im.querySelector('.cw-btns').onclick = (e) => {
       const a = e.target.closest('button')?.dataset.a; if (!a) return;
       const t = this.imp.target; if (!t) return this.chat('Clique d\'abord sur un équipement de ton inventaire.', 'err');
       const A = this.P.ItemAction;
+      if (a === 'g') {
+        const gem = [...this.ui.items.values()].find((i) => i.position === 0 && Math.floor(i.itemtype / 1000) === 700);
+        if (!gem) return this.chat('Aucune gemme dans ton sac.', 'err');
+        const pos = t.gem1 === 255 ? 1 : t.gem2 === 255 ? 2 : 0;
+        if (!pos) return this.chat(t.gem1 ? 'Pas de trou libre sur cet objet.' : 'Cet objet n\'a pas de trou (ArtisanOu, Bird Island).', 'err');
+        this.send(this.P.msgGemEmbed({ user: this.getUser?.()?.id ?? 0, item: t.uid, gem: gem.uid, pos }));
+        return;
+      }
       this.send(this.P.msgItem({ id: t.uid, action: a === 'q' ? A.Improve : a === 'l' ? A.LevelUp : A.Repair }));
     };
 
@@ -256,7 +264,7 @@ export class Windows {
     const side = document.createElement('div');
     side.id = 'cside';
     side.innerHTML = `<button data-w="mall">🛒 Boutique CPs</button><button data-w="vip">★ VIP</button>
-      <button data-w="craft">⚒ Forge</button><button data-w="imp">✦ Amélioration</button><button data-w="hunt">⚔ Chasse auto</button><button data-w="guild">🏰 Guilde</button>`;
+      <button data-w="craft">⚒ Forge</button><button data-w="imp">✦ Amélioration</button><button data-w="hunt">⚔ Chasse auto</button><button data-w="guild">🏰 Guilde</button><button data-w="guide">📜 Guide</button>`;
     side.onclick = (e) => {
       const w = e.target.closest('button')?.dataset.w;
       if (w === 'mall') this.openMall();
@@ -264,6 +272,7 @@ export class Windows {
       if (w === 'craft') { this.open('cw-craft'); this.renderCraft(); this.ui.toggleInventory(true); }
       if (w === 'imp') { this.open('cw-imp'); this.renderImp(); this.ui.toggleInventory(true); }
       if (w === 'guild') this.onGuild?.();
+      if (w === 'guide') this.onGuide?.();
       if (w === 'hunt') { if (this.isOpen('cw-hunt')) this.close('cw-hunt'); else { this.open('cw-hunt'); this.hunt?.sync(); } }
     };
     document.body.append(side);
