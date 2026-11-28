@@ -22,7 +22,7 @@ export const Attr = { Hp: 0, MaxHp: 1, Mp: 2, MaxMp: 3, Money: 4, Exp: 5, PkPoin
 const enc = new TextEncoder();
 const dec = new TextDecoder('latin1');
 
-function packet(type, length) {
+export function packet(type, length) {
   const buf = new ArrayBuffer(length);
   const v = new DataView(buf);
   v.setUint16(0, length, true);
@@ -325,6 +325,8 @@ export function parse(buf) {
         x: v.getUint16(64, true), y: v.getUint16(66, true), direction: u8[68] % 8, pose: u8[69], name,
         status: Number(v.getBigUint64(22, true)),
         synId: v.getUint32(12, true), synRank: v.getUint16(16, true), mount: v.getUint32(50, true),
+        flower: u8.length >= 95 ? v.getUint32(91, true) : 0, nobility: u8.length >= 99 ? v.getUint32(95, true) : 0,
+        armorColor: u8.length >= 101 ? v.getUint16(99, true) : 0, helmetColor: u8.length >= 105 ? v.getUint16(103, true) : 0,
       };
     }
     case T.MsgNpcInfo: {
@@ -343,7 +345,7 @@ export function parse(buf) {
     case T.MsgItemInfo:
       return { type, uid: v.getUint32(4, true), itemtype: v.getUint32(8, true), amount: v.getUint16(12, true),
         amountLimit: v.getUint16(14, true), mode: v.getUint16(16, true), position: v.getUint16(18, true), plus: u8[28],
-        gem1: u8[24], gem2: u8[25] };
+        gem1: u8[24], gem2: u8[25], color: u8.length >= 44 ? v.getInt32(40, true) : 0 };
     case T.MsgPackage: {
       const items = [];
       if (u8.length >= 16 && u8[8] === 0) {
@@ -380,6 +382,8 @@ export function parse(buf) {
       const s = u8.length > 13 ? strings(u8, 12) : [];
       return { type, task: v.getUint32(4, true), data: v.getUint16(8, true), option: u8[10], interaction: u8[11], text: s[0] ?? '' };
     }
+    case 2064:   // MsgPeerage (noblesse) : décodé par buffs.js
+      return { type, raw: u8 };
     default:
       return { type };
   }

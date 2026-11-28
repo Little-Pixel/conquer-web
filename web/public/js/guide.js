@@ -169,6 +169,12 @@ export class Guide {
       }
     }
 
+    // Ticket débutant (dernier pack débutant) : à échanger contre une arme Super.
+    if (bag.some((i) => i.itemtype === 723788 || i.itemtype === 723789)) {
+      out.unshift({ k: 'ticket', title: 'Beginner Ticket', text: 'Échange-le chez <b>MasterLi</b> (Marché, 319, 232) contre une <b>arme Super</b> de ton choix.',
+        where: { map: 1036, x: 319, y: 232 } });
+    }
+
     // 5. Renaissance
     if (lv >= (prof >= 130 && prof < 140 ? 110 : 120) && !u.reborn) {
       out.push({ k: 'reborn', title: 'Renaissance', text: '<b>Eternity</b> (Marché, 298, 217) te fait renaître avec une CelestialStone : nouvelle classe possible, bonus de caractéristiques et sorts conservés.',

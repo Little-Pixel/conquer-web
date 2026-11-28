@@ -137,20 +137,24 @@ export class Actor {
   }
 
   /* ---------------------------------------------------------------- look */
-  async setPlayerLook({ lookface, hair = 0, helmet = 0, armor = 0, garment = 0, right = 0, left = 0 }) {
-    this.lookArgs = { lookface, hair, helmet, armor, garment, right, left };
+  async setPlayerLook({ lookface, hair = 0, helmet = 0, armor = 0, garment = 0, right = 0, left = 0, armorColor = 0, helmetColor = 0 }) {
+    this.lookArgs = { lookface, hair, helmet, armor, garment, right, left, armorColor, helmetColor };
+    // Teinture : la couleur (2 noir … 9 blanc) remplace le chiffre des centaines de la texture (1133300 → 1133200 en noir).
+    const tint = (tex, color) => (color >= 2 && color <= 9 ? Math.floor(tex / 1000) * 1000 + color * 100 + (tex % 100) : tex);
     const body = lookface % 10;
     this.body = body;
     this.motions.clear();
     this.weaponAction = weaponAction(right, left);
     const C = this.cat;
-    const armorKey = [garment, armor, 0].map((v) => body * 1e6 + Math.floor(v / 10) * 10).find((k) => C.armor[k]);
+    // Costume, sinon armure, sinon corps nu (un emplacement vide vaut 0 : il ne doit pas masquer l'armure).
+    const armorKey = [garment, armor].filter(Boolean).map((v) => body * 1e6 + Math.floor(v / 10) * 10).find((k) => C.armor[k]) ?? body * 1e6;
     const armorDef = C.armor[armorKey];
     if (!armorDef) throw new Error(`Corps ${lookface} inconnu`);
     const model = await cached(`/c3/obj/${armorDef[0]}.json`);
     const trackOf = (n) => model.meshes.findIndex((m) => m.name === n);
     const bodyIndex = trackOf('v_body');
-    const parts = [new Part(model.meshes[bodyIndex], armorDef[1], null, bodyIndex)];
+    const dyed = armor && armorKey === body * 1e6 + Math.floor(armor / 10) * 10;
+    const parts = [new Part(model.meshes[bodyIndex], dyed ? tint(armorDef[1], armorColor) : armorDef[1], null, bodyIndex)];
     const attach = async (def, track) => {
       if (!def || track < 0) return;
       try {
@@ -159,7 +163,8 @@ export class Actor {
       } catch { /* missing part */ }
     };
     // Un costume (garment) masque le casque : on affiche alors la coiffure.
-    const head = helmet && !garment ? C.armet[body * 1e6 + Math.floor(helmet / 10) * 10] : null;
+    let head = helmet && !garment ? C.armet[body * 1e6 + Math.floor(helmet / 10) * 10] : null;
+    if (head && helmetColor) head = [head[0], tint(head[1], helmetColor)];
     await attach(head ?? C.armet[body * 1e6 + 119000 + hair], trackOf('v_armet'));
     // L'arc se tient dans la main gauche (le serveur le range pourtant dans l'emplacement « main droite »).
     const bow = Math.floor(right / 1000) === 500;
@@ -258,8 +263,20 @@ export class Actor {
   setGuild(name) {
     if (this.guildName === name) return;
     this.guildName = name;
+    this.refreshSubtitle();
+  }
+
+  /** Titre de noblesse / de fleurs, affiché avec la guilde au-dessus du nom. */
+  setBadge(text) {
+    if (this.badge === text) return;
+    this.badge = text;
+    this.refreshSubtitle();
+  }
+
+  refreshSubtitle() {
     if (this.guildLabel) { this.group.remove(this.guildLabel); this.guildLabel.material.map.dispose(); this.guildLabel.material.dispose(); this.guildLabel = null; }
-    if (name) { this.guildLabel = makeLabel(`[${name}]`, '#9fe39f'); this.group.add(this.guildLabel); }
+    const text = [this.badge, this.guildName && `[${this.guildName}]`].filter(Boolean).join(' ');
+    if (text) { this.guildLabel = makeLabel(text, this.badge && !this.guildName ? '#ffd36a' : '#9fe39f'); this.group.add(this.guildLabel); }
   }
 
   /** Monture (état RIDING du serveur) : cheval c3/Mount/801 sous le personnage, animations de cavalier. */

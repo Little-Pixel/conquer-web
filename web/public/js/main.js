@@ -13,6 +13,7 @@ import { Social } from './social.js';
 import { Guild } from './guild.js';
 import { Guide } from './guide.js';
 import { Quiz } from './quiz.js';
+import { Buffs, parsePeerage, nobleTitle, flowerTitle } from './buffs.js';
 import * as P from './packets.js';
 import { Sound } from './sound.js';
 import { MapView } from './mapview.js';
@@ -108,6 +109,8 @@ function social() {
   });
 }
 
+function buffs() { return state.buffs ??= new Buffs({ state, chat, send: (b) => state.conn.send(b) }); }
+
 function guild() {
   return state.guild ??= new Guild({
     state, chat,
@@ -164,6 +167,9 @@ function removeEntity(id, force = false) {
 
 function clearEntities() { for (const id of [...state.entities.keys()]) removeEntity(id, true); clearGround(); }
 
+/** Titre affiché au-dessus d'un joueur : noblesse, sinon classement de fleurs. */
+function badgeOf(p) { return nobleTitle(p.nobility, p.mesh % 10000) || flowerTitle(p.flower); }
+
 async function placeTerrainNpc(a, p) {
   try {
     const doc = await (await fetch(`/maps/tnpc/${p.lookface}.json`)).json();
@@ -179,7 +185,7 @@ async function spawn(p, kind) {
     if (d > 2) a.teleport(p.x, p.y);
     if (kind === 'monster') { a.setHp(p.monsterLife); if (a.dead && p.monsterLife > 0) a.revive(); }
     if (p.status != null) a.setStatus(p.status);
-    if (kind === 'player') { a.setTransform(Math.floor((p.mesh ?? 0) / 1e7)); a.synRank = p.synRank; guild().tag(a, p.synId); }
+    if (kind === 'player') { a.setTransform(Math.floor((p.mesh ?? 0) / 1e7)); a.synRank = p.synRank; guild().tag(a, p.synId); a.setBadge(badgeOf(p)); }
     if (kind === 'npc' && p.maxLife) a.setHp(p.life, p.maxLife);
     if (kind === 'npc' && p.lookface !== a.lookface) {   // porte ouverte / fermée
       a.lookface = p.lookface;
@@ -195,12 +201,12 @@ async function spawn(p, kind) {
   a.lookface = p.lookface;
   // Poteau de guerre de guilde, portes, cibles d'entraînement : PNJ dynamiques qu'on attaque.
   if (kind === 'npc' && p.maxLife && [10, 21, 22, 23, 26].includes(p.npcType)) { a.attackable = true; a.setHp(p.life, p.maxLife); }
-  if (kind === 'player') { a.synRank = p.synRank; guild().tag(a, p.synId); }
+  if (kind === 'player') { a.synRank = p.synRank; guild().tag(a, p.synId); a.setBadge(badgeOf(p)); }
   state.entities.set(p.id, a);
   scene.add(a.group);
   try {
     if (kind === 'player') {
-      await a.setPlayerLook({ lookface: p.mesh % 10000, hair: p.hair, helmet: p.helmet, armor: p.armor, garment: p.garment, right: p.right, left: p.left });
+      await a.setPlayerLook({ lookface: p.mesh % 10000, hair: p.hair, helmet: p.helmet, armor: p.armor, garment: p.garment, right: p.right, left: p.left, armorColor: p.armorColor, helmetColor: p.helmetColor });
       if (p.mesh >= 1e7) await a.setTransform(Math.floor(p.mesh / 1e7));
     }
     else if (kind === 'monster') {
@@ -291,6 +297,9 @@ async function onPacket(p) {
       break;
     case T.MsgName: case T.MsgSynAttr: case T.MsgSyndicate: case T.MsgSynMemberList:
       guild().onPacket(p);
+      break;
+    case 2064:
+      buffs().onPeerage(parsePeerage(p.raw));
       break;
     case T.MsgQuiz:
       (state.quiz ??= new Quiz({ send: (b) => state.conn.send(b), chat })).onPacket(p);
@@ -498,7 +507,8 @@ function onAttributes(p) {
         hero?.setTransform(tf);
       }
     }
-    else if (type === Attr.HeavensBlessing) u.blessUntil = Date.now() + v * 1000;
+    else if (type === Attr.HeavensBlessing) { u.blessUntil = Date.now() + v * 1000; buffs().setBless(v); }
+    else if (type === 18) buffs().setDouble(v);   // DoubleExpTimer (secondes)
     else if (type === Attr.MaxHp) u.maxHp = v;
     else if (type === Attr.Mp) { u.mp = v; if (v > u.maxMp) u.maxMp = v; }
     else if (type === Attr.MaxMp) u.maxMp = v;
@@ -538,6 +548,8 @@ function syncEquipment() {
   if (!state.ui) return;
   const e = {};
   for (const pos of [1, 3, 4, 5, 9]) e[pos] = state.ui.equipped(pos)?.itemtype ?? 0;
+  e.armorColor = state.ui.equipped(3)?.color ?? 0;      // teinture (BlackTulip, teinturier)
+  e.helmetColor = state.ui.equipped(1)?.color ?? 0;
   if (JSON.stringify(e) === JSON.stringify(state.equip)) return;
   state.equip = e;
   refreshHeroLook();
@@ -710,7 +722,7 @@ function refreshHeroLook() {
     if (!state.hero || !state.user) return;
     const e = state.equip;
     try {
-      const look = { lookface: state.user.mesh % 10000, hair: state.user.hair, helmet: e[1], armor: e[3], right: e[4], left: e[5], garment: e[9] };
+      const look = { lookface: state.user.mesh % 10000, hair: state.user.hair, helmet: e[1], armor: e[3], right: e[4], left: e[5], garment: e[9], armorColor: e.armorColor, helmetColor: e.helmetColor };
       if (state.hero.transform) { state.hero.lookArgs = look; return; }   // transformé : l'équipement reviendra à la fin
       await state.hero.setPlayerLook(look);
       state.windows?.renderChar();
@@ -756,6 +768,10 @@ async function enterWorld(mapId, x, y, direction) {
       data: state.data,
       onUse: (it, slot) => {
         if (state.social?.trade && it.position === 0) { state.social.offer(it); return; }
+        if (it.itemtype === 723788 || it.itemtype === 723789) {   // ticket débutant / bonus : rien à « utiliser »
+          chat('Ce ticket s\'échange chez MasterLi (Marché, 319, 232) contre une arme Super de ton choix.', 'sys');
+          return;
+        }
         const lv = state.data.items[it.itemtype]?.lv ?? 0;
         if (slot && lv > state.user.level) { chat(`${state.data.items[it.itemtype].n} : niveau ${lv} requis.`, 'err'); return; }
         state.conn.send(msgItem({ id: it.uid, command: slot, action: ItemAction.InventoryEquip }));
@@ -836,6 +852,7 @@ async function enterWorld(mapId, x, y, direction) {
         openWindow: (w) => document.querySelector(`#cside button[data-w="${w}"]`)?.click(),
       });
       state.windows.onGuide = () => state.guide.toggle();
+      buffs();
       addEventListener('keydown', (e) => { if ((e.key === 'g' || e.key === 'G') && document.activeElement?.tagName !== 'INPUT') guild().toggle(); });
       const renderSkills = ui.renderSkills.bind(ui);
       ui.renderSkills = () => { renderSkills(); state.classic.skills(); state.windows.renderChar(); };

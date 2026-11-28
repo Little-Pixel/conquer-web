@@ -59,3 +59,8 @@ UPDATE cq_action SET param = 'I~want~to~buy~a~Steed. 9900100' WHERE id = 9977433
 REPLACE INTO cq_task (id, id_next, id_nextfail, itemname1, itemname2, money, profession, sex, min_pk, max_pk, team, metempsychosis, query, marriage, client_active, remote_transfer) VALUES
  (9900100, 9900100, 0, '', '', 0, 0, 999, -100000, 100000, 999, 0, 0, -1, 0, 0),
  (9900110, 9900110, 0, '', '', 0, 0, 999, -100000, 100000, 999, 0, 0, -1, 0, 0);
+
+-- Beginner Ticket / Bonus Ticket : sans effet quand on les utilise. On indique où les échanger (MasterLi, Marché).
+REPLACE INTO cq_action (id, id_next, id_nextfail, type, data, param) VALUES
+ (9900200, 0, 0, 1010, 2005, 'Trade this ticket with MasterLi in the Market (319,232) for a Super weapon of your choice.');
+UPDATE cq_itemtype SET id_action = 9900200 WHERE id IN (723788, 723789) AND id_action = 0;
