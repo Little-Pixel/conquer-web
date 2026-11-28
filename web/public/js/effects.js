@@ -335,9 +335,10 @@ export class EffInstance {
         const bi = p.bone[v];
         const M = M0 ?? (bi >= 0 && bi < nb ? p.pal[bi] : p.pal[0]);
         const x = pos[v * 3], y = pos[v * 3 + 1], z = pos[v * 3 + 2];
-        const px = x * M[0] + y * M[4] + z * M[8] + M[12] + dx;
-        const py = x * M[1] + y * M[5] + z * M[9] + M[13] + dy;
-        const pz = x * M[2] + y * M[6] + z * M[10] + M[14] + dz;
+        const sc = this.opts.scale ?? 1;   // réduction éventuelle (ex. impact de Scatter)
+        const px = (x * M[0] + y * M[4] + z * M[8] + M[12] + dx) * sc;
+        const py = (x * M[1] + y * M[5] + z * M[9] + M[13] + dy) * sc;
+        const pz = (x * M[2] + y * M[6] + z * M[10] + M[14] + dz) * sc;
         const rx = px * c - py * s, ry = px * s + py * c;
         const sy = (ry * ts + pz * tc) * 0.75;
         out[v * 3] = ox + rx * 0.75;

@@ -28,7 +28,7 @@ scene.background = new THREE.Color(0x000000);
 const camera = new THREE.OrthographicCamera(0, 1, 0, -1, 0.1, 5000);
 camera.position.z = 2000;
 const mapView = window.__mapView = new MapView(scene);
-window.__debug = { castSkill: (...a) => castSkill(...a), attack: (...a) => attack(...a) };   // outils de test
+window.__debug = { castSkill: (...a) => castSkill(...a), attack: (...a) => attack(...a), killOrb: (m) => killOrb(m) };   // outils de test
 const effects = window.__effects = new Effects(scene);
 let zoom = 1;
 let view = { left: 0, right: 1, top: 0, bottom: 1 };
@@ -207,10 +207,10 @@ async function onPacket(p) {
       if (fx) {
         if (att) { effects.play(fx[2], anchorOf(att)); effects.play(fx[3], anchorOf(att)); }
         let shown = 0;
-        // Scatter : MagicType.dat indique « fire-bomb » sur les cibles ; masqué à la demande (les flèches suffisent).
-        const tfx = p.magic === 8001 ? '' : fx[4];
-        for (const t of p.targets) { const a = actorById(t.id); if (a && effects.play(tfx, anchorOf(a))) shown++; }
-        if (!shown && tfx && (p.x || p.y)) effects.play(tfx, anchorAt(p.x, p.y));
+        // Scatter : « fire-bomb » (MagicType.dat) sur chaque cible, mais à taille réduite.
+        const tfx = fx[4], topt = p.magic === 8001 ? { scale: 0.35 } : {};
+        for (const t of p.targets) { const a = actorById(t.id); if (a && effects.play(tfx, anchorOf(a), topt)) shown++; }
+        if (!shown && tfx && (p.x || p.y)) effects.play(tfx, anchorAt(p.x, p.y), topt);
         if (fx[5] && (att === state.hero || p.targets.some((t) => t.id === state.user?.id))) sound.play(fx[5], 0.5);
       }
       for (const t of p.targets) hit(t.id, t.damage);
@@ -305,6 +305,25 @@ function hit(id, damage) {
 }
 
 // Ancrage d'un effet sur un acteur (suit ses déplacements) ou sur une cellule du sol.
+// Monstre tué par le héros : une petite boule de lumière (expball) file du monstre vers le personnage,
+// et le compteur Ko augmente à son arrivée.
+function killOrb(mob) {
+  const hero = state.hero, from = [...mob.pos], name = mob.name, t0 = performance.now(), mapId = state.mapId;
+  const dur = 380 + 40 * Math.min(10, Math.hypot(from[0] - hero.pos[0], from[1] - hero.pos[1]));
+  const at = () => {
+    if (state.mapId !== mapId) return null;
+    const k = Math.min(1, (performance.now() - t0) / dur), e = k * k * (3 - 2 * k);
+    const [ax, ay] = project(...from), [bx, by] = project(...hero.pos);
+    // Monte en arc puis vient se fondre au niveau du buste.
+    return [ax + (bx - ax) * e, ay + (by - ay) * e - 40 - Math.sin(k * Math.PI) * 50, 1e7, 0];
+  };
+  const orb = effects.play('expball', at, { forever: true });
+  setTimeout(() => {
+    if (orb) orb.loops = 0;
+    state.classic?.kill(name);
+  }, dur);
+}
+
 function hasBow(a) { return Math.floor(((a === state.hero ? state.equip?.[4] : a.lookArgs?.right) ?? 0) / 1000) === 500; }
 
 function anchorOf(a) {
@@ -364,7 +383,7 @@ function onInteract(p) {
     hit(p.target, p.data);
   } else if (p.action === Interact.Kill) {
     const t = actorById(p.target);
-    if (p.sender === state.user?.id && t?.kind === 'monster') state.classic?.kill(t.name);
+    if (p.sender === state.user?.id && t?.kind === 'monster') killOrb(t);
     if (t) t.die();
     if (p.target === state.user?.id) { state.ui?.setDead(true); chat('Vous avez été vaincu.', 'sys'); }
     if (state.attackTarget === p.target) state.attackTarget = 0;

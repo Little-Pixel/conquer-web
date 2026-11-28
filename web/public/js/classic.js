@@ -59,12 +59,11 @@ const CSS = `
 #cko { position: fixed; right: 8px; display: none; z-index: 19; padding: 2px 6px 4px; pointer-events: auto; text-align: right;
   font: 11px Verdana, sans-serif; color: #ffe9a8; text-shadow: 1px 1px 0 #000, 0 0 3px #000; }
 #cko .ko { display: flex; align-items: center; justify-content: flex-end; }
-#cko .kd { width: 30px; height: 50px; margin-right: -3px; background: #fff; -webkit-mask: var(--d) no-repeat 0 0 / 56px 56px; mask: var(--d) no-repeat 0 0 / 56px 56px; }
-#cko .kn { display: flex; filter: drop-shadow(0 0 1px #2a2cff) drop-shadow(0 0 2px #3b30ff) drop-shadow(0 0 3px #5a3cff); transform-origin: 100% 60%; }
+#cko .kn { display: flex; align-items: center; transform-origin: 100% 60%; }
+#cko .kn img { height: 48px; margin-left: -8px; }
+#cko .kn img.z { height: 52px; margin-left: -2px; }
 #cko .kn.pop { animation: kopop .35s ease-out; }
-@keyframes kopop { 0% { transform: scale(1.8); opacity: .3; } 100% { transform: scale(1); opacity: 1; } }
-#cko .ko img.kl { height: 44px; margin-left: 6px; }
-#cko .row { line-height: 15px; } #cko .row b { color: #fff; font-weight: normal; margin-left: 6px; }
+@keyframes kopop { 0% { transform: scale(1.7); opacity: .4; } 100% { transform: scale(1); opacity: 1; } }
 #cadmin { position: fixed; left: 10px; top: 10px; z-index: 30; width: auto; margin: 0; padding: 5px 12px; font-size: 13px; display: none; }
 `;
 
@@ -182,10 +181,10 @@ export class ClassicBar {
     if (!n || this.koHidden) { el.style.display = 'none'; return; }
     el.style.display = 'block';
     el.title = `${this.lastKill} : ${n} tué${n > 1 ? 's' : ''} cette session`;
-    // Ressources d'origine du compteur (ani/Common.Ani : [Num] chiffres blancs, [Ko] logo), liseré bleu-violet
-    // et zoom à chaque mort comme le compteur du client (ZoomInImgString).
-    const digits = String(n).split('').map((d) => `<span class="kd" style="--d:url(${U('num/' + d)})"></span>`).join('');
-    el.innerHTML = `<div class="ko"><div class="kn pop">${digits}</div><img class="kl" src="${U('ko')}" alt="Ko"></div>`;
+    // Compteur d'origine (c3/effect/CountB|P|R) : chiffres puis « 斩 ». Couleur selon le total : bleu, rose, rouge.
+    const c = n >= 500 ? 'r' : n >= 100 ? 'p' : 'b';
+    const digits = String(n).split('').map((d) => `<img src="${U('count/' + c + d)}" alt="">`).join('');
+    el.innerHTML = `<div class="kn pop">${digits}<img class="z" src="${U('count/' + c + 'z')}" alt="Ko"></div>`;
   }
 
   win(key, title) {

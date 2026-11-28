@@ -45,6 +45,15 @@ for d in range(10):
     n += save(f'data/pic/Num/{d}.dds', f'num/{d}')
 n += save('data/pic/ko/ko.dds', 'ko')
 
+# Compteur Ko d'origine (c3/effect/CountB|CountP|CountR) : chiffres bleus, roses, rouges et le caractère « 斩 » (Z).
+os.makedirs(os.path.join(out, 'count'), exist_ok=True)
+for folder, tag in (('CountB', 'b'), ('CountP', 'p'), ('CountR', 'r')):
+    for d in [str(i) for i in range(10)] + ['Z']:
+        data = client.read(f'c3/effect/{folder}/Count{folder[-1]}{d}.dds')
+        if data:
+            Image.open(io.BytesIO(data)).convert('RGBA').save(os.path.join(out, 'count', f'{tag}{d.lower()}.webp'), lossless=True)
+            n += 1
+
 # Chiffres de dégâts d'origine (3DEffect.ini « upnumeber » rouges = subis, « downnumber » bleus = infligés),
 # recadrés sur le chiffre : ui/dmg/r<n>.webp et ui/dmg/b<n>.webp.
 fx3d = parse_ini(client.read('ini/3DEffect.ini'))
