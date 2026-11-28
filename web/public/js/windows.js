@@ -245,13 +245,14 @@ export class Windows {
     const side = document.createElement('div');
     side.id = 'cside';
     side.innerHTML = `<button data-w="mall">🛒 Boutique CPs</button><button data-w="vip">★ VIP</button>
-      <button data-w="craft">⚒ Forge</button><button data-w="imp">✦ Amélioration</button>`;
+      <button data-w="craft">⚒ Forge</button><button data-w="imp">✦ Amélioration</button><button data-w="hunt">⚔ Chasse auto</button>`;
     side.onclick = (e) => {
       const w = e.target.closest('button')?.dataset.w;
       if (w === 'mall') this.openMall();
       if (w === 'vip') { this.renderVip(); this.open('cw-vip'); }
       if (w === 'craft') { this.open('cw-craft'); this.renderCraft(); this.ui.toggleInventory(true); }
       if (w === 'imp') { this.open('cw-imp'); this.renderImp(); this.ui.toggleInventory(true); }
+      if (w === 'hunt') { if (this.isOpen('cw-hunt')) this.close('cw-hunt'); else { this.open('cw-hunt'); this.hunt?.sync(); } }
     };
     document.body.append(side);
   }
@@ -262,6 +263,15 @@ export class Windows {
     const mm = document.getElementById('minimap');
     const place = () => { side.style.top = `${mm.getBoundingClientRect().bottom + 8}px`; };
     place(); new ResizeObserver(place).observe(mm);
+  }
+
+  addHunt(hunt) {
+    this.hunt = hunt;
+    hunt.panel((id, html) => this.frame(id, html));
+    addEventListener('keydown', (e) => {
+      if (document.activeElement?.tagName === 'INPUT' || document.activeElement?.tagName === 'SELECT') return;
+      if (e.key === 'h' || e.key === 'H') hunt.toggle();
+    });
   }
 
   toggleOptions() {

@@ -81,4 +81,10 @@ patch("Packets/MsgAllot.cs", [
      "                user.Spirit = (ushort) (user.Spirit + Soul);\n                user.AttributePoints = (ushort) (user.AttributePoints - Soul);\n"),
 ])
 
+# Serveur privé : pas de captcha anti-robot après ~5 000 monstres (gênant avec la chasse automatique).
+patch("States/Character.cs", [
+    ("                    && m_KillsToCaptcha > 5000 + await Kernel.NextAsync(1500)\n",
+     "                    && Rates.Get(\"CAPTCHA\") > 1 && m_KillsToCaptcha > 5000 + await Kernel.NextAsync(1500)\n"),
+])
+
 print("patch_server : OK")

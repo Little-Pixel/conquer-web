@@ -6,6 +6,7 @@ import { AdminPanel } from './admin.js';
 import { ClassicBar } from './classic.js';
 import { Windows } from './windows.js';
 import { Effects } from './effects.js';
+import { AutoHunt } from './autohunt.js';
 import * as P from './packets.js';
 import { Sound } from './sound.js';
 import { MapView } from './mapview.js';
@@ -461,6 +462,15 @@ function talkTo(npc) {
   });
 }
 
+function walkTo(cell) {
+  const hero = state.hero;
+  const start = hero.step ? hero.step.to : hero.cell;
+  const path = findPath(mapView, start, cell, 80);
+  if (!path) return;
+  hero.steps.length = 0;
+  for (const c of path) hero.queueMove(c, { run: !state.walkMode && path.length > 2 });
+}
+
 function pickUp(item) {
   approach({ cell: [item.x, item.y] }, 0, () => {
     state.conn.send(msgMapItem({ id: item.id, x: item.x, y: item.y }));
@@ -592,6 +602,12 @@ async function enterWorld(mapId, x, y, direction) {
           else { ui.selectSkill(type); chat('Compétence XP prête : clic droit sur une cible.', 'sys'); }
         },
       });
+      // Chasse automatique : panneau dans les fenêtres classiques, bouton latéral et touche H.
+      state.hunt = new AutoHunt({
+        state, chat, attack, castSkill, pickUp, walkTo,
+        useItem: (it) => state.ui.onUse(it, 0),
+      });
+      state.windows.addHunt(state.hunt);
       applyOptions(state.windows.opts);
       const setStatus = ui.setStatus.bind(ui);
       ui.setStatus = (u) => {
@@ -700,6 +716,7 @@ canvas.addEventListener('mousedown', (e) => {
   if (ent?.kind === 'monster') { attack(ent); return; }
   if (ent?.kind === 'npc') { talkTo(ent); return; }
   state.attackTarget = 0;
+  state.hunt?.stop('Chasse automatique arrêtée (déplacement manuel).');
   hero.onArrive = checkPortal;
   if (!mapView.walkable(...target)) return;
   hero.steps.length = 0;                           // drop queued steps, finish the current one
