@@ -162,6 +162,7 @@ async function spawn(p, kind) {
 async function onPacket(p) {
   switch (p.type) {
     case T.MsgTalk:
+      state.npcWait = null;
       if (p.channel === 2100 || p.channel === 2101) {
         if (p.message === 'NEW_ROLE') { show('create'); $('cname').focus(); }
         else if (p.message === 'ANSWER_OK' && p.channel === 2100) await connect(state.account, state.password);
@@ -180,6 +181,7 @@ async function onPacket(p) {
       state.conn.send(msgAction({ id: p.id, action: Action.LoginSpawn }));
       break;
     case T.MsgItemInfo:
+      state.npcWait = null;
       state.ui?.setItem(p) ?? (state.pendingItems ??= []).push(p);
       syncEquipment();
       break;
@@ -228,6 +230,7 @@ async function onPacket(p) {
       state.ui?.setSkill(p.magic, p.level, p.exp) ?? (state.pendingSkills ??= []).push(p);
       break;
     case T.MsgTaskDialog:
+      state.npcWait = null;
       state.ui?.dialogPacket(p);
       break;
     case T.MsgAction:
@@ -535,8 +538,15 @@ function talkTo(npc) {
   approach(npc, 3, () => {
     faceTo(state.hero, npc.id);
     if (npc.npcType === 3) { state.conn.send(msgNpc(npc.id)); setTimeout(() => state.windows?.openWarehouse(npc), 300); return; }
-    if (goods) state.ui.openShop(npc, goods);
-    else state.conn.send(msgNpc(npc.id));
+    if (goods) return state.ui.openShop(npc, goods);
+    state.conn.send(msgNpc(npc.id));
+    // Certains PNJ (objets de quête, rosée, montures…) ne répondent rien hors contexte : on le dit.
+    const wait = state.npcWait = { id: npc.id };
+    setTimeout(() => {
+      if (state.npcWait !== wait) return;
+      state.npcWait = null;
+      chat(`${npc.name ?? 'Ce PNJ'} : rien ne se passe${[30, 32].includes(npc.npcType) ? ' (fenêtre des montures pas encore gérée)' : ' (il faut sans doute une quête ou un objet précis)'}.`, 'sys');
+    }, 1500);
   });
 }
 
