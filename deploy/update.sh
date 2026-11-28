@@ -4,6 +4,10 @@
 # Ne touche ni à la base de données (personnages, objets) ni à /opt/conquer/rates.conf.
 set -euo pipefail
 [ "$(id -u)" = 0 ] || exec sudo "$0" "$@"
+# Une seule mise à jour à la fois (manuelle ou automatique toutes les 5 minutes) : deux compilations en même temps
+# se marchent dessus (« file is being used by another process »).
+exec 9>/run/conquer-update.lock
+flock -n 9 || { echo "Une mise à jour est déjà en cours (sans doute l'automatique) : attends quelques minutes puis regarde /var/log/conquer-update.log."; exit 0; }
 
 APP=/opt/conquer
 SRC=/opt/conquer-repo

@@ -6,4 +6,4 @@ SRC=/opt/conquer-repo
 git -C "$SRC" fetch -q origin main
 # Rien de neuf ET la dernière mise à jour est allée au bout : rien à faire (sinon on réessaie).
 [ "$(cat /opt/conquer/.deployed 2>/dev/null)" = "$(git -C "$SRC" rev-parse origin/main)" ] && exit 0
-exec flock -n /run/conquer-update.lock /usr/local/bin/conquer-update
+exec /usr/local/bin/conquer-update   # le verrou est pris par conquer-update lui-même
