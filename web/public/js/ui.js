@@ -71,7 +71,8 @@ export class UI {
     this.dialog = null;
     $('inv-btn').onclick = () => this.toggleInventory();
     $('inv-close').onclick = () => this.toggleInventory(false);
-    $('revive-btn').onclick = () => this.onRevive();
+    $('revive-btn').onclick = () => this.onRevive(false);
+    $('revive-here').onclick = () => this.onRevive(true);
     addEventListener('keydown', (e) => {
       if (document.activeElement?.tagName === 'INPUT') return;
       if (e.key === 'i' || e.key === 'I') this.toggleInventory();
@@ -348,5 +349,21 @@ export class UI {
     });
   }
 
-  setDead(dead) { $('revive').style.display = dead ? 'flex' : 'none'; }
+  /** Mort : fantôme libre de ses mouvements, résurrection après 20 s ; « ici » seulement sous bénédiction (Praying Stone). */
+  setDead(dead, blessed = false) {
+    clearInterval(this.reviveTimer);
+    $('revive').style.display = dead ? 'block' : 'none';
+    if (!dead) { this.deadAt = 0; return; }
+    this.deadAt ||= Date.now();
+    const city = $('revive-btn'), here = $('revive-here'), sub = $('revive-sub');
+    here.style.display = blessed ? '' : 'none';
+    const tick = () => {
+      const left = Math.ceil(20 - (Date.now() - this.deadAt) / 1000);
+      city.disabled = here.disabled = left > 0;
+      sub.textContent = left > 0 ? `Vous errez en fantôme… résurrection possible dans ${left} s`
+        : blessed ? 'Béni des cieux : vous pouvez ressusciter sur place.' : 'Vous pouvez ressusciter (retour au point de sauvegarde).';
+      if (left <= 0) clearInterval(this.reviveTimer);
+    };
+    tick(); this.reviveTimer = setInterval(tick, 250);
+  }
 }

@@ -87,4 +87,19 @@ patch("States/Character.cs", [
      "                    && Rates.Get(\"CAPTCHA\") > 1 && m_KillsToCaptcha > 5000 + await Kernel.NextAsync(1500)\n"),
 ])
 
+
+# Mode Capture par défaut (comme le client d'origine) : un clic raté sur un garde ou un joueur ne fait plus passer en rouge.
+patch("States/Character.cs", [
+    ("        public PkModeType PkMode { get; set; }\n",
+     "        public PkModeType PkMode { get; set; } = PkModeType.Capture;\n"),
+])
+# Mort : fantôme après 4 s (déjà géré), résurrection possible seulement après 20 s comme sur le jeu d'origine.
+patch("States/Character.cs", [
+    ("            m_ghost.Startup(4);\n",
+     "            m_ghost.Startup(4);\n            m_tRevive.Startup(20);\n"),
+    # Le statut GHOST est posé dès la mort, donc « !IsGhost() » empêchait toujours la transformation en fantôme.
+    ("                if (!IsAlive && !IsGhost() && m_ghost.IsActive() && m_ghost.IsTimeOut(4))\n",
+     "                if (!IsAlive && m_ghost.IsActive() && m_ghost.IsTimeOut(4))\n"),
+])
+
 print("patch_server : OK")

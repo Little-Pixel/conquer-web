@@ -99,7 +99,7 @@ export class AutoHunt {
     if (!this.on) return;
     const { state } = this.api, h = state.hero, u = state.user, now = performance.now();
     if (!h || !u) return this.stop();
-    if (h.dead) return this.stop('Chasse automatique arrêtée : tu es mort.');
+    if (h.dead || h.ghost) return this.stop('Chasse automatique arrêtée : tu es mort.');
     if (state.mapId !== this.map) return this.stop('Chasse automatique arrêtée : changement de carte.');
 
     // 1. Potions (les plus efficaces d'abord), au plus une par seconde.

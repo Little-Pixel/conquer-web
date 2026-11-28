@@ -137,7 +137,7 @@ export class Touch {
 
   action() {
     const { state } = this.api, h = state.hero;
-    if (!h || h.dead) return;
+    if (!h || h.dead || h.ghost) return;
     const dist = (c) => Math.max(Math.abs(c[0] - h.cell[0]), Math.abs(c[1] - h.cell[1]));
     const loot = [...state.ground.values()].find((g) => dist([g.x, g.y]) <= 1);
     if (loot) return this.api.pickUp(loot);

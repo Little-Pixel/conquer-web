@@ -71,7 +71,7 @@ export class ClassicBar {
   constructor({ ui, data, onPk, onWalk, onToggleMap, onSound, chat, onChar, onXpSkill, onHotSkill, onOptions }) {
     Object.assign(this, { ui, data, onPk, onWalk, onToggleMap, onSound, chat, onChar, onXpSkill, onHotSkill, onOptions });
     this.kills = new Map();     // nom du monstre → nombre tué
-    this.pk = 1;
+    this.pk = 3;
     this.walk = false;
     const style = document.createElement('style'); style.textContent = CSS; document.head.append(style);
 

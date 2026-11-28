@@ -392,7 +392,7 @@ function onInteract(p) {
     const t = actorById(p.target);
     if (p.sender === state.user?.id && t?.kind === 'monster') killOrb(t);
     if (t) t.die();
-    if (p.target === state.user?.id) { state.ui?.setDead(true); chat('Vous avez été vaincu.', 'sys'); }
+    if (p.target === state.user?.id) { state.ui?.setDead(true, isBlessed()); chat('Vous avez été vaincu.', 'sys'); }
     if (state.attackTarget === p.target) state.attackTarget = 0;
   }
 }
@@ -414,8 +414,17 @@ function onAttributes(p) {
       const tf = Math.floor(v / 1e7);
       u.mesh = v % 1e7;
       if (tf && tf !== 98 && tf !== 99 && !state.hero?.transform) chat('Transformation !', 'sys');
-      state.hero?.setTransform(tf);
+      const hero = state.hero;
+      if (hero && (tf === 98 || tf === 99)) {          // fantôme : il peut errer, pas attaquer
+        hero.ghost = true;
+        hero.setTransform(tf).then(() => hero.ghost && hero.revive());
+        chat('Vous êtes un fantôme : vous pouvez vous déplacer en attendant de ressusciter.', 'sys');
+      } else {
+        if (hero && !tf) hero.ghost = false;
+        hero?.setTransform(tf);
+      }
     }
+    else if (type === Attr.HeavensBlessing) u.blessUntil = Date.now() + v * 1000;
     else if (type === Attr.MaxHp) u.maxHp = v;
     else if (type === Attr.Mp) { u.mp = v; if (v > u.maxMp) u.maxMp = v; }
     else if (type === Attr.MaxMp) u.maxMp = v;
@@ -442,8 +451,9 @@ function onAttributes(p) {
     else if (type === Attr.VipLevel) u.vip = v;
   }
   if (state.hero) {
-    if (u.hp <= 0 && !state.hero.dead) { state.hero.die(); state.ui?.setDead(true); }
-    else if (u.hp > 0 && state.hero.dead) { state.hero.revive(); state.ui?.setDead(false); }
+    const h = state.hero;
+    if (u.hp <= 0 && !h.dead && !h.ghost) { h.die(); state.ui?.setDead(true, isBlessed()); }
+    else if (u.hp > 0 && (h.dead || h.ghost)) { h.ghost = false; h.revive(); state.ui?.setDead(false); }
   }
   state.ui?.setStatus(u);
 }
@@ -484,6 +494,7 @@ function approach(target, range, then) {
 }
 
 function attack(target) {
+  if (state.hero?.ghost) return;
   state.attackTarget = target.id;
   approach(target, attackRange(), () => {
     const bow = attackRange() > 1;
@@ -493,6 +504,7 @@ function attack(target) {
 }
 
 function castSkill(type, target, cell) {
+  if (state.hero?.ghost) return;
   const m = state.data.magic[type];
   const range = Math.max(1, m?.range ?? 8);
   const go = () => {
@@ -533,7 +545,10 @@ function startIntone(type, level, ms) {
   }, 80);
 }
 
+function isBlessed() { return (state.user?.blessUntil ?? 0) > Date.now(); }
+
 function talkTo(npc) {
+  if (state.hero?.ghost) return;
   const goods = state.data.shops[npc.id];
   approach(npc, 3, () => {
     faceTo(state.hero, npc.id);
@@ -652,7 +667,7 @@ async function enterWorld(mapId, x, y, direction) {
       onUnequip: (it, pos) => state.conn.send(msgItem({ id: it.uid, command: pos, action: ItemAction.EquipmentRemove })),
       onSkill: (type) => castSkill(type, state.hero),
       onAnswer: (option, text) => state.conn.send(msgDialogAnswer({ option, text })),
-      onRevive: () => state.conn.send(msgAction({ id: state.user.id, action: Action.CharacterRevive })),
+      onRevive: (here) => state.conn.send(msgAction({ id: state.user.id, action: Action.CharacterRevive, command: here ? 1 : 0 })),
       onBuy: (npc, type) => {
         const d = state.data.items[type] ?? {}, cpShop = (state.data.shops[npc] ?? []).some(([g, m]) => g === type && m === 1);
         if (cpShop && (state.user.cps ?? 0) < (d.cp ?? 0)) { chat(`Il faut ${d.cp} CPs pour ${d.n} (tu en as ${state.user.cps ?? 0}).`, 'err'); return; }
