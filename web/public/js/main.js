@@ -7,6 +7,7 @@ import { ClassicBar } from './classic.js';
 import { Windows } from './windows.js';
 import { Effects } from './effects.js';
 import { AutoHunt } from './autohunt.js';
+import { Touch } from './touch.js';
 import * as P from './packets.js';
 import { Sound } from './sound.js';
 import { MapView } from './mapview.js';
@@ -608,6 +609,12 @@ async function enterWorld(mapId, x, y, direction) {
         useItem: (it) => state.ui.onUse(it, 0),
       });
       state.windows.addHunt(state.hunt);
+      state.touch = new Touch({
+        state, canvas, ui, classic: state.classic, windows: state.windows, hunt: state.hunt, chat,
+        attack, talkTo, pickUp, castSkill,
+        zoomBy: (k) => { zoom = Math.min(2, Math.max(0.5, zoom * k)); },
+        toggleMap: () => $('mini-big').click(),
+      });
       applyOptions(state.windows.opts);
       const setStatus = ui.setStatus.bind(ui);
       ui.setStatus = (u) => {
