@@ -15,7 +15,7 @@ export const Interact = { Attack: 2, Kill: 14, MagicAttack: 24, Shoot: 28 };
 export const ItemAction = { ShopPurchase: 1, ShopSell: 2, InventoryRemove: 3, InventoryEquip: 4, EquipmentWear: 5, EquipmentRemove: 6,
   BankQuery: 9, BankDeposit: 10, BankWithdraw: 11, Repair: 14, RepairAll: 15, Improve: 19, LevelUp: 20 };
 export const Dialog = { Dialog: 1, Option: 2, Input: 3, Avatar: 4, Finish: 100, Answer: 101 };
-export const Attr = { Hp: 0, MaxHp: 1, Mp: 2, MaxMp: 3, Money: 4, Exp: 5, PkPoints: 6, Stamina: 8, Points: 10, Level: 12, Spirit: 13, Vitality: 14, Strength: 15, Agility: 16, StatusFlag: 25, XpCircle: 27, Cps: 29, VipLevel: 39 };
+export const Attr = { Hp: 0, MaxHp: 1, Mp: 2, MaxMp: 3, Money: 4, Exp: 5, PkPoints: 6, Stamina: 8, Points: 10, Level: 12, Spirit: 13, Vitality: 14, Strength: 15, Agility: 16, Mesh: 11, StatusFlag: 25, XpCircle: 27, Cps: 29, VipLevel: 39 };
 
 const enc = new TextEncoder();
 const dec = new TextDecoder('latin1');

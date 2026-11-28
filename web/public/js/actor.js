@@ -243,6 +243,16 @@ export class Actor {
     return [a[0], a[1], a[2], this.direction, a[3][track], attAt];
   }
 
+  /** Transformation (WaterElf, NightDevil, Golem… et fantôme 98/99 à la mort) : modèle de monstre à la place du joueur. */
+  async setTransform(lookface) {
+    lookface = lookface || 0;
+    if ((this.transform ?? 0) === lookface) return;
+    const back = this.lookArgs;
+    this.transform = lookface;
+    if (lookface) { const keep = back; await this.setMonsterLook(lookface); this.lookArgs = keep; this.look = 0; }
+    else if (back) await this.setPlayerLook(back);
+  }
+
   /** Effets d'état (ini/statuseffect.ini) selon le drapeau d'état du serveur : bouclier, poison, Superman, Cyclone… */
   setStatus(flags) {
     const cat = this.cat.fx;
@@ -253,6 +263,8 @@ export class Actor {
     this.intensified = ((f >> 28n) & 1n) === 1n; // INTENSIFY (29)
     if (!cat?.status) return;
     for (const [bit, name] of Object.entries(cat.status)) if ((f >> BigInt(bit)) & 1n) want.add(name);
+    // Le serveur pose Superman sur l'état 13 (bit 12) alors que le client l'attend au bit 18 : même effet.
+    if ((f >> 12n) & 1n && cat.effects.supersoldier) want.add('supersoldier');
     // Intensify n'a pas d'effet dans statuseffect.ini : on garde l'effet de concentration de l'archer tant qu'il dure.
     if (this.intensified && cat.effects['zf2-e058']) want.add('zf2-e058');
     this.statusFx ??= new Map();

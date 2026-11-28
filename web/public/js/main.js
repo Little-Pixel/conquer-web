@@ -134,6 +134,7 @@ async function spawn(p, kind) {
     if (d > 2) a.teleport(p.x, p.y);
     if (kind === 'monster') { a.setHp(p.monsterLife); if (a.dead && p.monsterLife > 0) a.revive(); }
     if (p.status != null) a.setStatus(p.status);
+    if (kind === 'player') a.setTransform(Math.floor((p.mesh ?? 0) / 1e7));
     return;
   }
   a = new Actor(state.catalogs, {
@@ -144,7 +145,10 @@ async function spawn(p, kind) {
   state.entities.set(p.id, a);
   scene.add(a.group);
   try {
-    if (kind === 'player') await a.setPlayerLook({ lookface: p.mesh % 10000, hair: p.hair, helmet: p.helmet, armor: p.armor, garment: p.garment, right: p.right, left: p.left });
+    if (kind === 'player') {
+      await a.setPlayerLook({ lookface: p.mesh % 10000, hair: p.hair, helmet: p.helmet, armor: p.armor, garment: p.garment, right: p.right, left: p.left });
+      if (p.mesh >= 1e7) await a.setTransform(Math.floor(p.mesh / 1e7));
+    }
     else if (kind === 'monster') {
       a.setHp(p.monsterLife, state.data?.monsters[p.name]?.life);
       await a.setMonsterLook(p.mesh % 10000);
@@ -395,6 +399,7 @@ function onAttributes(p) {
     const a = state.entities.get(p.id);
     for (const [type, v] of p.attrs) {
       if (type === Attr.Hp && a) a.setHp(v);
+      else if (type === Attr.Mesh && a && a.kind === 'player') a.setTransform(Math.floor(v / 1e7));
       else if (type === Attr.StatusFlag && a) a.setStatus(v);
     }
     return;
@@ -402,6 +407,12 @@ function onAttributes(p) {
   const u = state.user;
   for (const [type, v] of p.attrs) {
     if (type === Attr.Hp) { u.hp = v; if (v > u.maxHp) u.maxHp = v; }
+    else if (type === Attr.Mesh) {
+      const tf = Math.floor(v / 1e7);
+      u.mesh = v % 1e7;
+      if (tf && tf !== 98 && tf !== 99 && !state.hero?.transform) chat('Transformation !', 'sys');
+      state.hero?.setTransform(tf);
+    }
     else if (type === Attr.MaxHp) u.maxHp = v;
     else if (type === Attr.Mp) { u.mp = v; if (v > u.maxMp) u.maxMp = v; }
     else if (type === Attr.MaxMp) u.maxMp = v;
@@ -486,7 +497,7 @@ function castSkill(type, target, cell) {
     if (target && target !== state.hero) faceTo(state.hero, target.id);   // pas de changement de direction sur soi : il interrompt l'incantation
     state.conn.send(msgInteract({ sender: state.user.id, target: target?.id ?? 0, x, y, action: Interact.MagicAttack, magic: type }));
     const lv = state.ui.skills.get(type)?.level ?? 0, intone = m?.intone?.[Math.min(lv, m.intone.length - 1)];
-    if (intone) startIntone(type, lv, intone);
+    if (intone >= 1000) startIntone(type, lv, intone);   // incantations courtes (Thunder 0,2 s…) : pas de jauge
   };
   if (target && target !== state.hero) approach(target, range, go); else go();
 }
@@ -579,7 +590,9 @@ function refreshHeroLook() {
     if (!state.hero || !state.user) return;
     const e = state.equip;
     try {
-      await state.hero.setPlayerLook({ lookface: state.user.mesh % 10000, hair: state.user.hair, helmet: e[1], armor: e[3], right: e[4], left: e[5], garment: e[9] });
+      const look = { lookface: state.user.mesh % 10000, hair: state.user.hair, helmet: e[1], armor: e[3], right: e[4], left: e[5], garment: e[9] };
+      if (state.hero.transform) { state.hero.lookArgs = look; return; }   // transformé : l'équipement reviendra à la fin
+      await state.hero.setPlayerLook(look);
       state.windows?.renderChar();
     } catch (err) { console.warn('équipement', err.message); }
   }, 200);
