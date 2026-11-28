@@ -60,6 +60,7 @@ export class Social {
       !inTeam && ['join', 'Demander à rejoindre son équipe'],
       ['trade', 'Proposer un échange'],
       !isFriend && ['friend', 'Ajouter en ami'],
+      ...(this.api.extraMenu?.(actor) ?? []),
       ['whisper', 'Chuchoter'],
     ].filter(Boolean);
     this.menu.innerHTML = items.map(([k, t]) => `<div class="${k === 't' ? 't' : ''}" data-k="${k}">${t}</div>`).join('');
@@ -76,6 +77,7 @@ export class Social {
       if (k === 'trade') this.send(msgTrade({ action: Trade.Apply, data: actor.id }));
       if (k === 'friend') this.send(msgFriend({ action: Friend.Request, id: actor.id, name: actor.name }));
       if (k === 'whisper') this.api.whisper(actor.name);
+      if (k[0] === 'g') this.api.extraAction?.(k, actor);
     };
   }
 

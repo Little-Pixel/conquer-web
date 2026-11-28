@@ -40,6 +40,7 @@ export class MapView {
       this.surface = new Uint8Array(await new Response(new Blob([rs]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
     }
     this.group.clear();
+    this.dynamic = null;
     this.ground = new Map();   // tile index -> mesh (lazy)
     this.sprites = m.sprites.map((s) => ({ ...s, mesh: null }));
     return m;
@@ -77,6 +78,32 @@ export class MapView {
     mesh.frustumCulled = false;
     this.group.add(mesh);
     return mesh;
+  }
+
+  /** PNJ de décor (portes de la GuildArea…) : sprites posés sur la carte et cases bloquées tant qu'il est là. */
+  addDynamic(id, doc, cx, cy) {
+    this.removeDynamic(id);
+    const m = this.data; if (!m) return;
+    const [px, py] = this.project(cx, cy);
+    for (const s of doc.sprites) this.sprites.push({ ...s, x: px + s.x, y: py + s.y, d: cx + cy + s.d, mesh: null, dyn: id });
+    const blocked = [];
+    for (const [dx, dy] of doc.cells) {
+      const x = cx + dx, y = cy + dy;
+      if (x >= 0 && y >= 0 && x < m.width && y < m.height) { const i = y * m.width + x; blocked.push([i, this.access[i]]); this.access[i] = 1; }
+    }
+    (this.dynamic ??= new Map()).set(id, blocked);
+  }
+
+  removeDynamic(id) {
+    const blocked = this.dynamic?.get(id);
+    if (!blocked) return;
+    for (const [i, v] of blocked) this.access[i] = v;
+    this.dynamic.delete(id);
+    this.sprites = this.sprites.filter((s) => {
+      if (s.dyn !== id) return true;
+      if (s.mesh) { this.group.remove(s.mesh); s.mesh.material.dispose(); }
+      return false;
+    });
   }
 
   /** Create meshes for whatever is inside the visible rectangle (world pixels). */

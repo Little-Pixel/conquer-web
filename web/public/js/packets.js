@@ -4,6 +4,7 @@ export const T = {
   MsgAllot: 1024, MsgMapItem: 1101, MsgPackage: 1102, MsgDataArray: 2036, MsgMagicInfo: 1103, MsgMagicEffect: 1105, MsgNpcInfoEx: 1109, MsgNpcInfo: 2030, MsgNpc: 2031, MsgTaskDialog: 2032, MsgWalk: 10005,
   MsgAction: 10010, MsgPlayer: 10014, MsgUserAttrib: 10017,
   MsgFriend: 1019, MsgTeam: 1023, MsgTeamMember: 1026, MsgTrade: 1056,
+  MsgName: 1015, MsgSynAttr: 1106, MsgSyndicate: 1107, MsgSynMemberList: 2102,
 };
 
 export const Action = {
@@ -124,6 +125,31 @@ export function msgFriend({ action, id, name = '' }) {
 }
 const fixedStr = (u8, o, n) => new TextDecoder('latin1').decode(u8.subarray(o, o + n)).replace(/\0.*$/s, '');
 
+
+/* ---- guildes */
+export const Syn = { Join: 1, Invite: 2, Quit: 3, Query: 6, Donate: 11, Refresh: 12, DonateCps: 20, Bulletin: 27 };
+const strList = (list) => { const bs = list.map((x) => enc.encode(x).subarray(0, 250)); return { bs, n: 1 + bs.reduce((k, b) => k + 1 + b.length, 0) }; };
+const putStrs = (u8, o, bs) => { u8[o++] = bs.length; for (const b of bs) { u8[o++] = b.length; u8.set(b, o); o += b.length; } };
+export function msgSyndicate({ mode, id = 0, strings = [] }) {
+  const { bs, n } = strList(strings);
+  const p = packet(T.MsgSyndicate, 24 + n);
+  p.v.setUint32(4, mode, true); p.v.setUint32(8, id, true);
+  putStrs(p.u8, 24, bs);
+  return p.buf;
+}
+export function msgName({ id, action, strings = [] }) {
+  const { bs, n } = strList(strings);
+  const p = packet(T.MsgName, 9 + n);
+  p.v.setUint32(4, id, true); p.u8[8] = action;
+  putStrs(p.u8, 9, bs);
+  return p.buf;
+}
+export function msgSynMembers(index = 0) {
+  const p = packet(T.MsgSynMemberList, 16);
+  p.v.setUint32(8, index, true);
+  return p.buf;
+}
+
 export function msgNpc(id) {
   const p = packet(T.MsgNpc, 16);
   p.v.setUint32(4, id, true);
@@ -223,6 +249,19 @@ export function parse(buf) {
   const v = new DataView(buf), u8 = new Uint8Array(buf);
   const type = v.getUint16(2, true);
   switch (type) {
+    case T.MsgName:
+      return { type, id: v.getUint32(4, true), action: u8[8], strings: strings(u8, 9) };
+    case T.MsgSyndicate:
+      return { type, mode: v.getUint32(4, true), id: v.getUint32(8, true), strings: u8.length > 25 ? strings(u8, 24) : [] };
+    case T.MsgSynAttr:
+      return { type, id: v.getUint32(4, true), donation: v.getInt32(8, true), funds: Number(v.getBigInt64(12, true)), cps: v.getUint32(20, true),
+        members: v.getInt32(24, true), rank: v.getUint32(28, true), leader: fixedStr(u8, 32, 16), level: u8.length > 60 ? u8[60] : 0 };
+    case T.MsgSynMemberList: {
+      const members = [];
+      for (let i = 0, o = 16; i < v.getInt32(12, true) && o + 48 <= u8.length; i++, o += 48)
+        members.push({ name: fixedStr(u8, o, 16), level: v.getInt32(o + 24, true), rank: v.getUint32(o + 28, true), donation: v.getInt32(o + 36, true), online: v.getInt32(o + 40, true) === 1 });
+      return { type, index: v.getInt32(8, true), members };
+    }
     case T.MsgTeam:
       return { type, action: v.getUint32(4, true), id: v.getUint32(8, true) };
     case T.MsgTeamMember: {
@@ -265,6 +304,7 @@ export function parse(buf) {
         monsterLife: v.getUint16(58, true), monsterLevel: v.getUint16(60, true), hair: v.getUint16(62, true),
         x: v.getUint16(64, true), y: v.getUint16(66, true), direction: u8[68] % 8, pose: u8[69], name,
         status: Number(v.getBigUint64(22, true)),
+        synId: v.getUint32(12, true), synRank: v.getUint16(16, true), mount: v.getUint32(50, true),
       };
     }
     case T.MsgNpcInfo: {
@@ -275,7 +315,8 @@ export function parse(buf) {
     case T.MsgNpcInfoEx: {
       const s = u8.length > 27 ? strings(u8, 26) : [];
       return { type, id: v.getUint32(4, true), x: v.getUint16(16, true), y: v.getUint16(18, true),
-        lookface: v.getUint16(20, true), npcType: v.getUint16(22, true), name: s[0] ?? '' };
+        lookface: v.getUint16(20, true), npcType: v.getUint16(22, true), name: s[0] ?? '',
+        maxLife: v.getUint32(8, true), life: v.getUint32(12, true) };
     }
     case T.MsgWalk:
       return { type, direction: v.getUint32(4, true) % 8, id: v.getUint32(8, true), mode: u8[12] };

@@ -210,6 +210,14 @@ export class Actor {
   }
 
   async setNpcLook(lookface) {
+    // ini/npcex.ini : apparence selon la vie restante (poteau de guerre de guilde…).
+    const ex = this.cat.npcex?.[Math.floor(lookface / 10)];
+    if (ex) {
+      const pct = this.maxHp ? (100 * this.hp) / this.maxHp : 100;
+      lookface = (ex.find(([v]) => pct >= v) ?? ex[ex.length - 1])[1];
+      if (this.exLook === lookface) return;
+      this.exLook = lookface;
+    }
     const def = this.cat.npc[Math.floor(lookface / 10)];
     if (!def) return;
     this.direction = lookface % 10;
@@ -246,6 +254,14 @@ export class Actor {
   }
 
   /** Transformation (WaterElf, NightDevil, Golem… et fantôme 98/99 à la mort) : modèle de monstre à la place du joueur. */
+  /** Nom de guilde au-dessus du nom du joueur (vide = aucune). */
+  setGuild(name) {
+    if (this.guildName === name) return;
+    this.guildName = name;
+    if (this.guildLabel) { this.group.remove(this.guildLabel); this.guildLabel.material.map.dispose(); this.guildLabel.material.dispose(); this.guildLabel = null; }
+    if (name) { this.guildLabel = makeLabel(`[${name}]`, '#9fe39f'); this.group.add(this.guildLabel); }
+  }
+
   /** Monture (état RIDING du serveur) : cheval c3/Mount/801 sous le personnage, animations de cavalier. */
   async setRiding(on) {
     on = !!on && this.kind === 'player';
@@ -438,6 +454,7 @@ export class Actor {
     const oy = oyGround - (this.lift ?? 0) - this.flyLift;
     const order = (this.pos[0] + this.pos[1]) * 10 + 5;
     if (this.label) this.label.position.set(ox, -(oy - this.height - 14), 0);
+    if (this.guildLabel) this.guildLabel.position.set(ox, -(oy - this.height - 30), 0);
     if (this.hpBar) { this.hpBar.position.set(ox, -(oy - this.height - 2), 0); this.hpBar.visible = !this.dead && this.hp < this.maxHp; }
     this.screen = [ox, oy - this.height];
     let action = this.action, start = this.actionStart, hold = false;

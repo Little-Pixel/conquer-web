@@ -362,6 +362,10 @@ def main():
                                  for i in range(int(v.get('partamount', 1) or 1))]
                          for k, v in simple.items() if k.startswith('objidtype') and k[9:].isdigit()}
         cat['objects'] = sorted(id_catalog(client, 'ini/3dobj.ini'))
+        # Apparence des PNJ dynamiques selon leur vie (ini/npcex.ini, ex. poteau de guerre de guilde → cristal).
+        ex = parse_ini(client.read('ini/npcex.ini') or b'')
+        cat['npcex'] = {k[7:]: sorted(([int(v.get(f'var{i}', 0) or 0), int(v.get(f'look{i}', 0) or 0)] for i in range(int(v.get('amount', 0) or 0))), reverse=True)
+                        for k, v in ex.items() if k.startswith('npctype') and k[7:].isdigit()}
         timing = client.read('ini/Action.dat')
         (n,) = struct.unpack_from('<I', timing, 0)
         cat['actionInterval'] = {str(struct.unpack_from('<I', timing, 4 + i * 20 + 4)[0]):

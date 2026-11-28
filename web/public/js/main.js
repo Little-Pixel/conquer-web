@@ -10,6 +10,7 @@ import { Effects } from './effects.js';
 import { AutoHunt } from './autohunt.js';
 import { Touch } from './touch.js';
 import { Social } from './social.js';
+import { Guild } from './guild.js';
 import * as P from './packets.js';
 import { Sound } from './sound.js';
 import { MapView } from './mapview.js';
@@ -100,6 +101,16 @@ function social() {
     send: (buf) => state.conn.send(buf),
     get data() { return state.data; },
     whisper: (name) => { const i = $('chat-input'); i.style.display = 'block'; i.value = `@${name} `; i.focus(); },
+    extraMenu: (actor) => guild().menuItems(actor),
+    extraAction: (k, actor) => guild().menuAction(k, actor),
+  });
+}
+
+function guild() {
+  return state.guild ??= new Guild({
+    state, chat,
+    send: (buf) => state.conn.send(buf),
+    ask: (text, onYes) => social().ask(text, onYes),
   });
 }
 
@@ -144,11 +155,20 @@ function removeEntity(id, force = false) {
   if (a.dead && !force && !a.removing) { a.removing = true; setTimeout(() => removeEntity(id, true), 1600); return; }
   if (a.removing && !force) return;
   scene.remove(a.group);
+  mapView.removeDynamic?.(id);
   a.dispose();
   state.entities.delete(id);
 }
 
 function clearEntities() { for (const id of [...state.entities.keys()]) removeEntity(id, true); clearGround(); }
+
+async function placeTerrainNpc(a, p) {
+  try {
+    const doc = await (await fetch(`/maps/tnpc/${p.lookface}.json`)).json();
+    if (state.entities.get(a.id) === a) mapView.addDynamic(a.id, doc, p.x, p.y);
+  } catch { /* décor indisponible */ }
+  a.ready = true; a.height = 110;
+}
 
 async function spawn(p, kind) {
   let a = state.entities.get(p.id);
@@ -157,7 +177,12 @@ async function spawn(p, kind) {
     if (d > 2) a.teleport(p.x, p.y);
     if (kind === 'monster') { a.setHp(p.monsterLife); if (a.dead && p.monsterLife > 0) a.revive(); }
     if (p.status != null) a.setStatus(p.status);
-    if (kind === 'player') a.setTransform(Math.floor((p.mesh ?? 0) / 1e7));
+    if (kind === 'player') { a.setTransform(Math.floor((p.mesh ?? 0) / 1e7)); a.synRank = p.synRank; guild().tag(a, p.synId); }
+    if (kind === 'npc' && p.maxLife) a.setHp(p.life, p.maxLife);
+    if (kind === 'npc' && p.lookface !== a.lookface) {   // porte ouverte / fermée
+      a.lookface = p.lookface;
+      if (p.npcType === 26) placeTerrainNpc(a, p); else a.setNpcLook(p.lookface);
+    } else if (kind === 'npc' && a.attackable && p.npcType !== 26) a.setNpcLook(p.lookface);   // aspect selon la vie
     return;
   }
   a = new Actor(state.catalogs, {
@@ -165,6 +190,10 @@ async function spawn(p, kind) {
     labelColor: kind === 'monster' ? '#ffd27a' : kind === 'npc' ? '#9fe3ff' : '#ffffff',
   });
   a.npcType = p.npcType;
+  a.lookface = p.lookface;
+  // Poteau de guerre de guilde, portes, cibles d'entraînement : PNJ dynamiques qu'on attaque.
+  if (kind === 'npc' && p.maxLife && [10, 21, 22, 23, 26].includes(p.npcType)) { a.attackable = true; a.setHp(p.life, p.maxLife); }
+  if (kind === 'player') { a.synRank = p.synRank; guild().tag(a, p.synId); }
   state.entities.set(p.id, a);
   scene.add(a.group);
   try {
@@ -176,6 +205,7 @@ async function spawn(p, kind) {
       a.setHp(p.monsterLife, state.data?.monsters[p.name]?.life);
       await a.setMonsterLook(p.mesh % 10000);
     }
+    else if (p.npcType === 26) await placeTerrainNpc(a, p);   // porte de la GuildArea : décor de carte
     else await a.setNpcLook(p.lookface);
     if (p.status != null) a.setStatus(p.status);
   } catch (e) { console.warn('modèle', kind, p.id, e.message); }
@@ -256,6 +286,9 @@ async function onPacket(p) {
       break;
     case T.MsgTeam: case T.MsgTeamMember: case T.MsgTrade: case T.MsgFriend:
       social().onPacket(p);
+      break;
+    case T.MsgName: case T.MsgSynAttr: case T.MsgSyndicate: case T.MsgSynMemberList:
+      guild().onPacket(p);
       break;
     case T.MsgTaskDialog:
       state.npcWait = null;
@@ -532,7 +565,8 @@ function approach(target, range, then) {
 function attack(target) {
   if (state.hero?.ghost) return;
   state.attackTarget = target.id;
-  approach(target, attackRange(), () => {
+  // Poteau et portes occupent plusieurs cases : on frappe depuis le bord (le serveur ajoute leur taille à la portée).
+  approach(target, target.attackable ? Math.max(3, attackRange()) : attackRange(), () => {
     const bow = attackRange() > 1;
     faceTo(state.hero, target.id);
     state.conn.send(msgInteract({ sender: state.user.id, target: target.id, x: target.cell[0], y: target.cell[1], action: bow ? Interact.Shoot : Interact.Attack }));
@@ -770,6 +804,8 @@ async function enterWorld(mapId, x, y, direction) {
         return press(key);
       };
       setInterval(() => state.social?.team.length && state.social.renderTeam(), 1000);
+      state.windows.onGuild = () => guild().toggle();
+      addEventListener('keydown', (e) => { if ((e.key === 'g' || e.key === 'G') && document.activeElement?.tagName !== 'INPUT') guild().toggle(); });
       const renderSkills = ui.renderSkills.bind(ui);
       ui.renderSkills = () => { renderSkills(); state.classic.skills(); state.windows.renderChar(); };
       const renderInv = ui.renderInventory.bind(ui);
@@ -851,7 +887,7 @@ canvas.addEventListener('contextmenu', (e) => {
   const cell = cellAt(e.clientX, e.clientY);
   const ent = pickScreen(e.clientX, e.clientY) ?? pickEntity(cell);
   // Sans compétence active, le clic droit agit comme le clic gauche sur une cible (attaquer / parler).
-  if (!skill) { if (ent?.kind === 'monster') attack(ent); else if (ent?.kind === 'npc') talkTo(ent); return; }
+  if (!skill) { if (ent?.kind === 'monster' || ent?.attackable) attack(ent); else if (ent?.kind === 'npc') talkTo(ent); return; }
   castSkill(skill, ent && ent.kind !== 'npc' ? ent : null, cell);
 });
 
@@ -870,6 +906,7 @@ canvas.addEventListener('mousedown', (e) => {
   const loot = [...state.ground.values()].find((g) => near(g, 0)) ?? (!ent && [...state.ground.values()].find((g) => near(g, 1)));
   if (loot) { pickUp(loot); return; }
   if (ent?.kind === 'monster') { attack(ent); return; }
+  if (ent?.kind === 'npc' && ent.attackable) { attack(ent); return; }
   if (ent?.kind === 'npc') { talkTo(ent); return; }
   if (ent?.kind === 'player' && ent !== hero && !hero.ghost) { social().playerMenu(ent, e.clientX, e.clientY); return; }
   state.attackTarget = 0;
@@ -902,6 +939,12 @@ addEventListener('keydown', (e) => {
   input.style.display = 'none';
   input.blur();
   if (!text) return;
+  // « !texte » : canal de guilde, « #texte » : canal d'équipe.
+  const ch = text[0] === '!' ? 2004 : text[0] === '#' ? 2003 : 0;
+  if (ch && text.length > 1) {
+    state.conn.send(msgTalk({ id: state.user.id, mesh: state.user.mesh, sender: state.user.name, message: text.slice(1).trim(), channel: ch }));
+    return;
+  }
   const w = /^@(\S+)\s+(.+)$/.exec(text);   // « @Nom message » : chuchotement (canal 2001)
   if (w) {
     state.conn.send(msgTalk({ id: state.user.id, mesh: state.user.mesh, sender: state.user.name, recipient: w[1], message: w[2], channel: 2001 }));

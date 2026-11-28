@@ -30,8 +30,10 @@ const pending = new Map();
 function exportC3(kind, id) {
   const key = `${kind}:${id}`;
   if (!pending.has(key)) {
+    // PNJ de décor (portes de la GuildArea…) : export_map.py ; le reste : export_c3.py.
+    const script = kind === 'tnpc' ? path.join(path.dirname(cfg.exporter), 'export_map.py') : cfg.exporter;
     pending.set(key, new Promise((resolve) => {
-      execFile('python3', [cfg.exporter, cfg.clientDir, cfg.staticDir, kind, String(id)], { timeout: 60000 }, (err) => {
+      execFile('python3', [script, cfg.clientDir, cfg.staticDir, kind, String(id)], { timeout: 60000 }, (err) => {
         pending.delete(key);
         resolve(!err);
       });
@@ -74,7 +76,7 @@ const httpServer = http.createServer((req, res) => {
       res.writeHead(200, { 'content-type': MIME[path.extname(file)] ?? 'application/octet-stream', 'cache-control': /\.(js|html|json)$/.test(file) ? 'no-cache' : 'public, max-age=3600' }).end(data);
       return;
     }
-    const m = retry && cfg.clientDir && (rel.match(/^\/c3\/(obj|mot|tex|eff)\/(\d{1,10})\.(json|webp)$/) ?? rel.match(/^\/(icon|mapicon)\/(\d{1,10})\.(webp)$/));
+    const m = retry && cfg.clientDir && (rel.match(/^\/c3\/(obj|mot|tex|eff)\/(\d{1,10})\.(json|webp)$/) ?? rel.match(/^\/(icon|mapicon)\/(\d{1,10})\.(webp)$/) ?? rel.match(/^\/maps\/(tnpc)\/(\d{1,6})\.(json)$/));
     if (m && await exportC3(m[1], m[2])) return serve(false);
     res.writeHead(404).end('not found');
   });

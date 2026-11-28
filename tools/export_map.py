@@ -83,8 +83,9 @@ def export(client, root, out, map_id):
         if ani_path not in ani_cache:
             raw = client.read(ani_path)
             ani_cache[ani_path] = parse_ini(raw) if raw else {}
-        return [f for f in ani_frames(ani_cache[ani_path], section)
-                if f.lower().endswith(('.dds', '.tga', '.bmp'))]
+        # Les décors « de scène » (maisons, murs, poteau…) pointent vers un masque .msk : l'image est le .dds voisin.
+        return [f[:-4] + '.dds' if f.lower().endswith('.msk') else f for f in ani_frames(ani_cache[ani_path], section)
+                if f.lower().endswith(('.dds', '.tga', '.bmp', '.msk'))]
 
     textures = set()
     ground_ani = parse_ini(client.read(pz['ani']))
@@ -170,8 +171,48 @@ def export(client, root, out, map_id):
           f'({missing} illisibles), {len(out_sprites)} sprites')
 
 
+def export_tnpc(client, root, out, lookface):
+    """PNJ « de décor » (ini/terrainnpc.ini : portes, poteau de guerre de guilde…) : sprites relatifs à la case du PNJ
+    et cases bloquées, pour que le client les pose sur la carte à leur apparition."""
+    ini = parse_ini(client.read('ini/terrainnpc.ini') or b'')
+    sec = ini.get(f'npctype{lookface // 10}') or {}
+    scene_path = sec.get(f'dir{lookface % 10}') or sec.get('dir0')
+    raw = client.read(scene_path.replace('\\', '/')) if scene_path else None
+    if not raw:
+        sys.exit(f'PNJ de décor {lookface} introuvable')
+    ani_cache, sprites, cells, textures = {}, [], [], set()
+    for part in parse_scene(raw):
+        if part['ani'] not in ani_cache:
+            r = client.read(part['ani'])
+            ani_cache[part['ani']] = parse_ini(r) if r else {}
+        fr = [f[:-4] + '.dds' if f.lower().endswith('.msk') else f for f in ani_frames(ani_cache[part['ani']], part['section'])
+              if f.lower().endswith(('.dds', '.tga', '.bmp', '.msk'))]
+        x, y = part['sx'], part['sy']
+        if fr:
+            sprites.append(dict(f=fr, x=(x - y) * 32 + part['ox'], y=(x + y) * 16 + part['oy'], d=x + y, i=max(part['interval'], 1)))
+            textures.update(fr)
+        w, h = part['w'], part['h']
+        for cy in range(h):
+            for cx in range(w):
+                if part['cells'][cy * w + cx][0] != 0:
+                    cells.append([x + cx - w, y + cy - h])
+    os.makedirs(os.path.join(out, 'tex'), exist_ok=True)
+    jobs = [(v, os.path.join(out, 'tex', tex_id(v) + '.webp')) for v in sorted(textures)]
+    _init(root)
+    sizes = {v: _convert(j)[1] for v, j in zip(sorted(textures), jobs)}
+    doc = dict(id=lookface, cells=cells, sprites=[dict(f=[tex_id(f) for f in s['f'] if sizes.get(f)], x=round(s['x']), y=round(s['y']),
+               w=sizes[s['f'][0]][0], h=sizes[s['f'][0]][1], d=s['d'], i=s['i']) for s in sprites if sizes.get(s['f'][0])])
+    os.makedirs(os.path.join(out, 'maps', 'tnpc'), exist_ok=True)
+    with open(os.path.join(out, 'maps', 'tnpc', f'{lookface}.json'), 'w') as f:
+        json.dump(doc, f, separators=(',', ':'))
+    print(f'tnpc {lookface}: {len(doc["sprites"])} sprites, {len(cells)} cases')
+
+
 if __name__ == '__main__':
     root, out = sys.argv[1], sys.argv[2]
     client = Client(root)
+    if sys.argv[3] == 'tnpc':
+        export_tnpc(client, root, out, int(sys.argv[4]))
+        sys.exit(0)
     for mid in sys.argv[3:]:
         export(client, root, out, int(mid))
