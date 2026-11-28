@@ -59,6 +59,7 @@ export class AdminPanel {
     el.innerHTML = `
       <div class="bar"><button data-t="give" class="on">Donner</button><button data-t="tp">Téléport</button>
         <button data-t="rates">Taux</button><button class="x" title="Fermer">✕</button></div>
+      <div id="adm-upd" style="font-size:12px;padding:4px 10px;color:#cdbb95"></div>
       <div class="body">
         <div class="tab on" data-t="give">
           <h4>Objet</h4>
@@ -136,7 +137,16 @@ export class AdminPanel {
 
   onJson(msg) { if (msg.op === 'rates') this.showRates(msg); }
 
-  toggle(open = !this.el.classList.contains('open')) { this.el.classList.toggle('open', open); }
+  /** État de la dernière mise à jour du serveur (écrit par conquer-update). */
+  async updateStatus() {
+    try {
+      const u = await (await fetch('/update.json', { cache: 'no-store' })).json();
+      const icon = u.state === 'ok' ? '✔' : u.state === 'encours' ? '…' : '✖';
+      document.getElementById('adm-upd').textContent = `Serveur : ${icon} ${u.state === 'ok' ? 'à jour' : u.state === 'encours' ? 'mise à jour en cours' : 'échec'} (${u.commit}, ${u.at}) — ${u.detail}${u.warnings ? ' · ' + u.warnings : ''}`;
+    } catch { document.getElementById('adm-upd').textContent = 'Serveur : état de mise à jour inconnu (lance sudo conquer-update une fois).'; }
+  }
+
+  toggle(open = !this.el.classList.contains('open')) { this.el.classList.toggle('open', open); if (open) this.updateStatus(); }
 
   say(text) { this.$('adm-msg').textContent = text; }
 

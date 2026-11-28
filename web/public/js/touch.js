@@ -185,7 +185,7 @@ export class Touch {
     const m = Object.assign(document.createElement('div'), { id: 'tmenu' });
     const items = [['inv', '🎒', 'Inventaire'], ['char', '🧍', 'Personnage'], ['equip', '🛡', 'Équipement'], ['skills', '✨', 'Compétences'],
       ['hunt', '🏹', 'Chasse auto'], ['opt', '⚙', 'Options'], ['mall', '🛒', 'Boutique CPs'], ['vip', '★', 'VIP'], ['craft', '⚒', 'Forge'],
-      ['imp', '✦', 'Amélioration'], ['map', '🗺', 'Carte'], ['close', '✕', 'Fermer']];
+      ['imp', '✦', 'Amélioration'], ['guild', '🏰', 'Guilde'], ['guide', '📜', 'Guide'], ['noble', '♛', 'Noblesse'], ['map', '🗺', 'Carte'], ['close', '✕', 'Fermer']];
     m.innerHTML = `<div class="grid">${items.map(([k, i, t]) => `<button data-k="${k}"><i>${i}</i>${t}</button>`).join('')}</div>`;
     document.body.append(btn, m);
     btn.onclick = () => { m.style.display = 'flex'; };
@@ -201,7 +201,8 @@ export class Touch {
       if (k === 'skills') windows.toggleChar(2);
       if (k === 'opt') windows.toggleOptions();
       if (k === 'map') this.api.toggleMap();
-      if (['hunt', 'mall', 'vip', 'craft', 'imp'].includes(k)) side(k);
+      if (['hunt', 'mall', 'vip', 'craft', 'imp', 'guild', 'guide'].includes(k)) side(k);
+      if (k === 'noble') this.api.state.buffs?.toggle();
     };
   }
 

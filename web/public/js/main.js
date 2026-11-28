@@ -752,6 +752,7 @@ async function loadMap(mapId) {
   clearEntities();
   await mapView.load(mapId);
   state.mapId = mapId;
+  state.windows?.setMap(mapId);
   addPortalMarkers(mapView.data);
   state.portalLock = false;
   $('loading').style.display = 'none';
@@ -886,6 +887,7 @@ async function enterWorld(mapId, x, y, direction) {
   $('chat-tools').style.display = 'flex';
   state.classic.show();
   state.windows.show();
+  state.windows.setMap(state.mapId);
   state.classic.skills();
   state.ui.setStatus(u);
   syncEquipment();

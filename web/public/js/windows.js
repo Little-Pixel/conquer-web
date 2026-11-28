@@ -76,6 +76,8 @@ const CSS = `
 #cw-opt .ohelp { position: absolute; left: 24px; top: 186px; width: 322px; display: none; padding: 6px 8px; background: rgba(10,25,34,.95);
   border: 1px solid #c9a94a; color: #cfe6f5; font-size: 10px; line-height: 1.5; z-index: 2; }
 #cside { position: fixed; right: 10px; display: none; flex-direction: column; gap: 4px; z-index: 30; }
+#cside.folded button:not(.fold) { display: none; }
+#cside .fold { opacity: .85; }
 #cside button { width: 120px; margin: 0; padding: 5px 8px; font: 12px Verdana, sans-serif; letter-spacing: 0; text-align: left;
   background: linear-gradient(#2f5a70, #183444); border: 1px solid #c9a94a; color: #f3e2a8; border-radius: 3px; }
 `;
@@ -263,10 +265,11 @@ export class Windows {
     // ---- boutons latéraux (sous la minimap)
     const side = document.createElement('div');
     side.id = 'cside';
-    side.innerHTML = `<button data-w="mall">🛒 Boutique CPs</button><button data-w="vip">★ VIP</button>
+    side.innerHTML = `<button data-w="fold" class="fold">☰ Menus</button><button data-w="mall">🛒 Boutique CPs</button><button data-w="vip">★ VIP</button>
       <button data-w="craft">⚒ Forge</button><button data-w="imp">✦ Amélioration</button><button data-w="hunt">⚔ Chasse auto</button><button data-w="guild">🏰 Guilde</button><button data-w="guide">📜 Guide</button>`;
     side.onclick = (e) => {
       const w = e.target.closest('button')?.dataset.w;
+      if (w === 'fold') { this.sideFolded = !side.classList.contains('folded'); side.classList.toggle('folded', this.sideFolded); return; }
       if (w === 'mall') this.openMall();
       if (w === 'vip') { this.renderVip(); this.open('cw-vip'); }
       if (w === 'craft') { this.open('cw-craft'); this.renderCraft(); this.ui.toggleInventory(true); }
@@ -276,6 +279,12 @@ export class Windows {
       if (w === 'hunt') { if (this.isOpen('cw-hunt')) this.close('cw-hunt'); else { this.open('cw-hunt'); this.hunt?.sync(); } }
     };
     document.body.append(side);
+  }
+
+  /** Village de départ (1010) : menus repliés pour ne pas masquer les PNJ du tutoriel ; dépliés ailleurs, sauf choix du joueur. */
+  setMap(mapId) {
+    const side = this.$('cside'); if (!side) return;
+    side.classList.toggle('folded', this.sideFolded ?? mapId === 1010);
   }
 
   show() {

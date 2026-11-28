@@ -2,6 +2,8 @@
 import { packet } from './packets.js';
 
 const T_PEERAGE = 2064;
+// Médailles du client (data/interface/Style01/nobility) : rang → fichier (Reine pour une femme Roi).
+const MEDAL = { 12: ['infante', 'infanta'], 9: ['father', 'father'], 7: ['marquis', 'marquis'], 5: ['uncle', 'uncle'], 3: ['nobility', 'nobility'], 1: ['guard', 'guard'] };
 const NOBLE = { 12: ['Roi', 'Reine'], 9: ['Prince', 'Princesse'], 7: ['Duc', 'Duchesse'], 5: ['Comte', 'Comtesse'], 3: ['Baron', 'Baronne'], 1: ['Chevalier', 'Dame'] };
 const FLOWERS = { 1: 'Rose rouge', 2: 'Rose blanche', 3: 'Orchidée', 4: 'Tulipe' };
 const TIERS = { 1: 'n°1', 2: 'top 3', 4: 'top 10', 11: 'top 100' };
@@ -18,9 +20,12 @@ export const flowerTitle = (code) => {
 };
 
 const CSS = `
-#buffs { position: fixed; left: 50%; top: 44px; transform: translateX(-50%); display: flex; gap: 6px; z-index: 30; pointer-events: auto; }
-#buffs span { background: rgba(20,14,6,.82); border: 1px solid var(--gold-dim); border-radius: 10px; padding: 1px 8px; font-size: 12px; color: #f3e2b2; cursor: default; white-space: nowrap; }
-#buffs span.click { cursor: pointer; }
+#buffs { position: fixed; left: 10px; top: 52px; display: flex; gap: 6px; z-index: 30; }
+#buffs .ic { position: relative; width: 34px; text-align: center; cursor: default; }
+#buffs .ic img { width: 32px; height: 32px; display: block; margin: 0 auto; filter: drop-shadow(0 1px 2px #000); }
+#buffs .ic small { display: block; font-size: 10px; line-height: 12px; color: #fff3c4; text-shadow: 1px 1px 0 #000, -1px 0 0 #000; white-space: nowrap; }
+#buffs .ic.click { cursor: pointer; }
+#buffs .ic.off img { filter: grayscale(1) opacity(.55); }
 #noble { left: 50%; top: 80px; transform: translateX(-50%); width: min(400px, 96vw); display: none; max-height: 75vh; overflow-y: auto; }
 #noble .note { padding: 8px 12px; line-height: 1.5; color: #cdbb95; }
 #noble table { width: calc(100% - 24px); margin: 0 12px 8px; border-collapse: collapse; font-size: 12px; }
@@ -93,11 +98,13 @@ export class Buffs {
     const now = Date.now(), parts = [];
     const h = this.api.state.hero, u = this.api.state.user;
     if (h && this.noble) h.setBadge(nobleTitle(this.noble.rank, (u?.mesh ?? 0) % 10000));
-    if (this.doubleUntil > now) parts.push(`<span title="Expérience doublée">✦ Double XP ${this.fmtLeft(this.doubleUntil - now)}</span>`);
-    if (this.blessUntil > now) parts.push(`<span title="Bénédiction des cieux : plus d'expérience en entraînement hors ligne, résurrection sur place">☀ Bénédiction ${this.fmtLeft(this.blessUntil - now)}</span>`);
-    const me = this.api.state.user;
-    const title = this.noble && nobleTitle(this.noble.rank, (me?.mesh ?? 0) % 10000);
-    parts.push(`<span class="click" data-k="noble" title="Noblesse : dons et classement">♛ ${title || 'Noblesse'}</span>`);
+    const ic = (img, label, tip, cls = '', k = '') => `<div class="ic ${cls}" ${k ? `data-k="${k}"` : ''} title="${tip}"><img src="/ui/buff/${img}.webp" alt=""><small>${label}</small></div>`;
+    if (this.blessUntil > now) parts.push(ic('bless', this.fmtLeft(this.blessUntil - now), 'Bénédiction des cieux : bonus d\'entraînement hors ligne, résurrection sur place'));
+    if (this.doubleUntil > now) parts.push(ic('exp', this.fmtLeft(this.doubleUntil - now), 'Expérience doublée'));
+    const female = ((u?.mesh ?? 0) % 10) >= 3;
+    const rank = this.noble?.rank ?? 0;
+    const medal = MEDAL[rank];
+    parts.push(ic(medal ? `nob_${medal[female ? 1 : 0]}` : 'nob_white', medal ? nobleTitle(rank, (u?.mesh ?? 0) % 10000) : '', 'Noblesse : dons et classement', `click ${medal ? '' : 'off'}`, 'noble'));
     const html = parts.join('');
     if (html !== this.last) { this.bar.innerHTML = html; this.last = html; }
   }

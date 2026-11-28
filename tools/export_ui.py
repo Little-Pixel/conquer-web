@@ -16,6 +16,7 @@ from coassets import Client, parse_ini, ani_frames  # noqa: E402
 client = Client(sys.argv[1])
 out = os.path.join(sys.argv[2], 'ui')
 os.makedirs(os.path.join(out, 'skill'), exist_ok=True)
+os.makedirs(os.path.join(out, 'buff'), exist_ok=True)
 
 
 def save(vpath, name):
@@ -44,6 +45,12 @@ os.makedirs(os.path.join(out, 'num'), exist_ok=True)
 for d in range(10):
     n += save(f'data/pic/Num/{d}.dds', f'num/{d}')
 n += save('data/pic/ko/ko.dds', 'ko')
+# Icônes d'état en haut à gauche (comme le client) : bénédiction, double expérience, noblesse (médaille + nom du rang).
+n += save('data/main/bless.dds', 'buff/bless')
+n += save('data/interface/Competition/Big/ExpBall.dds', 'buff/exp')
+for rank in ('nobility', 'uncle', 'marquis', 'infante', 'infanta', 'father', 'guard', 'white'):
+    n += save(f'data/interface/Style01/nobility/nob_{rank}32.dds', f'buff/nob_{rank}')
+    n += save(f'data/interface/Style01/nobility/nob_{rank[0].upper() + rank[1:]}Font32.dds', f'buff/nobf_{rank}')
 
 # Compteur Ko d'origine (c3/effect/CountB|CountP|CountR) : chiffres bleus, roses, rouges et le caractère « 斩 » (Z).
 os.makedirs(os.path.join(out, 'count'), exist_ok=True)

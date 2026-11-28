@@ -4,5 +4,6 @@ set -euo pipefail
 SRC=/opt/conquer-repo
 [ -d "$SRC/.git" ] || exit 0
 git -C "$SRC" fetch -q origin main
-[ "$(git -C "$SRC" rev-parse HEAD)" = "$(git -C "$SRC" rev-parse origin/main)" ] && exit 0
+# Rien de neuf ET la dernière mise à jour est allée au bout : rien à faire (sinon on réessaie).
+[ "$(cat /opt/conquer/.deployed 2>/dev/null)" = "$(git -C "$SRC" rev-parse origin/main)" ] && exit 0
 exec flock -n /run/conquer-update.lock /usr/local/bin/conquer-update

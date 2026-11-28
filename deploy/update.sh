@@ -10,12 +10,20 @@ SRC=/opt/conquer-repo
 REPO_URL=https://github.com/Little-Pixel/conquer-web
 LOG=/var/log/conquer-update.log
 exec > >(tee -a "$LOG") 2>&1
-say() { printf '\n\033[1;33m==> %s\033[0m\n' "$*"; }
+say() { printf '\n\033[1;33m==> %s\033[0m\n' "$*"; STEP="$*"; }
+warn() { printf '    ATTENTION : %s\n' "$*"; WARN="${WARN:+$WARN ; }$*"; }
+# État de la dernière mise à jour, lisible depuis le panneau Admin (/update.json).
+status() {
+  printf '{"state":"%s","detail":"%s","commit":"%s","warnings":"%s","at":"%s"}\n' "$1" "${2//\"/\'}" \
+    "$(git -C "$SRC" rev-parse --short HEAD 2>/dev/null)" "${WARN//\"/\'}" "$(date '+%d/%m %H:%M')" > "$APP/web/public/update.json" 2>/dev/null || true
+}
+trap 'status echec "étape : $STEP (ligne $LINENO)"' ERR
 
 say "Récupération des dernières modifications"
 if [ -d "$SRC/.git" ]; then git -C "$SRC" pull -q --ff-only; else git clone -q "$REPO_URL" "$SRC"; fi
 git -C "$SRC" log -1 --format='    version : %h — %s'
 
+status encours "copie des fichiers"
 say "Copie du client web, de la passerelle et des outils"
 cp -r "$SRC/tools" "$SRC/deploy" "$APP/"
 cp -r "$SRC/bridge/." "$APP/bridge/"
@@ -43,25 +51,15 @@ systemctl daemon-reload
 systemctl enable -q --now conquer-autoupdate.timer
 [ -f "$APP/rates.conf" ] || install -m 644 "$SRC/deploy/server/rates.conf" "$APP/rates.conf"
 (cd "$APP/bridge" && npm i --silent >/dev/null)
-python3 "$APP/tools/export_ui.py" "$APP/build/client/App_Executables" "$APP/web/public"
-python3 "$APP/tools/export_db.py" "$APP/web/public" -uroot
-python3 "$APP/tools/export_c3.py" "$APP/build/client/App_Executables" "$APP/web/public" effects
-python3 "$APP/tools/export_c3.py" "$APP/build/client/App_Executables" "$APP/web/public" catalogs
+python3 "$APP/tools/export_ui.py" "$APP/build/client/App_Executables" "$APP/web/public" || warn "export_ui a échoué (voir /var/log/conquer-update.log)"
+python3 "$APP/tools/export_db.py" "$APP/web/public" -uroot || warn "export_db a échoué (voir /var/log/conquer-update.log)"
+python3 "$APP/tools/export_c3.py" "$APP/build/client/App_Executables" "$APP/web/public" effects || warn "effets a échoué (voir /var/log/conquer-update.log)"
+python3 "$APP/tools/export_c3.py" "$APP/build/client/App_Executables" "$APP/web/public" catalogs || warn "catalogues a échoué (voir /var/log/conquer-update.log)"
 # Modèles d'effets convertis à la demande : on vide le cache quand leur format change (particules…).
 EFF_V=4
 if [ "$(cat "$APP/web/public/c3/eff/.version" 2>/dev/null)" != "$EFF_V" ]; then
   rm -rf "$APP/web/public/c3/eff"; mkdir -p "$APP/web/public/c3/eff"; echo "$EFF_V" > "$APP/web/public/c3/eff/.version"
 fi
-# Cartes : ré-export complet quand le format change (une seule fois, 10 à 30 minutes).
-MAPS_V=4
-if [ "$(cat "$APP/web/public/maps/.version" 2>/dev/null)" != "$MAPS_V" ]; then
-  say "Mise à jour des cartes (une seule fois, 10 à 30 minutes)"
-  CLIENT="$APP/build/client/App_Executables"
-  MAPS=$(python3 -c "import sys; sys.path.insert(0,'$APP/tools'); from coassets import Client, game_map_catalog; print(' '.join(str(k) for k in sorted(game_map_catalog(Client('$CLIENT')))))")
-  for m in $MAPS; do python3 "$APP/tools/export_map.py" "$CLIENT" "$APP/web/public" "$m" >/dev/null 2>&1 || echo "  carte $m ignorée"; done
-  echo "$MAPS_V" > "$APP/web/public/maps/.version"
-fi
-
 say "Recompilation du serveur de jeu (2-3 minutes)"
 python3 "$APP/deploy/patch_server.py" "$APP/server-src"
 KEEP="$(mktemp -d)"; cp "$APP"/server/*.config "$KEEP/"
@@ -87,4 +85,17 @@ sleep 5
 for s in conquer-account conquer-game conquer-bridge; do
   printf '    %-16s %s\n' "$s" "$(systemctl is-active "$s")"
 done
+git -C "$SRC" rev-parse HEAD > "$APP/.deployed"
+status ok "serveur recompilé et redémarré"
+# Cartes : ré-export complet quand le format change (une seule fois, 10 à 30 minutes).
+MAPS_V=4
+if [ "$(cat "$APP/web/public/maps/.version" 2>/dev/null)" != "$MAPS_V" ]; then
+  say "Mise à jour des cartes (une seule fois, 10 à 30 minutes)"
+  CLIENT="$APP/build/client/App_Executables"
+  MAPS=$(python3 -c "import sys; sys.path.insert(0,'$APP/tools'); from coassets import Client, game_map_catalog; print(' '.join(str(k) for k in sorted(game_map_catalog(Client('$CLIENT')))))")
+  for m in $MAPS; do python3 "$APP/tools/export_map.py" "$CLIENT" "$APP/web/public" "$m" >/dev/null 2>&1 || echo "  carte $m ignorée"; done
+  echo "$MAPS_V" > "$APP/web/public/maps/.version"
+  chown -R conquer:conquer "$APP/web/public/maps"
+fi
+
 say "Mise à jour terminée"

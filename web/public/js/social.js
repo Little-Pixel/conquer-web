@@ -3,11 +3,6 @@
 import { T, Team, Trade, Friend, msgTeam, msgTrade, msgFriend } from './packets.js';
 
 const CSS = `
-.soc { position: fixed; z-index: 45; background: var(--panel); border: 1px solid var(--gold-dim); border-radius: 6px; color: #e8dcc0; font-size: 13px; }
-.soc h4 { margin: 0; padding: 6px 10px; color: var(--gold); font-weight: normal; border-bottom: 1px solid #4a3a22; display: flex; justify-content: space-between; }
-.soc h4 span { cursor: pointer; }
-.soc button { width: auto; margin: 2px; padding: 4px 10px; font-size: 12px; }
-.soc .row { display: flex; align-items: center; gap: 6px; padding: 3px 10px; }
 #soc-menu { padding: 4px 0; min-width: 170px; }
 #soc-menu div { padding: 5px 12px; cursor: pointer; } #soc-menu div:hover { background: rgba(201,169,74,.2); }
 #soc-menu .t { color: var(--gold); cursor: default; } #soc-menu .t:hover { background: none; }
