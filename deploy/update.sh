@@ -10,6 +10,7 @@ SRC=/opt/conquer-repo
 REPO_URL=https://github.com/Little-Pixel/conquer-web
 LOG=/var/log/conquer-update.log
 exec > >(tee -a "$LOG") 2>&1
+STEP="" WARN=""
 say() { printf '\n\033[1;33m==> %s\033[0m\n' "$*"; STEP="$*"; }
 warn() { printf '    ATTENTION : %s\n' "$*"; WARN="${WARN:+$WARN ; }$*"; }
 # État de la dernière mise à jour, lisible depuis le panneau Admin (/update.json).
