@@ -49,6 +49,25 @@ body.touch #guide.min .g { display: none; }
 body.touch #soc-team { top: 124px !important; width: 170px; }
 
 body.touch #revive { top: 70px; }
+
+/* Téléphone à l'horizontale : barre du bas compacte à gauche, boutons d'action en bas à droite, zones de l'encoche évitées. */
+body.touch.land { --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px); --sb: env(safe-area-inset-bottom, 0px); }
+body.touch.land #version { display: none; }
+body.touch.land #admin-btn { left: calc(6px + var(--sl)); top: 6px; padding: 2px 8px; font-size: 11px; }
+body.touch.land #tmenu-btn { left: calc(6px + var(--sl)); top: 34px; padding: 5px 10px; font-size: 12px; }
+body.touch.land #infobar { left: calc(90px + var(--sl)); top: 9px; font-size: 11px; }
+body.touch.land #buffs { left: calc(96px + var(--sl)); top: 32px; }
+body.touch.land #guide { left: calc(6px + var(--sl)); top: 78px; width: 190px; max-height: calc(100vh - 190px); }
+body.touch.land #soc-team { left: calc(6px + var(--sl)) !important; top: 116px !important; }
+body.touch.land #minimap { right: calc(6px + var(--sr)); top: 6px; transform: scale(.45); }
+body.touch.land #tpad { right: calc(8px + var(--sr)); }
+body.touch.land #cko { right: calc(196px + var(--sr)) !important; bottom: calc(8px + var(--sb)) !important; }
+body.touch.land #cbar { left: var(--sl); width: 512px; transform-origin: 0 100%; }
+body.touch.land #cbar .seg:nth-child(3), body.touch.land #cbar .seg:nth-child(4), body.touch.land #cbar .btn, body.touch.land #cbar .magic { display: none; }
+body.touch.land #chat, body.touch.land #chat-input, body.touch.land #chat-tools { left: calc(8px + var(--sl)) !important; }
+body.touch.land #chat { width: 40vw !important; max-height: 15vh !important; }
+body.touch.land #chat-input { width: 45vw !important; }
+@media (max-height: 520px) { #tmenu .grid { grid-template-columns: repeat(6, 88px); } }
 `;
 
 export class Touch {
@@ -71,9 +90,13 @@ export class Touch {
 
   fitUi() {
     // Les fenêtres d'origine font jusqu'à 370 px de large : on les réduit si l'écran est plus étroit.
-    document.documentElement.style.setProperty('--uiz', String(Math.min(1, (innerWidth - 10) / 380)));
+    // … et en hauteur à l'horizontale (écran de 390 px environ).
+    document.documentElement.style.setProperty('--uiz', String(Math.min(1, (innerWidth - 10) / 380, (innerHeight - 16) / 420)));
+    const land = innerWidth > innerHeight && innerHeight <= 520;
+    document.body.classList.toggle('land', land);
+    this.api.classic?.fit?.();
     const bar = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--cbar-h')) || 60;
-    if (this.pad) this.pad.style.bottom = `${bar + 8}px`;
+    if (this.pad) this.pad.style.bottom = land ? 'calc(8px + env(safe-area-inset-bottom, 0px))' : `${bar + 8}px`;
   }
 
   /* -------------------------------------------------------------- gestes sur la carte */
@@ -202,10 +225,14 @@ export class Touch {
     const m = Object.assign(document.createElement('div'), { id: 'tmenu' });
     const items = [['inv', '🎒', 'Inventaire'], ['char', '🧍', 'Personnage'], ['equip', '🛡', 'Équipement'], ['skills', '✨', 'Compétences'],
       ['hunt', '🏹', 'Chasse auto'], ['opt', '⚙', 'Options'], ['mall', '🛒', 'Boutique CPs'], ['vip', '★', 'VIP'], ['craft', '⚒', 'Forge'],
-      ['imp', '✦', 'Amélioration'], ['guild', '🏰', 'Guilde'], ['guide', '📜', 'Guide'], ['noble', '♛', 'Noblesse'], ['map', '🗺', 'Carte'], ['close', '✕', 'Fermer']];
+      ['imp', '✦', 'Amélioration'], ['guild', '🏰', 'Guilde'], ['guide', '📜', 'Guide'], ['noble', '♛', 'Noblesse'], ['map', '🗺', 'Carte'], ['pk', '⚔', 'Mode PK'], ['team', '👥', 'Équipe'], ['friend', '🤝', 'Amis'], ['close', '✕', 'Fermer']];
     m.innerHTML = `<div class="grid">${items.map(([k, i, t]) => `<button data-k="${k}"><i>${i}</i>${t}</button>`).join('')}</div>`;
     document.body.append(btn, m);
-    btn.onclick = () => { m.style.display = 'flex'; };
+    btn.onclick = () => {
+      const pk = ['PK libre', 'Paix', 'Équipe', 'Capture'][this.api.classic?.pk];
+      m.querySelector('[data-k="pk"]').lastChild.textContent = pk ? `PK : ${pk}` : 'Mode PK';
+      m.style.display = 'flex';
+    };
     m.onclick = (e) => {
       const k = e.target.closest('button')?.dataset.k;
       if (!k && e.target !== m) return;
@@ -220,6 +247,8 @@ export class Touch {
       if (k === 'map') this.api.toggleMap();
       if (['hunt', 'mall', 'vip', 'craft', 'imp', 'guild', 'guide'].includes(k)) side(k);
       if (k === 'noble') this.api.state.buffs?.toggle();
+      if (['pk', 'team', 'friend'].includes(k)) this.api.classic?.press(k);
+      if (k === 'pk') this.api.chat?.(`Mode PK : ${['PK libre', 'Paix', 'Équipe', 'Capture'][this.api.classic.pk]}`, 'sys');
     };
   }
 

@@ -153,9 +153,11 @@ export class ClassicBar {
   show() { this.el.style.display = 'block'; this.fit(); }
 
   fit() {
-    const k = Math.min(1, innerWidth / W);
+    // Téléphone à l'horizontale (body.land) : seule la moitié gauche (orbe + raccourcis), calée à gauche.
+    const land = document.body.classList.contains('land');
+    const k = land ? Math.min(.85, innerHeight * .3 / H) : Math.min(1, innerWidth / W);
     this.k = k;
-    this.el.style.transform = `translateX(-50%) scale(${k})`;
+    this.el.style.transform = land ? `scale(${k})` : `translateX(-50%) scale(${k})`;
     document.documentElement.style.setProperty('--cbar-h', `${Math.round(H * k)}px`);
     if (this.koEl) this.koEl.style.bottom = `${Math.round(H * k) + 6}px`;
     this.placeXp();
