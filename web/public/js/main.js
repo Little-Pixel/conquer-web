@@ -539,7 +539,11 @@ function onAttributes(p) {
   if (state.hero) {
     const h = state.hero;
     if (u.hp <= 0 && !h.dead && !h.ghost) { h.die(); state.ui?.setDead(true, isBlessed()); }
-    else if (u.hp > 0 && (h.dead || h.ghost)) { h.ghost = false; h.revive(); state.ui?.setDead(false); }
+    else if (u.hp > 0) {
+      // Le serveur retire la transformation fantôme avant de rendre la vie : on ferme le panneau dans tous les cas.
+      if (h.dead || h.ghost) { h.ghost = false; h.revive(); }
+      if (state.ui?.deadAt) state.ui.setDead(false);
+    }
   }
   state.ui?.setStatus(u);
 }
@@ -965,7 +969,7 @@ canvas.addEventListener('mousedown', (e) => {
   if (!mapView.walkable(...target)) return;
   hero.steps.length = 0;                           // drop queued steps, finish the current one
   const start = hero.step ? hero.step.to : hero.cell;
-  if (e.ctrlKey || e.shiftKey) {
+  if ((e.ctrlKey || e.shiftKey) && !hero.ghost) {   // un fantôme ne saute pas (le serveur le refuse)
     const dist = Math.max(Math.abs(target[0] - start[0]), Math.abs(target[1] - start[1]));
     if (dist === 0 || dist > 16) return;
     state.conn.send(msgAction({ id: state.user.id, action: Action.MapJump, command: (target[1] << 16) | target[0], x: start[0], y: start[1], direction: hero.direction }));

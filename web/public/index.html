@@ -107,10 +107,15 @@
     22% { transform: translate(calc(-50% + 18px), -50%) scale(1); }
     44% { transform: translate(calc(-50% + 18px), -50%) scale(1); opacity: 1; }
     100% { transform: translate(calc(-50% + 18px), calc(-50% - 45px)) scale(1); opacity: 0; } }
-  #revive { position: fixed; left: 50%; top: 56px; transform: translateX(-50%); display: none; z-index: 25; }
-  #revive .panel { text-align: center; padding: 8px 16px; }
-  #revive h1 { font-size: 20px; margin: 0 0 4px; } #revive .sub { margin-bottom: 8px; }
-  #revive button { margin: 3px; width: auto; display: inline-block; padding: 6px 14px; } #revive button:disabled { opacity: .45; }
+  /* Mort : affichage discret comme le client d'origine (le fantôme doit rester visible et pouvoir marcher). */
+  #revive { position: fixed; left: 50%; top: 84px; transform: translateX(-50%); display: none; z-index: 25; text-align: center; pointer-events: none; }
+  #revive > * { pointer-events: auto; }
+  #revive .sub { color: #ffe9a8; font-size: 14px; text-shadow: 1px 1px 0 #000, -1px -1px 0 #000, 0 0 6px #000; margin-bottom: 6px; }
+  #revive .btns { display: flex; gap: 10px; justify-content: center; align-items: center; }
+  #revive #revive-here { width: 64px; height: 64px; padding: 0; border: 0; background: url(/ui/buff/relive.webp) center/contain no-repeat; font-size: 0; }
+  #revive #revive-here:hover:not(:disabled) { background-image: url(/ui/buff/relive_on.webp); }
+  #revive #revive-btn { width: auto; padding: 5px 12px; font-size: 13px; }
+  #revive button:disabled { opacity: .4; filter: grayscale(1); }
   #shop { left: 14px; top: 60px; }
   #shop-grid { max-height: 344px; overflow-y: auto; overflow-x: hidden; padding-right: 2px; }
   #minimap { position: fixed; right: 10px; top: 10px; display: none; border: 1px solid var(--gold-dim); border-radius: 4px; overflow: hidden; background: #000; }
@@ -204,9 +209,8 @@
   <div id="minimap-pos"></div></div>
 <div id="version"></div><div id="infobar"></div>
 <div id="chat-tools"><button data-c="-" title="Chat plus petit">A−</button><button data-c="+" title="Chat plus grand">A+</button><button data-c="h" title="Masquer / afficher le chat">✕</button></div>
-<div id="revive"><div class="panel"><h1>VOUS ÊTES MORT</h1>
-  <div class="sub" id="revive-sub">Vous errez en fantôme…</div>
-  <button id="revive-btn">Revenir en ville</button><button id="revive-here">Ressusciter ici</button></div></div>
+<div id="revive"><div class="sub" id="revive-sub">Vous êtes mort</div>
+  <div class="btns"><button id="revive-here" title="Ressusciter ici (bénédiction)">Ressusciter ici</button><button id="revive-btn">Revenir en ville</button></div></div>
 <div id="chat"></div>
 <input id="chat-input" maxlength="200" placeholder="Message (Entrée pour envoyer)" autocomplete="off">
 

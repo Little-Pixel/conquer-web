@@ -361,8 +361,7 @@ export class UI {
     const tick = () => {
       const left = Math.ceil(20 - (Date.now() - this.deadAt) / 1000);
       city.disabled = here.disabled = left > 0;
-      sub.textContent = left > 0 ? `Vous errez en fantôme… résurrection possible dans ${left} s`
-        : blessed ? 'Béni des cieux : vous pouvez ressusciter sur place.' : 'Vous pouvez ressusciter (retour au point de sauvegarde).';
+      sub.textContent = left > 0 ? `Vous êtes mort · résurrection dans ${left} s` : 'Vous êtes mort';
       if (left <= 0) clearInterval(this.reviveTimer);
     };
     tick(); this.reviveTimer = setInterval(tick, 250);

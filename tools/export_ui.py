@@ -47,6 +47,8 @@ for d in range(10):
 n += save('data/pic/ko/ko.dds', 'ko')
 # Icônes d'état en haut à gauche (comme le client) : bénédiction, double expérience, noblesse (médaille + nom du rang).
 n += save('data/main/bless.dds', 'buff/bless')
+n += save('data/main/Relive01.dds', 'buff/relive')
+n += save('data/main/Relive02.dds', 'buff/relive_on')
 n += save('data/interface/Competition/Big/ExpBall.dds', 'buff/exp')
 for rank in ('nobility', 'uncle', 'marquis', 'infante', 'infanta', 'father', 'guard', 'white'):
     n += save(f'data/interface/Style01/nobility/nob_{rank}32.dds', f'buff/nob_{rank}')

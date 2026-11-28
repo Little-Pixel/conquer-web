@@ -413,6 +413,7 @@ export class Actor {
   /* ---------------------------------------------------------------- movement */
   /** Queue a one-cell (or multi-cell) move to `to`. */
   queueMove(to, { run = true, jump = false } = {}) {
+    if (this.ghost) run = false;   // un fantôme marche, comme dans le jeu d'origine
     const from = this.steps.length ? this.steps[this.steps.length - 1].to : this.cell;
     const dist = Math.max(Math.abs(to[0] - from[0]), Math.abs(to[1] - from[1]));
     const dur = jump ? 450 + dist * 25 : (run ? 260 : 480) * Math.max(1, dist);
