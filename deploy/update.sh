@@ -68,10 +68,14 @@ fi
 say "Recompilation du serveur de jeu (2-3 minutes)"
 python3 "$APP/deploy/patch_server.py" "$APP/server-src"
 KEEP="$(mktemp -d)"; cp "$APP"/server/*.config "$KEEP/"
+STAGE="$(mktemp -d)"
 cd "$APP/server-src"
-dotnet publish src/Comet.Account -c Release -o "$APP/server" -nologo -v q
-dotnet publish src/Comet.Game -c Release -o "$APP/server" -nologo -v q
-cp "$KEEP"/*.config "$APP/server/"; rm -rf "$KEEP"
+# Compilation à part : le serveur en marche verrouille ses fichiers (.dll, .pdb), on ne les remplace qu'une fois arrêté.
+dotnet publish src/Comet.Account -c Release -o "$STAGE" -nologo -v q
+dotnet publish src/Comet.Game -c Release -o "$STAGE" -nologo -v q
+systemctl stop conquer-game conquer-account || true
+cp -a "$STAGE/." "$APP/server/"
+cp "$KEEP"/*.config "$APP/server/"; rm -rf "$KEEP" "$STAGE"
 chown -R conquer:conquer "$APP"
 
 say "Corrections de la base de données"
