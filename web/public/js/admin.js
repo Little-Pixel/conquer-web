@@ -8,6 +8,13 @@ const CITIES = [
   ['Desert City', 1000, 500, 650],
   ['Bird Island', 1015, 717, 571],
 ];
+// Boss / élites (réapparition ~1 h, cq_generator). TP à quelques cases du point d'apparition.
+const BOSSES = [
+  ['BirdKing', 1015, 495, 272], ['BirdKing 2', 1015, 656, 660],
+  ['CateranBoss', 1011, 322, 222], ['LonelyTyrant', 1011, 347, 712], ['ElfKing', 1011, 667, 633],
+  ['FireBat', 1000, 646, 601], ['FireBat 2', 1000, 696, 769], ['FireBat 3', 1000, 557, 728],
+  ['Ghost', 1000, 116, 264],
+];
 const QUALITY = { 9: 'Super', 8: 'Elite', 7: 'Unique', 6: 'Refined' };
 
 const CSS = `
@@ -67,6 +74,10 @@ export class AdminPanel {
         <div class="tab" data-t="tp">
           <h4>Villes</h4>
           <div class="cities">${CITIES.map(([n, m, x, y]) => `<button class="city" data-m="${m}" data-x="${x}" data-y="${y}">${n}</button>`).join('')}</div>
+          <h4>Boss</h4>
+          <div class="cities">${BOSSES.map(([n, m, x, y]) => `<button class="city" data-m="${m}" data-x="${x}" data-y="${y}">${n}</button>`).join('')}</div>
+          <h4>Contenu</h4>
+          <div class="cities">${[['Renaissance (Eternity)', 1036, 296, 220], ['2e renaissance (Alex)', 1020, 432, 314], ['Loterie', 1036, 210, 193]].map(([n, m, x, y]) => `<button class="city" data-m="${m}" data-x="${x}" data-y="${y}">${n}</button>`).join('')}</div>
           <h4>Coordonnées</h4>
           <div class="line">Carte <input id="adm-map" class="n" type="number"> X <input id="adm-x" class="n" type="number"> Y <input id="adm-y" class="n" type="number"></div>
           <div class="line"><button id="adm-here">Position actuelle</button><button id="adm-go">Y aller</button></div>
@@ -105,7 +116,7 @@ export class AdminPanel {
     $('adm-life').onclick = () => this.cmd('/life', 'Vie restaurée');
     $('adm-mana').onclick = () => this.cmd('/mana', 'Mana restaurée');
 
-    el.querySelector('.cities').onclick = (e) => {
+    el.querySelector('[data-t="tp"].tab').onclick = (e) => {
       const b = e.target.closest('.city'); if (!b) return;
       this.cmd(`/chgmap ${b.dataset.m} ${b.dataset.x} ${b.dataset.y}`, `Téléporté à ${b.textContent}`);
     };
