@@ -130,6 +130,10 @@ if client.overlay:   # compétences des classes du client récent
     for k, v in parse_ini(client.overlay.read('ani/Magic.Ani') or b'').items():
         magic.setdefault(k, v)
 s = 0
+# Sorts XP (Cyclone, Oblivion, Cannon Barrage…) : [XpSkillType<n>], quand il n'y a pas d'icône « normale ».
+for sec in list(magic):
+    if sec.startswith('xpskilltype') and 'magicskilltype' + sec[len('xpskilltype'):] not in magic:
+        magic['magicskilltype' + sec[len('xpskilltype'):]] = magic[sec]
 for sec in magic:
     if sec.startswith('magicskilltype'):
         frames = ani_frames(magic, sec)

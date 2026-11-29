@@ -5,10 +5,13 @@
 //  - Eagle Eye (11030) sur une cible marquée : plus de temps de recharge ;
 //  - Adrenaline Rush (passif, 11130) : 25 % de chances, quand on est touché, de recharger Eagle Eye ;
 //  - Windstorm (passif, 11140, rapière) et Triple Attack (passif, 10490, chapelet) : coups en série
-//    (dégâts doublés ou triplés), moins souvent contre les joueurs.
+//    (dégâts doublés ou triplés), moins souvent contre les joueurs ;
+//  - Moine : Oblivion (XP, 30 s de dégâts doublés contre les monstres), Tyrant Aura (+3 à +15 % de dégâts) et
+//    Fend Aura (-3 à -15 % de dégâts subis) pour le moine et son équipe à 30 pas, une aura à la fois.
 
 using System;
 using System.Collections.Concurrent;
+using System.Linq;
 using System.Threading.Tasks;
 using Comet.Game.States.BaseEntities;
 using Comet.Game.States.Items;
@@ -21,7 +24,43 @@ namespace Comet.Game.States.Magics
             TRIPLE_ATTACK = 10490;
         private const string MARK_EFFECT = "die_paa_acc";
 
+        public const ushort OBLIVION = 10390, TYRANT_AURA = 10395, FEND_AURA = 10410;
+
         private static readonly ConcurrentDictionary<uint, DateTime> s_blackSpots = new ConcurrentDictionary<uint, DateTime>();
+        private static readonly ConcurrentDictionary<uint, DateTime> s_oblivion = new ConcurrentDictionary<uint, DateTime>();
+        private static readonly ConcurrentDictionary<uint, (Character Monk, ushort Type, int Power)> s_auras =
+            new ConcurrentDictionary<uint, (Character, ushort, int)>();
+
+        /// <summary>Allume l'aura (ou l'éteint si c'est déjà celle-là). Renvoie vrai si elle est active.</summary>
+        public static bool ToggleAura(Character monk, Magic magic)
+        {
+            if (s_auras.TryGetValue(monk.Identity, out var cur) && cur.Type == magic.Type)
+            {
+                s_auras.TryRemove(monk.Identity, out _);
+                return false;
+            }
+            s_auras[monk.Identity] = (monk, magic.Type, (int) magic.Power);
+            return true;
+        }
+
+        public static void StartOblivion(Role monk) => s_oblivion[monk.Identity] = DateTime.Now.AddSeconds(30);
+
+        /// <summary>Somme des auras d'un type qui profitent à <paramref name="role"/> (moine lui-même ou son équipe, 30 pas).</summary>
+        private static int AuraPower(Role role, ushort type)
+        {
+            if (role is not Character user)
+                return 0;
+            int best = 0;
+            foreach (var (monk, t, power) in s_auras.Values)
+            {
+                if (t != type || !monk.IsAlive || monk.MapIdentity != user.MapIdentity || monk.GetDistance(user) > 30)
+                    continue;
+                if (monk.Identity != user.Identity && (monk.Team == null || !monk.Team.IsMember(user.Identity)))
+                    continue;
+                best = Math.Max(best, power);
+            }
+            return best;
+        }
 
         public static bool HasBlackSpot(Role target) =>
             target != null && s_blackSpots.TryGetValue(target.Identity, out var until) && until > DateTime.Now;
@@ -39,7 +78,16 @@ namespace Comet.Game.States.Magics
         /// <summary>Coups en série (Windstorm, Triple Attack) : appelé sur toute attaque physique calculée.</summary>
         public static async Task<int> AdjustDamageAsync(BattleSystem.MagicType magic, Role attacker, Role target, int damage)
         {
-            if (damage <= 0 || magic != BattleSystem.MagicType.None || attacker is not Character user)
+            if (damage <= 0)
+                return damage;
+            int tyrant = AuraPower(attacker, TYRANT_AURA), fend = AuraPower(target, FEND_AURA);
+            if (tyrant > 0)
+                damage = damage * (100 + tyrant * 3 / 2) / 100;
+            if (fend > 0)
+                damage = Math.Max(1, damage * (100 - fend * 3 / 2) / 100);
+            if (target is Monster && s_oblivion.TryGetValue(attacker.Identity, out var until) && until > DateTime.Now)
+                damage *= 2;
+            if (magic != BattleSystem.MagicType.None || attacker is not Character user)
                 return damage;
             bool vsPlayer = target is Character;
             Magic combo;

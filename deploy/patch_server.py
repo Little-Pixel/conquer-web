@@ -496,7 +496,73 @@ patch("States/Magics/MagicProcessing.cs", [
 # Passifs appris aussi : Windstorm, Black Spot, Adrenaline Rush (Pirate), Triple Attack (Moine) ; Kraken's Revenge au 70.
 patch("States/Character.cs", [
     ("        private static readonly (ushort Type, int Level)[] s_monkMagics = { (10381, 1), (10415, 15), (10405, 90) };\n",
-     "        private static readonly (ushort Type, int Level)[] s_monkMagics = { (10381, 1), (10490, 5), (10415, 15), (10405, 90) };\n"),
+     "        private static readonly (ushort Type, int Level)[] s_monkMagics = { (10381, 1), (10490, 5), (10415, 15), (10405, 90) };\n",
+     "(10390, 15), (10395, 20)"),
     ("        private static readonly (ushort Type, int Level)[] s_pirateMagics = { (11110, 1), (11050, 3), (11070, 20), (11030, 40), (11040, 40), (11060, 40), (11100, 70) };\n",
      "        private static readonly (ushort Type, int Level)[] s_pirateMagics = { (11110, 1), (11050, 3), (11140, 5), (11070, 20), (11030, 40), (11040, 40), (11060, 40), (11120, 40), (11130, 40), (11100, 70) };\n"),
+])
+
+# Moine : Serenity (46), Tranquility (47), Compassion (50) retirent les mauvais états ; auras (51) ; Oblivion (53).
+patch("States/Magics/MagicProcessing.cs", [
+    ("                    case (MagicSort) 60:\n",
+     "                    case (MagicSort) 46:\n                    case (MagicSort) 47:\n                    case (MagicSort) 50:\n"
+     "                    case (MagicSort) 51:\n                    case (MagicSort) 53:\n                        return await ProcessMonkSupportAsync(magic);\n"
+     "                    case (MagicSort) 60:\n"),
+    ("        // Gale Bomb (sort 60)",
+     """        private static readonly int[] s_badStatus = { StatusSet.POISONED, StatusSet.FREEZE, StatusSet.DAZED, StatusSet.HUGE_DAZED,
+            StatusSet.ICE_BLOCK, StatusSet.CONFUSED, StatusSet.POISON_STAR, StatusSet.TOXIC_FOG };
+
+        private async Task<bool> ProcessMonkSupportAsync(Magic magic)
+        {
+            if (magic == null || m_pOwner is not Character monk)
+                return false;
+
+            var affected = new List<Role>();
+            switch ((int) magic.Sort)
+            {
+                case 46: affected.Add(monk); break;
+                case 47:
+                    var role = m_idTarget != 0 ? m_pOwner.Map.QueryAroundRole(m_pOwner, m_idTarget) : null;
+                    affected.Add(role is Character ? role : monk);
+                    break;
+                case 50:
+                    affected.Add(monk);
+                    if (monk.Team != null)
+                        affected.AddRange(monk.Team.Members.Where(m => m.Identity != monk.Identity && m.MapIdentity == monk.MapIdentity
+                                                                      && m.GetDistance(monk) <= Math.Max(1, (int) magic.Range)));
+                    break;
+                case 51:
+                    bool on = ClassSkills.ToggleAura(monk, magic);
+                    await monk.SendAsync(on ? $"{magic.Name} : activée." : $"{magic.Name} : désactivée.");
+                    break;
+                case 53:
+                    ClassSkills.StartOblivion(monk);
+                    break;
+            }
+            foreach (var target in affected)
+                foreach (int st in s_badStatus)
+                    if (target.QueryStatus(st) != null)
+                        await target.DetachStatusAsync(st);
+
+            MsgMagicEffect msg = new MsgMagicEffect
+            {
+                AttackerIdentity = m_pOwner.Identity,
+                MapX = m_pOwner.MapX,
+                MapY = m_pOwner.MapY,
+                MagicIdentity = magic.Type,
+                MagicLevel = magic.Level
+            };
+            foreach (var target in affected)
+                msg.Append(target.Identity, 0, false);
+            await m_pOwner.BroadcastRoomMsgAsync(msg, true);
+            await AwardExpAsync(0, 0, AWARDEXP_BY_TIMES, magic);
+            return true;
+        }
+
+        // Gale Bomb (sort 60)"""),
+])
+# Compétences du Moine apprises par niveau (en plus des précédentes).
+patch("States/Character.cs", [
+    ("        private static readonly (ushort Type, int Level)[] s_monkMagics = { (10381, 1), (10490, 5), (10415, 15), (10405, 90) };\n",
+     "        private static readonly (ushort Type, int Level)[] s_monkMagics = { (10381, 1), (10490, 5), (10415, 15), (10390, 15), (10395, 20), (10410, 20), (10400, 40), (10425, 70), (10405, 90), (10430, 100) };\n"),
 ])

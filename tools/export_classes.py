@@ -48,6 +48,13 @@ MAGICS = {
     10415: SELF_BOMB,                 # WhirlwindKick
     10405: None,                      # SoulShackle (attache d'état, géré tel quel)
     10490: PASSIVE,                   # TripleAttack
+    # Soutien (ProcessMonkSupportAsync) : sans cible au sol, sauf Tranquility.
+    10390: (53, 0, 1, 0, 0, 0, 30, -1, 0),    # Oblivion (XP)
+    10395: (51, 0, 1, 0, 0, 30, 30, -1, 0),   # TyrantAura
+    10410: (51, 0, 1, 0, 0, 30, 30, -1, 0),   # FendAura
+    10400: (46, 0, 1, 0, 0, 0, 30, -1, 0),    # Serenity
+    10425: (47, 0, 0, 0, 0, 0, 20, -1, 0),    # Tranquility
+    10430: (50, 0, 1, 0, 0, 20, 30, -1, 0),   # Compassion
     # Pirate
     11110: DASH,                      # BladeTempest
     11030: SHOT,                      # EagleEye

@@ -93,6 +93,13 @@ python3 "$APP/tools/export_ui.py" "$APP/build/client/App_Executables" "$APP/web/
 python3 "$APP/tools/export_db.py" "$APP/web/public" -uroot || warn "export_db a échoué (voir /var/log/conquer-update.log)"
 python3 "$APP/tools/export_c3.py" "$APP/build/client/App_Executables" "$APP/web/public" effects || warn "effets a échoué (voir /var/log/conquer-update.log)"
 python3 "$APP/tools/export_c3.py" "$APP/build/client/App_Executables" "$APP/web/public" catalogs || warn "catalogues a échoué (voir /var/log/conquer-update.log)"
+# Icônes des objets Moine/Pirate exportées avant la prise en compte du client 5611 : à refaire.
+ICON_V=2
+if [ "$(cat "$APP/web/public/icon/.version" 2>/dev/null)" != "$ICON_V" ]; then
+  mkdir -p "$APP/web/public/icon"
+  rm -f "$APP"/web/public/icon/{136,139,143,144,145,610,611,612}???.webp
+  echo "$ICON_V" > "$APP/web/public/icon/.version"
+fi
 # Modèles d'effets convertis à la demande : on vide le cache quand leur format change (particules…).
 EFF_V=4
 if [ "$(cat "$APP/web/public/c3/eff/.version" 2>/dev/null)" != "$EFF_V" ]; then
