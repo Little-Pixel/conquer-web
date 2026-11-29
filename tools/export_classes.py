@@ -35,7 +35,10 @@ MAGIC_COLS = ('id type sort name crime ground multi target level use_mp power in
 # Gabarits du serveur : (sort, crime, ground, multi, target, range, distance, status, weapon_subtype ou None = d'origine)
 LINE = (14, 1, 1, 1, 4, 4, 10, -1, None)          # comme FastBlade
 SELF_BOMB = (5, 1, 1, 1, 4, 3, 10, -1, 0)          # comme Hercules (autour de soi)
-FAR_BOMB = (5, 1, 0, 1, 0, 4, 12, -1, 0)           # comme FireofHell (zone visée)
+FAR_BOMB = (5, 1, 0, 1, 0, 5, 12, -1, 0)           # comme FireofHell (zone visée)
+GALE = (60, 1, 0, 1, 0, 5, 10, -1, 0)              # Gale Bomb : 3 cibles, recul (ClassSkills / MagicProcessing)
+KRAKEN = (62, 1, 0, 1, 0, 5, 15, -1, 0)            # Kraken's Revenge : marque Black Spot
+PASSIVE = None                                     # passifs gérés par ClassSkills.cs
 FAN = (4, 1, 1, 0, 8, 4, 12, -1, 0)                # comme WideStrike
 SHOT = (1, 1, 0, 0, 0, 0, 15, -1, 0)               # tir simple
 DASH = (61, 1, 1, 1, 4, 1, 20, -1, None)          # ruée en ligne (sort d'origine, géré par le serveur)
@@ -44,12 +47,16 @@ MAGICS = {
     10381: LINE,                      # RadiantPalm
     10415: SELF_BOMB,                 # WhirlwindKick
     10405: None,                      # SoulShackle (attache d'état, géré tel quel)
+    10490: PASSIVE,                   # TripleAttack
     # Pirate
     11110: DASH,                      # BladeTempest
     11030: SHOT,                      # EagleEye
     11040: FAR_BOMB,                  # ScurvyBomb
-    11070: FAR_BOMB,                  # GaleBomb
-    11100: FAR_BOMB,                  # Kraken'sRevenge
+    11070: GALE,                      # GaleBomb
+    11100: KRAKEN,                    # Kraken'sRevenge
+    11120: PASSIVE,                   # BlackSpot
+    11130: PASSIVE,                   # AdrenalineRush
+    11140: PASSIVE,                   # Windstorm
     11050: SELF_BOMB,                 # CannonBarrage (XP)
     11060: FAN,                       # Blackbeard'sRage (XP)
 }

@@ -342,6 +342,12 @@ async function onPacket(p) {
       social().onPacket(p);
       break;
     case T.MsgName: case T.MsgSynAttr: case T.MsgSyndicate: case T.MsgSynMemberList:
+      // Effet joué sur un personnage ou un monstre (RoleEffect : marque Black Spot, LuckyGuy…).
+      if (p.type === T.MsgName && p.action === 10 && p.strings[0]) {
+        const a = actorById(p.id);
+        if (a) effects.play(p.strings[0].toLowerCase(), anchorOf(a));
+        break;
+      }
       guild().onPacket(p);
       break;
     case 2064:

@@ -7,6 +7,7 @@ src = pathlib.Path(sys.argv[1]) / "src" / "Comet.Game"
 here = pathlib.Path(__file__).resolve().parent
 shutil.copy(here / "server" / "Rates.cs", src / "Rates.cs")
 shutil.copy(here / "server" / "WeeklyPk.cs", src / "States" / "Events" / "WeeklyPk.cs")
+shutil.copy(here / "server" / "ClassSkills.cs", src / "States" / "Magics" / "ClassSkills.cs")
 
 def patch(rel, pairs):
     f = src / rel
@@ -340,7 +341,8 @@ patch("States/Character.cs", [
      "            foreach (var (type, level) in list)\n"
      "                if (Level >= level && !MagicData.CheckType(type))\n"
      "                    await MagicData.CreateAsync(type, 0);\n        }\n\n"
-     "        public async Task UplevelEventAsync()\n        {\n            await LearnClassMagicsAsync();\n"),
+     "        public async Task UplevelEventAsync()\n        {\n            await LearnClassMagicsAsync();\n",
+     "        public async Task LearnClassMagicsAsync()"),
 ])
 patch("Packets/MsgAction.cs", [
     ("                    await client.Character.MagicData.InitializeAsync();\n                    await client.Character.MagicData.SendAllAsync();",
@@ -376,5 +378,125 @@ patch("States/Magics/MagicProcessing.cs", [
      "            if (dash && setPoint.Count > 0)\n            {\n"
      "                if (user != null)\n                    await user.ProcessOnMoveAsync();\n"
      "                await m_pOwner.JumpPosAsync(setPoint[^1].X, setPoint[^1].Y);\n            }\n\n"
-     "            if (user?.CurrentEvent != null)\n                await user.CurrentEvent.OnAttackAsync(user);\n\n            await CheckCrimeAsync(targets.ToDictionary(x => x.Identity, x => x), magic);\n            await AwardExpAsync(0, battleExp, exp, magic);\n            return true;\n        }\n\n        private async Task<bool> ProcessAttackStatusAsync"),
+     "            if (user?.CurrentEvent != null)\n                await user.CurrentEvent.OnAttackAsync(user);\n\n            await CheckCrimeAsync(targets.ToDictionary(x => x.Identity, x => x), magic);\n            await AwardExpAsync(0, battleExp, exp, magic);\n            return true;\n        }\n\n        private async Task<bool> ProcessAttackStatusAsync",
+     "            if (dash && setPoint.Count > 0)"),
+])
+
+# --- Compétences Pirate/Moine (ClassSkills.cs) : marques Black Spot, Kraken's Revenge, Gale Bomb (recul),
+#     Eagle Eye rechargé, Adrenaline Rush, Windstorm et Triple Attack (coups en série) ---
+patch("States/Magics/Magic.cs", [
+    ("        public void SetDelay()\n",
+     "        public void ResetDelay() => m_tDelay.Clear();\n\n        public void SetDelay()\n"),
+])
+patch("States/BattleSystem.cs", [
+    ("                result = await CalcMagicAttackPowerAsync(attacker, target, adjustAtk);\n            }\n",
+     "                result = await CalcMagicAttackPowerAsync(attacker, target, adjustAtk);\n            }\n"
+     "            result.Item1 = await Magics.ClassSkills.AdjustDamageAsync(magic, attacker, target, result.Item1);\n"),
+])
+patch("States/Monster.cs", [
+    ("        public override async Task<bool> BeAttackAsync(BattleSystem.MagicType magic, Role attacker, int nPower, bool bReflectEnable)\n        {\n            if (!IsAlive)\n                return false;\n",
+     "        public override async Task<bool> BeAttackAsync(BattleSystem.MagicType magic, Role attacker, int nPower, bool bReflectEnable)\n        {\n            if (!IsAlive)\n                return false;\n\n"
+     "            await Magics.ClassSkills.OnDamageAsync(attacker, this);\n"),
+])
+patch("States/Character.cs", [
+    ("            bool bReflectEnable)\n        {\n            if (attacker == null)\n                return false;\n",
+     "            bool bReflectEnable)\n        {\n            if (attacker == null)\n                return false;\n\n"
+     "            await Magics.ClassSkills.OnDamageAsync(attacker, this);\n"),
+])
+patch("States/Magics/MagicProcessing.cs", [
+    ("            msg.Append(targetRole.Identity, power, true);\n            await m_pOwner.BroadcastRoomMsgAsync(msg, true);\n",
+     "            msg.Append(targetRole.Identity, power, true);\n            await m_pOwner.BroadcastRoomMsgAsync(msg, true);\n"
+     "            if (magic.Type == ClassSkills.EAGLE_EYE)\n                ClassSkills.OnEagleEye(m_pOwner, targetRole);\n"),
+    ("                    case MagicSort.Dashdeadmark:\n",
+     "                    case (MagicSort) 60:\n                    case (MagicSort) 62:\n                        return await ProcessGaleBombAsync(magic);\n                    case MagicSort.Dashdeadmark:\n"),
+    ("        private async Task<bool> ProcessAttackStatusAsync(Magic magic)\n",
+     """        // Gale Bomb (sort 60) : 3 cibles à 5 pas, dégâts et recul de 6 pas ; Kraken's Revenge (sort 62) : marque 3-5 cibles.
+        private async Task<bool> ProcessGaleBombAsync(Magic magic)
+        {
+            if (magic == null || m_pOwner == null)
+                return false;
+
+            bool kraken = magic.Type == ClassSkills.KRAKEN;
+            var collected = CollectTargetBomb(0, (int) magic.Range);
+            var targets = collected.Roles.Where(r => r.IsAlive)
+                .OrderBy(r => r.GetDistance(collected.Center.X, collected.Center.Y))
+                .Take(kraken ? 3 + magic.Level / 2 : 3).ToList();
+
+            MsgMagicEffect msg = new MsgMagicEffect
+            {
+                AttackerIdentity = m_pOwner.Identity,
+                MapX = (ushort) collected.Center.X,
+                MapY = (ushort) collected.Center.Y,
+                MagicIdentity = magic.Type,
+                MagicLevel = magic.Level
+            };
+            Character user = m_pOwner as Character;
+            long exp = 0, battleExp = 0;
+            var pushes = new List<(Role Target, Point To)>();
+            foreach (var target in targets)
+            {
+                if (kraken)
+                {
+                    await ClassSkills.MarkAsync(target, 8 + magic.Level);
+                    msg.Append(target.Identity, 0, true);
+                    continue;
+                }
+
+                var atk = await m_pOwner.BattleSystem.CalcPowerAsync(HitByMagic(magic), m_pOwner, target, magic.Power);
+                msg.Append(target.Identity, atk.Damage, true);
+                if (await target.CheckScapegoatAsync(m_pOwner))
+                    continue;
+
+                int lifeLost = (int) Math.Min(atk.Damage, target.Life);
+                await target.BeAttackAsync(HitByMagic(magic), m_pOwner, atk.Damage, true);
+                if (user != null && target is Monster)
+                {
+                    exp += lifeLost;
+                    battleExp += user.AdjustExperience(target, lifeLost, false);
+                }
+                if (!target.IsAlive)
+                {
+                    await m_pOwner.KillAsync(target, GetDieMode());
+                    continue;
+                }
+                if (target is Monster mob && mob.IsGuard())
+                    continue;
+
+                // Recul : 6 pas dans le prolongement lanceur → cible, arrêté par le premier obstacle.
+                int dx = target.MapX - m_pOwner.MapX, dy = target.MapY - m_pOwner.MapY;
+                if (dx == 0 && dy == 0)
+                    dx = 1;
+                var line = new List<Point>();
+                ScreenCalculations.DDALine(target.MapX, target.MapY, target.MapX + dx, target.MapY + dy, 6, ref line);
+                Point end = default;
+                bool moved = false;
+                foreach (var p in line)
+                {
+                    if (!m_pOwner.Map.IsStandEnable(p.X, p.Y))
+                        break;
+                    end = p;
+                    moved = true;
+                }
+                if (moved)
+                    pushes.Add((target, end));
+            }
+
+            await m_pOwner.BroadcastRoomMsgAsync(msg, true);
+            foreach (var (target, to) in pushes)
+                await target.JumpPosAsync(to.X, to.Y, true);
+
+            await CheckCrimeAsync(targets.ToDictionary(x => x.Identity, x => x), magic);
+            await AwardExpAsync(0, battleExp, exp, magic);
+            return true;
+        }
+
+        private async Task<bool> ProcessAttackStatusAsync(Magic magic)
+"""),
+])
+# Passifs appris aussi : Windstorm, Black Spot, Adrenaline Rush (Pirate), Triple Attack (Moine) ; Kraken's Revenge au 70.
+patch("States/Character.cs", [
+    ("        private static readonly (ushort Type, int Level)[] s_monkMagics = { (10381, 1), (10415, 15), (10405, 90) };\n",
+     "        private static readonly (ushort Type, int Level)[] s_monkMagics = { (10381, 1), (10490, 5), (10415, 15), (10405, 90) };\n"),
+    ("        private static readonly (ushort Type, int Level)[] s_pirateMagics = { (11110, 1), (11050, 3), (11070, 20), (11030, 40), (11040, 40), (11060, 40), (11100, 70) };\n",
+     "        private static readonly (ushort Type, int Level)[] s_pirateMagics = { (11110, 1), (11050, 3), (11140, 5), (11070, 20), (11030, 40), (11040, 40), (11060, 40), (11120, 40), (11130, 40), (11100, 70) };\n"),
 ])
