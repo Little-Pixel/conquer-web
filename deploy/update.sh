@@ -92,6 +92,11 @@ ADMINS="$(mariadb -N -e "SELECT GROUP_CONCAT(Username) FROM account_zf.account W
 mkdir -p /etc/systemd/system/conquer-bridge.service.d
 printf '[Service]\nEnvironment=ADMIN_USERS=%s RATES_FILE=%s/rates.conf\n' "${ADMINS//NULL/}" "$APP" \
   > /etc/systemd/system/conquer-bridge.service.d/admin.conf
+# Horaires des événements (Dis City, tournoi PK, boss…) : le serveur lit l'heure locale → heure de Paris.
+for s in conquer-game conquer-bridge; do
+  mkdir -p /etc/systemd/system/$s.service.d
+  printf '[Service]\nEnvironment=TZ=Europe/Paris\n' > /etc/systemd/system/$s.service.d/tz.conf
+done
 systemctl daemon-reload
 systemctl restart conquer-account
 sleep 3

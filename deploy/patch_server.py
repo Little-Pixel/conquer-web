@@ -6,6 +6,7 @@ import pathlib, shutil, sys
 src = pathlib.Path(sys.argv[1]) / "src" / "Comet.Game"
 here = pathlib.Path(__file__).resolve().parent
 shutil.copy(here / "server" / "Rates.cs", src / "Rates.cs")
+shutil.copy(here / "server" / "WeeklyPk.cs", src / "States" / "Events" / "WeeklyPk.cs")
 
 def patch(rel, pairs):
     f = src / rel
@@ -281,4 +282,30 @@ patch("States/Monster.cs", [
     # Butin d'un monstre tué par un familier : réservé à son maître.
     ("            Character user = attacker as Character;\n            int dieType",
      "            Character user = attacker as Character ?? (attacker as Monster)?.PetOwner;\n            int dieType"),
+])
+
+# --- Tournoi PK hebdomadaire (deploy/server/WeeklyPk.cs) ----------------------------------
+patch("States/Events/GameEvent.cs", [
+    ("            QuizShow,\n            Limit", "            QuizShow,\n            WeeklyPk,\n            Limit"),
+])
+patch("World/Threading/EventsProcessing.cs", [
+    ("            await RegisterEventAsync(new GuildContest());\n",
+     "            await RegisterEventAsync(new GuildContest());\n            await RegisterEventAsync(new WeeklyPk());\n"),
+])
+
+# --- IA des monstres : cibles nulles (exceptions en boucle dans AiProcessing, tout le tick de la carte sautait) ---
+patch("States/Monster.cs", [
+    ("            if (m_nextDir == FacingDirection.Invalid)\n            {\n                if (await FindNewTargetAsync())\n                {\n                    if (m_nextDir == FacingDirection.Invalid)\n                    {\n                        if (IsJumpEnable())",
+     "            if (m_nextDir == FacingDirection.Invalid)\n            {\n                if (await FindNewTargetAsync() && m_actTarget != null)\n                {\n                    if (m_nextDir == FacingDirection.Invalid)\n                    {\n                        if (IsJumpEnable())"),
+    ("                QueueAction(async () => await ProcessMagicAttackAsync((ushort)m_idUseMagic, m_actTarget.Identity, m_actTarget.MapX, m_actTarget.MapY));",
+     "                Role magicTarget = m_actTarget;\n                ushort magicType = (ushort) m_idUseMagic;\n                QueueAction(async () => await ProcessMagicAttackAsync(magicType, magicTarget.Identity, magicTarget.MapX, magicTarget.MapY));"),
+])
+
+# --- Noms des PNJ dynamiques (SolarSaint de Dis City, PNJ créés par script) : seuls les poteaux en avaient un ---
+patch("Packets/MsgNpcInfoEx.cs", [
+    ("            Name = npc.IsSynFlag() ? npc.Name : \"\";",
+     "            Name = npc.IsSynFlag() || npc.Type != 26 ? npc.Name : \"\";"),
+])
+patch("States/NPCs/DynamicNpc.cs", [
+    ("                Name = IsSynFlag() ? Name : \"\",", "                Name = IsSynFlag() || Type != 26 ? Name : \"\","),
 ])

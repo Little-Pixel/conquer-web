@@ -11,6 +11,7 @@ import { AutoHunt } from './autohunt.js';
 import { Touch } from './touch.js';
 import { Social } from './social.js';
 import { Guild, rankName } from './guild.js';
+import { Events } from './events.js';
 import { Guide } from './guide.js';
 import { Quiz } from './quiz.js';
 import { Buffs, parsePeerage, nobleTitle, flowerTitle } from './buffs.js';
@@ -225,6 +226,29 @@ async function spawn(p, kind) {
   } catch (e) { console.warn('modèle', kind, p.id, e.message); }
 }
 
+/* ------------------------------------------------------------------ annonces */
+// Annonces du serveur (événements, boss, guerres) : bandeau au centre de l'écran, en plus du chat.
+const ANNOUNCE_RE = /appeared|has started|starts now|will be starting|about to begin|is over|Dis City|PK War|guild war|tournament|quiz|run out of time|dominated|has fought through|BattleFormation|UltimatePluto/i;
+const isAnnounce = (p) => p.channel === 2011 || p.channel === 2005 || (p.channel === 2007 && (!p.sender || p.sender === 'SYSTEM') && ANNOUNCE_RE.test(p.message));
+const announceQueue = [];
+function announce(text) {
+  let el = $('announce');
+  if (!el) {
+    el = document.createElement('div'); el.id = 'announce';
+    el.style.cssText = 'position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:60;max-width:min(80vw,640px);padding:8px 18px;'
+      + 'background:linear-gradient(#2a1d0bcc,#140d05cc);border:1px solid #b8913f;border-radius:6px;color:#ffe08a;font:600 15px/1.4 serif;'
+      + 'text-align:center;text-shadow:0 1px 2px #000;pointer-events:none;transition:opacity .6s;opacity:0';
+    document.body.appendChild(el);
+  }
+  if (announceQueue.push(text) > 1) return;
+  const next = () => {
+    if (!announceQueue.length) return;
+    el.textContent = announceQueue[0]; el.style.opacity = '1';
+    setTimeout(() => { el.style.opacity = '0'; setTimeout(() => { announceQueue.shift(); next(); }, 700); }, 7000);
+  };
+  next();
+}
+
 /* ------------------------------------------------------------------ packets */
 async function onPacket(p) {
   switch (p.type) {
@@ -238,6 +262,7 @@ async function onPacket(p) {
         // Aucun script ne correspond : ces PNJ de quête attendent en général un objet précis dans l'inventaire.
         chat('Ce personnage n\'a rien à te dire pour l\'instant (il attend peut-être un objet de quête).', 'sys');
       } else if (p.message && p.message.charCodeAt(0) >= 32) {   // skip GM debug traces
+        if (isAnnounce(p)) announce(p.message);
         if (p.channel === 2001 && p.sender !== state.user?.name) chat(`${p.sender} (chuchote) : ${p.message}`, 'sys');
         else chat(p.sender && p.sender !== 'SYSTEM' ? `${p.sender} : ${p.message}` : p.message, p.sender === 'SYSTEM' ? 'sys' : '');
       }
@@ -869,6 +894,8 @@ async function enterWorld(mapId, x, y, direction) {
         openWindow: (w) => document.querySelector(`#cside button[data-w="${w}"]`)?.click(),
       });
       state.windows.onGuide = () => state.guide.toggle();
+      state.events = new Events({ travel: (where) => state.guide.go({ where }), announce });
+      state.windows.onEvents = () => state.events.toggle();
       buffs();
       addEventListener('keydown', (e) => { if ((e.key === 'g' || e.key === 'G') && document.activeElement?.tagName !== 'INPUT') guild().toggle(); });
       const renderSkills = ui.renderSkills.bind(ui);
@@ -1026,7 +1053,8 @@ addEventListener('keydown', (e) => {
 const mini = { img: null, id: 0, S: 16 };
 const MAP_NAMES = { 1002: 'Twin City', 1011: 'Phoenix Castle', 1020: 'Ape Mountain', 1000: 'Desert City', 1015: 'Bird Island',
   1036: 'Market', 1004: 'JobCenter', 1010: 'Village', 1039: 'Training Ground', 1038: 'Guild Area', 1001: 'Mystic Castle',
-  1005: 'Arena', 1006: 'Stable', 1008: 'Grocery', 1028: 'Mine', 1013: 'Monster Lair', 1076: 'Adventure Zone' };
+  1005: 'Arena', 1006: 'Stable', 1008: 'Grocery', 1028: 'Mine', 1013: 'Monster Lair', 1076: 'Adventure Zone',
+  2021: 'Dis City — HellGate', 2022: 'Dis City — HellHall', 2023: 'Dis City — HellCloister', 2024: 'Dis City — BattleFormation', 1508: 'Arène PK' };
 for (const [id, f] of [['mini-in', 0.5], ['mini-out', 2]])
   $(id).onclick = () => { mini.S = Math.min(128, Math.max(4, mini.S * f)); };
 function drawMinimap() {

@@ -266,7 +266,7 @@ export class Windows {
     const side = document.createElement('div');
     side.id = 'cside';
     side.innerHTML = `<button data-w="fold" class="fold">☰ Menus</button><button data-w="mall">🛒 Boutique CPs</button><button data-w="vip">★ VIP</button>
-      <button data-w="craft">⚒ Forge</button><button data-w="imp">✦ Amélioration</button><button data-w="hunt">⚔ Chasse auto</button><button data-w="guild">🏰 Guilde</button><button data-w="guide">📜 Guide</button>`;
+      <button data-w="craft">⚒ Forge</button><button data-w="imp">✦ Amélioration</button><button data-w="hunt">⚔ Chasse auto</button><button data-w="guild">🏰 Guilde</button><button data-w="guide">📜 Guide</button><button data-w="events">📅 Événements</button>`;
     side.onclick = (e) => {
       const w = e.target.closest('button')?.dataset.w;
       if (w === 'fold') { this.sideFolded = !side.classList.contains('folded'); side.classList.toggle('folded', this.sideFolded); return; }
@@ -276,6 +276,7 @@ export class Windows {
       if (w === 'imp') { this.open('cw-imp'); this.renderImp(); this.ui.toggleInventory(true); }
       if (w === 'guild') this.onGuild?.();
       if (w === 'guide') this.onGuide?.();
+      if (w === 'events') this.onEvents?.();
       if (w === 'hunt') { if (this.isOpen('cw-hunt')) this.close('cw-hunt'); else { this.open('cw-hunt'); this.hunt?.sync(); } }
     };
     document.body.append(side);

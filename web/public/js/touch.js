@@ -39,7 +39,7 @@ body.touch #tmenu-btn { display: block; }
 }
 /* Ajouts (guide, bonus, guilde, noblesse, équipe, échange, quiz) : compacts et dans l'écran. */
 body.touch .soc { zoom: var(--uiz, 1); font-size: 12px; max-height: calc(100vh - 24px); }
-body.touch #gw, body.touch #noble, body.touch #quiz, body.touch #soc-trade, body.touch #soc-friends {
+body.touch #gw, body.touch #ev, body.touch #noble, body.touch #quiz, body.touch #soc-trade, body.touch #soc-friends {
   top: 8px !important; left: 50% !important; right: auto !important; transform: translateX(-50%) !important; }
 body.touch #soc-menu { zoom: 1; font-size: 14px; } body.touch #soc-menu div { padding: 8px 14px; white-space: nowrap; }
 body.touch #buffs { left: 92px; top: 44px; gap: 4px; }
@@ -53,6 +53,7 @@ body.touch #revive { top: 70px; }
 /* Téléphone à l'horizontale : barre du bas compacte à gauche, boutons d'action en bas à droite, zones de l'encoche évitées. */
 body.touch.land { --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px); --sb: env(safe-area-inset-bottom, 0px); }
 body.touch.land #version { display: none; }
+body.touch.land #announce { top: 4px !important; font-size: 12px !important; padding: 4px 12px !important; }
 body.touch.land #admin-btn { left: calc(6px + var(--sl)); top: 6px; padding: 2px 8px; font-size: 11px; }
 body.touch.land #tmenu-btn { left: calc(6px + var(--sl)); top: 34px; padding: 5px 10px; font-size: 12px; }
 body.touch.land #infobar { left: calc(90px + var(--sl)); top: 9px; font-size: 11px; }
@@ -226,7 +227,7 @@ export class Touch {
     const m = Object.assign(document.createElement('div'), { id: 'tmenu' });
     const items = [['inv', '🎒', 'Inventaire'], ['char', '🧍', 'Personnage'], ['equip', '🛡', 'Équipement'], ['skills', '✨', 'Compétences'],
       ['hunt', '🏹', 'Chasse auto'], ['opt', '⚙', 'Options'], ['mall', '🛒', 'Boutique CPs'], ['vip', '★', 'VIP'], ['craft', '⚒', 'Forge'],
-      ['imp', '✦', 'Amélioration'], ['guild', '🏰', 'Guilde'], ['guide', '📜', 'Guide'], ['noble', '♛', 'Noblesse'], ['map', '🗺', 'Carte'], ['pk', '⚔', 'Mode PK'], ['team', '👥', 'Équipe'], ['friend', '🤝', 'Amis'], ['close', '✕', 'Fermer']];
+      ['imp', '✦', 'Amélioration'], ['guild', '🏰', 'Guilde'], ['guide', '📜', 'Guide'], ['events', '📅', 'Événements'], ['noble', '♛', 'Noblesse'], ['map', '🗺', 'Carte'], ['pk', '⚔', 'Mode PK'], ['team', '👥', 'Équipe'], ['friend', '🤝', 'Amis'], ['close', '✕', 'Fermer']];
     m.innerHTML = `<div class="grid">${items.map(([k, i, t]) => `<button data-k="${k}"><i>${i}</i>${t}</button>`).join('')}</div>`;
     document.body.append(btn, m);
     btn.onclick = () => {
@@ -246,7 +247,7 @@ export class Touch {
       if (k === 'skills') windows.toggleChar(2);
       if (k === 'opt') windows.toggleOptions();
       if (k === 'map') this.api.toggleMap();
-      if (['hunt', 'mall', 'vip', 'craft', 'imp', 'guild', 'guide'].includes(k)) side(k);
+      if (['hunt', 'mall', 'vip', 'craft', 'imp', 'guild', 'guide', 'events'].includes(k)) side(k);
       if (k === 'noble') this.api.state.buffs?.toggle();
       if (['pk', 'team', 'friend'].includes(k)) this.api.classic?.press(k);
       if (k === 'pk') this.api.chat?.(`Mode PK : ${['PK libre', 'Paix', 'Équipe', 'Capture'][this.api.classic.pk]}`, 'sys');

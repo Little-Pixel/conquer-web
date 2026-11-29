@@ -84,3 +84,9 @@ UPDATE tmp_npc SET id = 300501, name = 'RebirthMaster', cellx = 293, celly = 220
 INSERT IGNORE INTO cq_npc SELECT * FROM tmp_npc;
 DROP TEMPORARY TABLE tmp_npc;
 UPDATE cq_action SET param = 'Congratulations!~You~can~find~RebirthMaster~(Market~293,220)~to~help~you~get~2nd~reborn~now.' WHERE id = 7403217;
+
+-- Tournoi PK hebdomadaire (WeeklyPk.cs) : une seule arène (1508) pour tous les niveaux,
+-- annonces d'origine (horaires faux) remplacées par celles de l'événement.
+UPDATE cq_action SET param = REPLACE(REPLACE(param, '1518 ', '1508 '), '1528 ', '1508 ')
+ WHERE (id BETWEEN 91031 AND 91038 OR id BETWEEN 60041 AND 60048) AND type = 1003;
+UPDATE cq_action SET id_next = 0, id_nextfail = 0 WHERE id = 2030011;
