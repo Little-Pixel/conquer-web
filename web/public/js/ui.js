@@ -1,5 +1,35 @@
 // HTML overlays: status bars, inventory/equipment, skill bar, NPC dialogs, floating damage.
 const $ = (id) => document.getElementById(id);
+
+// ---- bulles d'objets (client d'origine)
+const WEAPON_NAMES = { 410: 'Lame', 420: 'Épée', 421: 'Épée large', 430: 'Crochet', 440: 'Fouet', 450: 'Hache', 460: 'Marteau', 480: 'Massue',
+  481: 'Sceptre', 490: 'Dague', 500: 'Arc', 510: 'Glaive', 530: 'Hache d\'armes', 540: 'Grand marteau', 560: 'Lance', 561: 'Baguette', 562: 'Bâton',
+  580: 'Hallebarde', 601: 'Katana', 900: 'Bouclier' };
+const TYPE_NAMES = { 111: 'Casque', 112: 'Casque', 113: 'Chapeau', 114: 'Casque', 117: 'Boucles d\'oreilles', 118: 'Couronne', 120: 'Collier', 121: 'Sac',
+  130: 'Armure', 131: 'Armure', 133: 'Manteau', 134: 'Robe', 135: 'Armure', 150: 'Anneau', 151: 'Anneau lourd', 152: 'Bracelet', 160: 'Bottes',
+  1050: 'Flèches' };
+const GEMS = { 0: ['Phénix', 'Attaque magique', ['+5 %', '+10 %', '+15 %']], 1: ['Dragon', 'Attaque', ['+5 %', '+10 %', '+15 %']],
+  2: ['Furie', 'Précision', ['+5 %', '+10 %', '+15 %']], 3: ['Arc-en-ciel', 'Expérience', ['+10 %', '+15 %', '+25 %']],
+  4: ['Kylin', 'Usure', ['-50 %', '-100 %', '-200 %']], 5: ['Violette', 'Maîtrise d\'arme', ['+30 %', '+50 %', '+100 %']],
+  6: ['Lune', 'Expérience des compétences', ['+15 %', '+30 %', '+50 %']], 7: ['Tortue', 'Dégâts subis', ['-2 %', '-4 %', '-6 %']] };
+const PROF = { 1: 'Trojan', 2: 'Warrior', 4: 'Archer', 5: 'Ninja', 10: 'Taoist', 13: 'Water Taoist', 14: 'Fire Taoist', 19: 'Taoist' };
+const isEquip = (t) => { const g = Math.floor(t / 100000); return (g >= 1 && g <= 6 && Math.floor(t / 1000) !== 1050) || Math.floor(t / 1000) === 900; };
+const typeName = (t) => { const s = Math.floor(t / 1000); return WEAPON_NAMES[s] ?? TYPE_NAMES[s] ?? TYPE_NAMES[Math.floor(t / 10000) * 10] ?? 'Équipement'; };
+const profName = (p) => `${PROF[Math.floor(p / 10)] ?? 'Classe ' + p}${p % 10 ? ` (promotion ${p % 10})` : ''}`;
+const profOk = (mine = 0, p) => { const s = Math.floor(p / 10), m = Math.floor(mine / 10);
+  return (s === 19 ? m >= 10 : s === m || (s === 10 && m >= 10 && m < 15)) && mine % 10 >= p % 10; };
+const addKey = (t) => { const sub = Math.floor(t / 1000);
+  if (Math.floor(t / 100000) === 4 && sub !== 421) return Math.floor(t / 100000) * 100000 + (t % 1000) + 44000 - (t % 10);
+  if (Math.floor(t / 100000) === 5 && sub !== 500) return Math.floor(t / 100000) * 100000 + (t % 1000) + 55000 - (t % 10);
+  return sub * 1000 + (t % 1000) - (t % 10); };
+const TIP_COLORS = { r: '#ff5050', p: '#d66bff', g: '#4fe04f', m: '#ff4dff', y: '#f7ef86', s: '#b0b0b0' };
+function renderTip(el, text) {
+  if (!text.includes('§')) { el.textContent = text; return; }
+  el.innerHTML = text.split('\n').map((l) => {
+    const c = l.startsWith('§') ? TIP_COLORS[l[1]] : null, body = esc(c ? l.slice(2) : l);
+    return c ? `<span style="color:${c}">${body}</span>` : body;
+  }).join('\n');
+}
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // Emplacements du panneau d'équipement d'origine (GUI.ini, dialogue 135) : x, y, taille, sans cadre dessiné.
@@ -60,8 +90,9 @@ export function qualityLight(type) {
 }
 
 export class UI {
-  constructor({ data, onUse, onUnequip, onSkill, onAnswer, onRevive, onBuy, onSell, onDrop }) {
+  constructor({ data, getWeapons, onUse, onUnequip, onSkill, onAnswer, onRevive, onBuy, onSell, onDrop }) {
     this.data = data;
+    this.getWeapons = getWeapons;
     this.items = new Map();        // uid -> item
     this.skills = new Map();       // magic type -> {level, exp}
     this.activeSkill = 0;
@@ -116,17 +147,69 @@ export class UI {
     if (open) this.renderInventory();
   }
 
+  /** Bulle d'objet comme le client d'origine : nom (+N), type, classe, maîtrise, niveau et caractéristiques requis
+   *  (en rouge s'ils manquent), attaque / défense, bonus « + » en violet, gemmes en vert, durabilité, progression, lié.
+   *  Lignes colorées : préfixe « §x » (r rouge, p violet, g vert, m magenta, y jaune, s gris) lu par initTips. */
   tooltip(it) {
-    const d = this.data.items[it.itemtype] ?? {};
-    const parts = [this.itemName(it.itemtype) + (it.plus ? ` (+${it.plus})` : '')];
-    if (d.lv) parts.push(`Niveau requis : ${d.lv}`);
-    if (d.amax) parts.push(`Attaque : ${d.amin}–${d.amax}`);
-    if (d.def) parts.push(`Défense : ${d.def}`);
-    if (d.hp) parts.push(`Rend ${d.hp} PV`);
-    if (d.mp) parts.push(`Rend ${d.mp} PM`);
-    if (it.durability != null && it.maxDurability) parts.push(`Durabilité : ${Math.ceil(it.durability / 100)} / ${Math.ceil(it.maxDurability / 100)}`);
-    if (it.amountLimit > 1 && it.amount) parts.push(`Quantité : ${it.amount}`);
-    return parts.join('\n');
+    const t = it.itemtype, d = this.data.items[t] ?? {}, u = this.u ?? {}, L = [];
+    const req = (ok, text) => L.push((ok ? '' : '§r') + text);
+    const sub = Math.floor(t / 1000), quality = t % 10, equip = isEquip(t);
+    L.push(`§y${this.itemName(t)}${it.plus ? `(+${it.plus})` : ''}${it.bound ? '(Lié)' : ''}`);
+    if (equip) {
+      L.push(`Type : ${typeName(t)}`);
+      if (d.prof) req(profOk(u.profession, d.prof), `Classe : ${profName(d.prof)}`);
+      if (d.ws) {
+        const w = this.getWeapons?.()?.get(Math.floor(t / 1000) % 1000)?.level ?? 0;
+        req(w >= d.ws, `Maîtrise : ${WEAPON_NAMES[sub % 1000] ?? 'arme'} niveau ${d.ws}${w < d.ws ? ` (toi : ${w})` : ''}`);
+      }
+    }
+    if (d.lv) req((u.level ?? 0) >= d.lv, `Niveau : ${d.lv}`);
+    if (d.sex) req(true, d.sex === 2 ? 'Réservé aux femmes' : 'Réservé aux hommes');
+    if (d.rstr) req((u.str ?? 0) >= d.rstr, `Force : ${d.rstr}`);
+    if (d.ragi) req((u.agi ?? 0) >= d.ragi, `Agilité : ${d.ragi}`);
+    if (d.rvit) req((u.vit ?? 0) >= d.rvit, `Vitalité : ${d.rvit}`);
+    if (d.rspi) req((u.spi ?? 0) >= d.rspi, `Esprit : ${d.rspi}`);
+    if (d.amax) L.push(`Attaque : ${d.amin}-${d.amax}`);
+    if (d.mat) L.push(`Attaque magique : ${d.mat}`);
+    if (d.def) L.push(`Défense : ${d.def}`);
+    if (d.mdef) L.push(`Défense magique : ${d.mdef}${equip && sub !== 117 ? ' %' : ''}`);
+    if (d.dex) L.push(`Agilité : +${d.dex}`);
+    if (d.dodge) L.push(`Esquive : +${d.dodge}`);
+    if (equip && d.hp) L.push(`Vie : +${d.hp}`);
+    // Bonus du « + » (cq_itemaddition) : [att min, att max, déf, att mag, déf mag, esquive, vie]
+    const a = it.plus ? this.data.addition?.[`${addKey(t)}.${it.plus}`] : null;
+    if (a) {
+      if (a[1]) L.push(`§pAttaque +${a[1]}`);
+      if (a[2]) L.push(`§pDéfense +${a[2]}`);
+      if (a[3]) L.push(`§pAttaque magique +${a[3]}`);
+      if (a[4]) L.push(`§pDéfense magique +${a[4]}`);
+      if (a[5]) L.push(`§pEsquive +${a[5]}`);
+      if (a[6]) L.push(`§pVie +${a[6]}`);
+    }
+    if (it.enchant) L.push(`§pVie +${it.enchant} (enchantement)`);
+    if (it.bless) L.push(`§pDégâts subis -${it.bless} %`);
+    const gems = [it.gem1, it.gem2].filter((g) => g);
+    if (gems.length) {
+      L.push(`Trous : ${gems.length}`);
+      gems.forEach((g, i) => {
+        if (g === 255) { L.push(`§sTrou ${i + 1} : vide`); return; }
+        const gm = GEMS[Math.floor(g / 10)], q = (g % 10) - 1;
+        if (!gm) return;
+        L.push(`§gGemme ${i + 1} : ${gm[0]}${['', ' raffinée', ' super'][q] ?? ''}`);
+        L.push(`§g${gm[1]} ${gm[2][q] ?? ''}`);
+      });
+    }
+    if (d.hp && !equip) L.push(`Rend ${d.hp} PV`);
+    if (d.mp && !equip) L.push(`Rend ${d.mp} PM`);
+    if (equip && it.amountLimit > 1 && sub !== 1050) L.push(`Durabilité : ${Math.ceil(it.amount / 100)}/${Math.ceil(it.amountLimit / 100)}`);
+    else if (it.amountLimit > 1 && it.amount) L.push(`Quantité : ${it.amount}`);
+    if (equip && (it.plus ?? 0) < 12 && sub !== 1050) {
+      const need = [20, 20, 80, 240, 720, 2160, 6480, 19440, 58320, 2700, 5500, 9000][it.plus ?? 0];
+      if (it.compose || it.plus) L.push(`Progression : ${it.compose ?? 0}/${need}`);
+    }
+    if (quality >= 6 && equip) L.push(`§s${['', '', '', '', '', '', 'Raffiné', 'Unique', 'Élite', 'Super'][quality]}`);
+    if (it.bound) L.push('§mObjet lié : impossible à échanger, disparaît si on le jette.');
+    return L.join('\n');
   }
 
   renderInventory() {
@@ -357,7 +440,7 @@ export class UI {
       if (el?.title) { el.dataset.tip = el.title; el.removeAttribute('title'); }
       cur = el?.dataset.tip ? el : null;
       tip.style.display = cur ? 'block' : 'none';
-      if (cur) tip.textContent = cur.dataset.tip;
+      if (cur) renderTip(tip, cur.dataset.tip);
     });
     addEventListener('mousemove', (e) => {
       if (!cur) return;

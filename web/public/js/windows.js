@@ -31,7 +31,7 @@ const CSS = `
 #cw-char { left: 20px; top: 60px; width: 264px; height: 435px; background-image: url(/ui/DialogQuery.webp); }
 #cw-char .tab { position: absolute; left: 0; width: 40px; height: 39px; cursor: pointer; background-repeat: no-repeat; }
 #cw-char .tab:hover { filter: brightness(1.2); }
-#cw-char .bp { position: absolute; left: 3px; top: 15px; width: 50px; text-align: center; color: #f4fbff; font: italic bold 17px Georgia, serif;
+#cw-char .bp { position: absolute; left: 6px; top: 23px; width: 50px; line-height: 20px; text-align: center; color: #f4fbff; font: italic bold 17px/20px Georgia, serif;
   text-shadow: 0 0 2px #0b3c66, 1px 1px 0 #0b3c66, -1px -1px 0 #0b3c66, 1px -1px 0 #0b3c66, -1px 1px 0 #0b3c66, 0 0 6px #5ec8ff; pointer-events: none; }
 #cw-char .bphit { position: absolute; left: 0; top: 0; width: 150px; height: 52px; }
 #cw-char .body.t2, #cw-char .body.t3 { left: 40px; top: 55px; width: 206px; height: 332px; background-image: url(/ui/DialogQuery_Weapon.webp); }

@@ -816,6 +816,7 @@ async function enterWorld(mapId, x, y, direction) {
     state.data ??= await fetch('/data/game.json').then((r) => r.json());
     state.ui ??= new UI({
       data: state.data,
+      getWeapons: () => state.weaponSkills,
       onUse: (it, slot) => {
         if (state.social?.trade && it.position === 0) { state.social.offer(it); return; }
         if (it.itemtype === 723788 || it.itemtype === 723789) {   // ticket débutant / bonus : rien à « utiliser »
@@ -824,6 +825,9 @@ async function enterWorld(mapId, x, y, direction) {
         }
         const lv = state.data.items[it.itemtype]?.lv ?? 0;
         if (slot && lv > state.user.level) { chat(`${state.data.items[it.itemtype].n} : niveau ${lv} requis.`, 'err'); return; }
+        const ws = state.data.items[it.itemtype]?.ws ?? 0, wsub = Math.floor(it.itemtype / 1000) % 1000;
+        const mine = state.weaponSkills?.get(wsub)?.level ?? 0;
+        if (ws && mine < ws) { chat(`${state.data.items[it.itemtype].n} : maîtrise de cette arme niveau ${ws} requise (tu es niveau ${mine}).`, 'err'); return; }
         state.conn.send(msgItem({ id: it.uid, command: slot, action: ItemAction.InventoryEquip }));
       },
       onUnequip: (it, pos) => state.conn.send(msgItem({ id: it.uid, command: pos, action: ItemAction.EquipmentRemove })),

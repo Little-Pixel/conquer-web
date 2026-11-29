@@ -309,3 +309,11 @@ patch("Packets/MsgNpcInfoEx.cs", [
 patch("States/NPCs/DynamicNpc.cs", [
     ("                Name = IsSynFlag() ? Name : \"\",", "                Name = IsSynFlag() || Type != 26 ? Name : \"\","),
 ])
+
+# --- Maîtrise d'arme requise : sans maîtrise du tout (null) la vérification laissait passer, et les renés 70+ l'ignoraient ---
+patch("States/Items/UserPackage.cs", [
+    ("            if (item.Durability == 0 && !item.IsExpend())\n                return false;\n\n            if (m_user.Metempsychosis > 0 && m_user.Level >= 70)\n                return true;",
+     "            if (item.Durability == 0 && !item.IsExpend())\n                return false;\n\n"
+     "            if (item.RequiredWeaponSkill > 0 && (m_user.WeaponSkill[(ushort) item.GetItemtype()]?.Level ?? 0) < item.RequiredWeaponSkill)\n                return false;\n\n"
+     "            if (m_user.Metempsychosis > 0 && m_user.Level >= 70)\n                return true;"),
+])
