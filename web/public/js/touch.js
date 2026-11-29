@@ -244,7 +244,7 @@ export class Touch {
       if (k === 'inv') ui.toggleInventory();
       if (k === 'char') windows.toggleChar(0);
       if (k === 'equip') windows.toggleChar(1);
-      if (k === 'skills') windows.toggleChar(2);
+      if (k === 'skills') windows.toggleChar(3);
       if (k === 'opt') windows.toggleOptions();
       if (k === 'map') this.api.toggleMap();
       if (['hunt', 'mall', 'vip', 'craft', 'imp', 'guild', 'guide', 'events'].includes(k)) side(k);

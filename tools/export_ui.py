@@ -19,7 +19,7 @@ os.makedirs(os.path.join(out, 'skill'), exist_ok=True)
 os.makedirs(os.path.join(out, 'buff'), exist_ok=True)
 
 
-def save(vpath, name):
+def save(vpath, name, crop=False):
     data = client.read(vpath)
     if not data:
         return False
@@ -27,6 +27,10 @@ def save(vpath, name):
         im = Image.open(io.BytesIO(data)).convert('RGBA')
     except Exception:
         return False
+    if crop:   # texture 64×64 dont l'icône n'occupe que le coin 50×50 : recadrée pour remplir les cases
+        box = im.split()[-1].getbbox()
+        if box:
+            im = im.crop((0, 0, box[2], box[3]))
     im.save(os.path.join(out, name + '.webp'), lossless=True)
     return True
 
@@ -39,8 +43,19 @@ for sec in sections:
     for vpath in ani_frames(control, sec):
         n += save(vpath, os.path.splitext(os.path.basename(vpath))[0])
 
-for name in ('DialogMpcGoods', 'DialogQuery', 'DialogFuse', 'DialogImprove', 'DialogQuery_Role', 'DialogQuery_Mission', 'DialogSetup', 'DialogTask'):
+for name in ('DialogMpcGoods', 'DialogQuery', 'DialogFuse', 'DialogImprove', 'DialogQuery_Role', 'DialogQuery_Mission', 'DialogSetup', 'DialogTask',
+             'DialogQuery_Weapon', 'DialogQuery_Role_More'):
     n += save(f'data/main/{name}.dds', name)
+# Fiche du personnage : orbes d'onglets (statut, équipement, armes, compétences), filtres et flèches des listes.
+for sec in ('Check61', 'Check63', 'Check64', 'Check65', 'Button200', 'Button201', 'Button202', 'Button203', 'Button204', 'Button41'):
+    for vpath in ani_frames(control, sec):
+        n += save(vpath, os.path.splitext(os.path.basename(vpath))[0])
+# Icônes des types d'armes (maîtrise) : ui/weapon/<sous-type>.webp
+os.makedirs(os.path.join(out, 'weapon'), exist_ok=True)
+for sec in control:
+    if sec.lower().startswith('weapon') and sec[6:].isdigit():
+        for vpath in ani_frames(control, sec)[:1]:
+            n += save(vpath, 'weapon/' + sec[6:], crop=True)
 os.makedirs(os.path.join(out, 'num'), exist_ok=True)
 for d in range(10):
     n += save(f'data/pic/Num/{d}.dds', f'num/{d}')
@@ -112,6 +127,6 @@ s = 0
 for sec in magic:
     if sec.startswith('magicskilltype'):
         frames = ani_frames(magic, sec)
-        if frames and save(frames[0], 'skill/' + sec[len('magicskilltype'):]):
+        if frames and save(frames[0], 'skill/' + sec[len('magicskilltype'):], crop=True):
             s += 1
 print(f'interface : {n} images, {s} icônes de compétences')

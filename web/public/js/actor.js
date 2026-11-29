@@ -344,7 +344,8 @@ export class Actor {
     this.intensified = ((f >> 28n) & 1n) === 1n; // INTENSIFY (29)
     this.setRiding(((f >> 50n) & 1n) === 1n);   // RIDING (51) : à cheval
     if (!cat?.status) return;
-    for (const [bit, name] of Object.entries(cat.status)) if ((f >> BigInt(bit)) & 1n) want.add(name);
+    // Bit 33 (HEAVEN_BLESS côté serveur, prière) : le client d'origine n'affiche rien, l'effet « bless » scintillait en boucle.
+    for (const [bit, name] of Object.entries(cat.status)) if (bit !== '33' && (f >> BigInt(bit)) & 1n) want.add(name);
     // Le serveur pose Superman sur l'état 13 (bit 12) alors que le client l'attend au bit 18 : même effet.
     if ((f >> 12n) & 1n && cat.effects.supersoldier) want.add('supersoldier');
     // Intensify n'a pas d'effet dans statuseffect.ini : on garde l'effet de concentration de l'archer tant qu'il dure.

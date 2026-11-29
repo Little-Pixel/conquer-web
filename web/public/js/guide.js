@@ -37,7 +37,7 @@ const QUALITY = ['', '', '', 'Normal', 'Normal', 'Normal', 'Raffiné', 'Unique',
 const DRAGONBALL = 1088000, METEOR = 1088001;
 
 const CSS = `
-#guide { left: 10px; top: 104px; width: 250px; z-index: 44; max-height: calc(100vh - 116px); overflow-y: auto; }
+#guide { left: 10px; top: 104px; width: 250px; z-index: 24; max-height: calc(100vh - 116px); overflow-y: auto; }
 #guide h4 { cursor: pointer; }
 #guide .g { padding: 6px 10px; border-bottom: 1px solid #3a2e1c; line-height: 1.4; }
 #guide .g b { color: var(--gold); font-weight: normal; }

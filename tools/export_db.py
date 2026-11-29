@@ -31,12 +31,14 @@ addition = {f'{r[0]}.{r[1]}': [int(x) for x in r[2:]]
             for r in query('select typeid,level,attack_min,attack_max,defense,magic_atk,magic_def,dodge,life from zf.cq_itemaddition')}
 
 magic = {}
-for t, name, level, sort, target, ground, use_mp, use_xp, distance, intone, status, secs in query(
-        'select type,name,level,sort,target,ground,use_mp,use_xp,distance,intone_speed,status,step_secs '
+for t, name, level, sort, target, ground, use_mp, use_xp, distance, intone, status, secs, need_exp, need_level in query(
+        'select type,name,level,sort,target,ground,use_mp,use_xp,distance,intone_speed,status,step_secs,need_exp,need_level '
         'from zf.cq_magictype order by type,level'):
     m = magic.setdefault(t, {'n': name, 'sort': int(sort), 'target': int(target), 'ground': int(ground),
-                             'xp': int(use_xp), 'mp': [], 'range': int(distance), 'st': int(status)})
+                             'xp': int(use_xp), 'mp': [], 'range': int(distance), 'st': int(status), 'ne': [], 'nl': []})
     m['mp'].append(int(use_mp))
+    # Expérience pour passer au niveau suivant et niveau du personnage requis (fiche et bulle de la compétence).
+    m['ne'].append(int(need_exp)); m['nl'].append(int(need_level))
     # Temps d'incantation (ms) et durée de l'état (s) par niveau : Intensify se charge 2 à 5 s, Fly dure 40 à 60 s…
     if int(intone):
         m.setdefault('intone', []).append(int(intone))

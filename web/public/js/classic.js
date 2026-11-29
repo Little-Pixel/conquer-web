@@ -61,10 +61,18 @@ const CSS = `
   font: 11px Verdana, sans-serif; color: #ffe9a8; text-shadow: 1px 1px 0 #000, 0 0 3px #000; }
 #cko .ko { display: flex; align-items: center; justify-content: flex-end; }
 #cko .kn { display: flex; align-items: center; transform-origin: 100% 60%; }
-#cko .kn img { height: 48px; margin-left: -8px; }
-#cko .kn img.z { height: 52px; margin-left: -2px; }
+#cko .kn img { height: 64px; margin-left: -18px; }
+#cko .kn img.z { height: 64px; margin-left: -12px; }
 #cko .kn.pop { animation: kopop .35s ease-out; }
 @keyframes kopop { 0% { transform: scale(1.7); opacity: .4; } 100% { transform: scale(1); opacity: 1; } }
+#cskpop { position: fixed; display: none; z-index: 25; padding: 6px; max-width: 420px; flex-wrap: wrap; gap: 4px;
+  background: linear-gradient(#1b3442f0, #0c1c26f0); border: 1px solid #c9a94a; border-radius: 5px; box-shadow: 0 0 12px #000; }
+#cskpop .t { width: 100%; color: #ffe9a8; font: bold 11px Verdana, sans-serif; padding: 0 2px 3px; }
+#cskpop .s { position: relative; width: 44px; height: 44px; cursor: pointer; border: 1px solid #3c5566; border-radius: 3px; }
+#cskpop .s img { width: 44px; height: 44px; display: block; }
+#cskpop .s b { position: absolute; right: 1px; bottom: 0; color: #fff; font: bold 10px Verdana, sans-serif; text-shadow: 1px 1px 0 #000, 0 0 2px #000; }
+#cskpop .s.on { border-color: #ffe27a; box-shadow: 0 0 6px #ffe27a; }
+#cskpop .s:hover { filter: brightness(1.25); }
 #cadmin { position: fixed; left: 10px; top: 10px; z-index: 30; width: auto; margin: 0; padding: 5px 12px; font-size: 13px; display: none; }
 `;
 
@@ -118,7 +126,20 @@ export class ClassicBar {
       const s = e.target.closest('.cslot');
       if (s) this.activate(Number(s.dataset.i));
     });
-    bar.querySelector('#cmagic').onclick = () => this.onChar(2);
+    // Grande case « Skill » : menu rapide des compétences (comme le client) pour choisir la compétence active.
+    this.popEl = Object.assign(document.createElement('div'), { id: 'cskpop' });
+    document.body.append(this.popEl);
+    bar.querySelector('#cmagic').onclick = (e) => { e.stopPropagation(); this.toggleSkillPop(); };
+    this.popEl.addEventListener('click', (e) => {
+      const d = e.target.closest('.s'); if (!d) return;
+      e.stopPropagation();
+      this.ui.selectSkill(Number(d.dataset.t));
+      if (this.ui.activeSkill !== Number(d.dataset.t)) this.ui.selectSkill(Number(d.dataset.t));
+      this.toggleSkillPop(false);
+    });
+    this.popEl.addEventListener('mousedown', (e) => { const d = e.target.closest('.s'); if (d && e.button === 0) this.startHotDrag(e, { k: 's', t: Number(d.dataset.t) }); });
+    this.popEl.addEventListener('contextmenu', (e) => e.preventDefault());
+    addEventListener('mousedown', (e) => { if (this.popEl.style.display === 'flex' && !e.target.closest('#cskpop, #cmagic')) this.toggleSkillPop(false); });
     // Barre F1–F10 configurable : glisser une compétence (fenêtre K) ou un objet (inventaire) sur une case,
     // glisser une case vers une autre pour les échanger, hors de la barre ou clic droit pour la vider.
     this.ui.onHotkey = (i) => this.activate(i);
@@ -144,7 +165,7 @@ export class ClassicBar {
     addEventListener('keydown', (e) => {
       if (document.activeElement?.tagName === 'INPUT') return;
       if (e.key === 's' || e.key === 'S') this.onChar(0);
-      if (e.key === 'k' || e.key === 'K') this.onChar(2);
+      if (e.key === 'k' || e.key === 'K') this.onChar(3);
     });
     addEventListener('resize', () => this.fit());
     this.fit();
@@ -159,7 +180,8 @@ export class ClassicBar {
     this.k = k;
     this.el.style.transform = land ? `scale(${k})` : `translateX(-50%) scale(${k})`;
     document.documentElement.style.setProperty('--cbar-h', `${Math.round(H * k)}px`);
-    if (this.koEl) this.koEl.style.bottom = `${Math.round(H * k) + 6}px`;
+    // Ko à droite de la barre quand il y a la place (écran large), sinon juste au-dessus.
+    if (this.koEl) this.koEl.style.bottom = `${innerWidth - W * k >= 2 * 200 ? Math.round(H * k * 0.45) : Math.round(H * k) + 6}px`;
     this.placeXp();
   }
 
@@ -186,7 +208,7 @@ export class ClassicBar {
     el.title = `${this.lastKill} : ${n} tué${n > 1 ? 's' : ''} cette session`;
     // Compteur d'origine : le client (KoImgString.cpp) n'utilise que la série rouge « CountK » (c3/effect/CountR),
     // chiffres puis « 斩 ». Les séries bleue et rose servent à d'autres compteurs (arène, jeux).
-    const c = 'r';
+    const c = 'b';   // série bleue, comme les clients d'origine récents
     const digits = String(n).split('').map((d) => `<img src="${U('count/' + c + d)}" alt="">`).join('');
     el.innerHTML = `<div class="kn pop">${digits}<img class="z" src="${U('count/' + c + 'z')}" alt="Ko"></div>`;
   }
@@ -261,6 +283,21 @@ export class ClassicBar {
     }
     this.xpEl.style.display = list.length ? 'flex' : 'none';
     if (list.length) this.placeXp();
+  }
+
+  toggleSkillPop(open = this.popEl.style.display !== 'flex') {
+    const list = [...this.ui.skills.keys()].filter((t) => this.data.magic[t]?.xp !== 1);
+    if (!open || !list.length) { this.popEl.style.display = 'none'; if (open) this.chat('Aucune compétence pour l\'instant.', 'sys'); return; }
+    const act = this.ui.activeSkill;
+    this.popEl.innerHTML = '<div class="t">Compétence active (clic droit sur une cible pour la lancer)</div>' + list.map((t) => {
+      const info = this.ui.skillInfo(t);
+      return `<div class="s${t === act ? ' on' : ''}" data-t="${t}" title="${info.text.replace(/"/g, '&quot;')}\nClic : choisir · glisser vers F1–F10 : raccourci"><img src="${U('skill/' + t)}" alt=""><b>${info.level}</b></div>`;
+    }).join('');
+    this.popEl.style.display = 'flex';
+    const r = this.el.querySelector('#cmagic').getBoundingClientRect();
+    const w = this.popEl.offsetWidth;
+    this.popEl.style.left = `${Math.max(4, Math.min(innerWidth - w - 4, r.left + r.width / 2 - w / 2))}px`;
+    this.popEl.style.bottom = `${Math.round(innerHeight - r.top) + 6}px`;
   }
 
   /* ---------------------------------------------------------------- barre F1–F10 */
@@ -339,8 +376,8 @@ export class ClassicBar {
       s.classList.remove('empty');
       if (!e) { s.innerHTML = ''; s.title = `F${i + 1} : vide · glisser ici une compétence (fenêtre K) ou un objet de l'inventaire`; return; }
       if (e.k === 's') {
-        const sk = this.ui.skills.get(e.t), name = this.data.magic[e.t]?.n ?? `Compétence ${e.t}`;
-        s.title = `F${i + 1} : ${name}${sk ? ` (niv. ${sk.level})` : ''}\nClic : sélectionner · clic droit sur la case : vider`;
+        const name = this.data.magic[e.t]?.n ?? `Compétence ${e.t}`;
+        s.title = `F${i + 1} · ${this.ui.skillInfo(e.t).text}\nClic : sélectionner · clic droit sur la case : vider`;
         s.innerHTML = `<img src="${U('skill/' + e.t)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{textContent:${JSON.stringify(name.slice(0, 10))}}))">`;
       } else {
         const n = this.bagCount(e.t);
@@ -352,7 +389,7 @@ export class ClassicBar {
     // La grande case « Skill » à droite affiche la compétence active, comme dans le client d'origine.
     const act = this.ui.activeSkill, mg = this.el.querySelector('#cmagic');
     mg.innerHTML = act ? `<img src="${U('skill/' + act)}" alt="" onerror="this.remove()">` : '';
-    mg.title = act ? `Compétence active : ${this.data.magic[act]?.n ?? act}\nClic droit sur une cible pour la lancer · clic ici : liste` : 'Compétences (K)';
+    mg.title = act ? `Compétence active · ${this.ui.skillInfo(act).text}\nClic droit sur une cible pour la lancer · clic ici : changer` : 'Clic : choisir la compétence active';
     if (document.getElementById('cwin-skills').style.display === 'block') this.render('skills');
   }
 

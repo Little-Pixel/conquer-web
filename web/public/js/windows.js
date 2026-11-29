@@ -18,15 +18,41 @@ function saveOptions(o) { prefs.set(OPT_KEY, o); }
 function confirmQuit() { return true; }
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
+// Maîtrise des armes : exigences d'expérience (MsgWeaponSkill.RequiredExperience) et sous-types.
+const WEAPON_EXP = [0, 1200, 68000, 250000, 640000, 1600000, 4000000, 10000000, 22000000, 40000000, 90000000, 95000000, 142500000,
+  213750000, 320625000, 480937500, 721406250, 1082109375, 1623164063, 2100000000, 0];
+const WEAPON_NAMES = { 0: 'Mains nues', 410: 'Lame', 420: 'Épée', 421: 'Épée large', 430: 'Crochet', 440: 'Fouet', 450: 'Hache', 460: 'Marteau',
+  480: 'Massue', 481: 'Sceptre', 490: 'Dague', 500: 'Arc', 510: 'Glaive', 530: 'Hache d\'armes', 540: 'Grand marteau', 560: 'Lance', 561: 'Baguette',
+  562: 'Bâton', 580: 'Hallebarde', 601: 'Katana', 900: 'Bouclier' };
+const WEAPON_1H = new Set([410, 420, 421, 430, 440, 450, 460, 480, 481, 490, 601]);
+const WEAPON_2H = new Set([500, 510, 530, 540, 560, 561, 562, 580]);
+
 const CSS = `
 #cw-char { left: 20px; top: 60px; width: 264px; height: 435px; background-image: url(/ui/DialogQuery.webp); }
-#cw-char .tab { position: absolute; left: 2px; width: 36px; height: 36px; border-radius: 50%; cursor: pointer; }
-#cw-char .tab.on { box-shadow: 0 0 0 2px #ffe27a, 0 0 10px #ffe27a; }
-#cw-char .tab span { position: absolute; left: 6px; top: 9px; width: 24px; text-align: center; color: #fff; font: bold 13px Verdana; text-shadow: 1px 1px 0 #000; pointer-events: none; }
+#cw-char .tab { position: absolute; left: 0; width: 40px; height: 39px; cursor: pointer; background-repeat: no-repeat; }
+#cw-char .tab:hover { filter: brightness(1.2); }
+#cw-char .bp { position: absolute; left: 3px; top: 15px; width: 50px; text-align: center; color: #f4fbff; font: italic bold 17px Georgia, serif;
+  text-shadow: 0 0 2px #0b3c66, 1px 1px 0 #0b3c66, -1px -1px 0 #0b3c66, 1px -1px 0 #0b3c66, -1px 1px 0 #0b3c66, 0 0 6px #5ec8ff; pointer-events: none; }
+#cw-char .bphit { position: absolute; left: 0; top: 0; width: 150px; height: 52px; }
+#cw-char .body.t2, #cw-char .body.t3 { left: 40px; top: 55px; width: 206px; height: 332px; background-image: url(/ui/DialogQuery_Weapon.webp); }
+#cw-char .lrow { position: absolute; left: 17px; width: 165px; height: 37px; cursor: pointer; }
+#cw-char .lrow img { position: absolute; left: 1px; top: 1px; width: 35px; height: 35px; }
+#cw-char .lrow .tx { position: absolute; left: 63px; top: 2px; width: 102px; height: 32px; color: #ffe9a8; font: 10.5px/1.3 Verdana; text-shadow: 1px 1px 0 #000; overflow: hidden; white-space: nowrap; }
+#cw-char .lrow .tx small { display: block; color: #bfe3f7; font-size: 9.5px; }
+#cw-char .lrow .pb { position: absolute; left: 63px; bottom: 1px; width: 100px; height: 3px; background: #0a1820; }
+#cw-char .lrow .pb i { display: block; height: 100%; background: linear-gradient(90deg, #4fb0ff, #b5e6ff); }
+#cw-char .lrow.on .tx { color: #fff27a; } #cw-char .lrow.on img { outline: 2px solid #ffe27a; }
+#cw-char .lrow:hover img { filter: brightness(1.25); }
+#cw-char .ltop { position: absolute; left: 14px; top: 6px; width: 176px; height: 50px; color: #ffe9a8; font: 10.5px/1.35 Verdana; text-shadow: 1px 1px 0 #000; overflow: hidden; }
+#cw-char .ltop b { color: #fff; } #cw-char .ltop small { color: #bfe3f7; }
+#cw-char .limg { position: absolute; width: 19px; height: 19px; cursor: pointer; background-repeat: no-repeat; }
+#cw-char .lf { position: absolute; top: 297px; width: 64px; height: 22px; cursor: pointer; background-repeat: no-repeat; color: #f3e2a8; font: 10px/21px Verdana; text-align: center; }
+#cw-char .lf.txt { background: linear-gradient(#2f5a70, #183444); border: 1px solid #c9a94a; border-radius: 3px; width: 62px; height: 19px; line-height: 19px; }
+#cw-char .lf.on.txt { background: linear-gradient(#6b5420, #3a2c0e); }
+#cw-char .noble { position: absolute; left: 6px; top: 8px; width: 120px; text-align: center; color: #f3e2a8; font: 17px Georgia, serif; text-shadow: 1px 1px 0 #000, 0 0 4px #000; pointer-events: none; z-index: 1; }
 #cw-char .body { position: absolute; left: 43px; top: 53px; width: 204px; height: 322px; overflow: hidden; background-repeat: no-repeat; }
 #cw-char .body.t0 { background-image: url(/ui/DialogQuery_Role.webp); }
 #cw-char .body.t1 { background-image: url(/ui/DialogQuery_Mission.webp); }
-#cw-char .body.t2 { left: 50px; top: 58px; width: 190px; height: 308px; overflow-y: auto; }
 #cw-char .rv { position: absolute; height: 16px; line-height: 16px; color: #ffe9a8; font: 11px Verdana; text-shadow: 1px 1px 0 #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #cw-char .rv.r { text-align: right; }
 #cw-char .rplus { position: absolute; width: 19px; height: 19px; padding: 0; margin: 0; font: bold 13px Verdana; line-height: 17px;
@@ -40,8 +66,7 @@ const CSS = `
 #cw-char canvas.pv { position: absolute; left: 38px; top: 4px; width: 100px; height: 248px; cursor: grab; }
 #cw-char .pvrot { position: absolute; top: 228px; width: 18px; height: 18px; padding: 0; margin: 0; font: 11px Verdana; line-height: 16px; letter-spacing: 0;
   background: rgba(15,38,51,.85); border: 1px solid #7d6a35; color: #f3e2a8; border-radius: 50%; cursor: pointer; z-index: 2; }
-#cw-char .name { position: absolute; left: 120px; top: 18px; width: 100px; text-align: center; color: #f3e2a8; font: bold 11px Verdana; text-shadow: 1px 1px 0 #000;
-  background: #1b3644; border: 1px solid #a88a3a; border-radius: 3px; padding: 1px 0; }
+
 .crow { display: flex; justify-content: space-between; align-items: center; padding: 3px 2px; border-bottom: 1px solid rgba(120,170,200,.18); }
 .crow b { color: #ffe9a8; font-weight: normal; } .crow .plus { width: 18px; height: 18px; margin: 0 0 0 6px; padding: 0; font: bold 12px Verdana; line-height: 16px;
   background: linear-gradient(#3f8a3a, #1f4f1c); border: 1px solid #c9a94a; color: #fff; border-radius: 3px; cursor: pointer; }
@@ -83,8 +108,8 @@ const CSS = `
 `;
 
 export class Windows {
-  constructor({ ui, data, send, P, chat, gm, isAdmin, getPreview, onOptions, getUser, getGuild }) {
-    Object.assign(this, { ui, data, send, P, chat, gm, isAdmin, getPreview, onOptions, getUser, getGuild });
+  constructor({ ui, data, send, P, chat, gm, isAdmin, getPreview, onOptions, getUser, getGuild, getNoble, getWeapons }) {
+    Object.assign(this, { ui, data, send, P, chat, gm, isAdmin, getPreview, onOptions, getUser, getGuild, getNoble, getWeapons });
     this.tab = 0;
     this.wh = { npc: 0, items: [], money: 0 };
     this.craft = { target: null, mats: [] };
@@ -135,12 +160,13 @@ export class Windows {
 
   build() {
     // ---- fiche du personnage : 3 onglets sur les orbes de gauche
-    const tabs = [['Statut (S)', 129], ['Équipement', 187], ['Compétences (K)', 245]];
-    const c = this.frame('cw-char', `<div class="name" id="cw-name"></div>
-      ${tabs.map(([t, y], i) => `<div class="tab" data-i="${i}" data-tip="${t}" style="top:${y - 18}px"><span>${'SEK'[i]}</span></div>`).join('')}
+    // Orbes d'origine (GUI.ini 131-1504…1506, 131-1028) : statut, équipement, maîtrise des armes, compétences.
+    const tabs = [['Statut (S)', 112, 'QueryRoleBtn'], ['Équipement', 170, 'QueryMissionBtn'], ['Maîtrise des armes', 228, 'QueryWeaponBtn'], ['Compétences (K)', 288, 'QuerySkillBtn']];
+    const c = this.frame('cw-char', `<div class="bphit" id="cw-bphit"></div><div class="bp" id="cw-bp"></div>
+      ${tabs.map(([t, y, img], i) => `<div class="tab" data-i="${i}" data-img="${img}" data-tip="${t}" style="top:${y}px;background-image:url(/ui/${img}.webp)"></div>`).join('')}
       <div class="body" id="cw-body"></div>`);
     c.addEventListener('mousedown', (e) => {
-      const sk = e.target.closest('.cskill2');
+      const sk = e.target.closest('.lrow[data-t]');
       if (sk && e.button === 0) this.ui.hotDrag?.(e, { k: 's', t: Number(sk.dataset.t) });
     });
     c.addEventListener('click', (e) => {
@@ -152,8 +178,14 @@ export class Windows {
       if (rb) { this.roleMore = rb.dataset.m === '1'; this.renderChar(); }
       const rot = e.target.closest('.pvrot');
       if (rot) this.preview?.rotate(Number(rot.dataset.d));
-      const sk = e.target.closest('.cskill2');
+      const sk = e.target.closest('.lrow[data-t]');
       if (sk) { this.ui.selectSkill(Number(sk.dataset.t)); this.renderChar(); }
+      const wr = e.target.closest('.lrow[data-w]');
+      if (wr) { this.wSel = Number(wr.dataset.w); this.renderChar(); }
+      const lf = e.target.closest('.lf');
+      if (lf) { this.listFilter[this.tab] = Number(lf.dataset.f); this.listPage[this.tab] = 0; this.renderChar(); }
+      const pg = e.target.closest('.limg');
+      if (pg) { this.listPage[this.tab] = Math.max(0, (this.listPage[this.tab] ?? 0) + Number(pg.dataset.d)); this.renderChar(); }
     });
 
     // ---- entrepôt
@@ -318,14 +350,54 @@ export class Windows {
 
   showChar(i) {
     this.tab = i;
-    for (const t of this.$('cw-char').querySelectorAll('.tab')) t.classList.toggle('on', Number(t.dataset.i) === i);
+    for (const t of this.$('cw-char').querySelectorAll('.tab'))
+      t.style.backgroundImage = `url(/ui/${t.dataset.img}${Number(t.dataset.i) === i ? 'Click' : ''}.webp)`;
     this.renderChar();
+  }
+
+  /** Puissance de combat comme le serveur (Character.BattlePower) : niveau + 5 × renaissance + noblesse + équipement
+   *  (qualité au-delà de « normal », « + », trous et gemmes super ; double pour une arme à deux mains seule). */
+  battlePower() {
+    const u = this.ui.u ?? {};
+    let bp = (u.level ?? 0) + (u.reborn ?? 0) * 5 + (this.getNoble?.()?.rank ?? 0);
+    const left = this.ui.equipped(5);
+    for (let pos = 1; pos <= 9; pos++) {
+      const it = this.ui.equipped(pos); if (!it || pos === 9) continue;
+      const t = it.itemtype, sub = Math.floor(t / 1000);
+      let r = Math.max(0, (t % 10) - 5) + (it.plus ?? 0);
+      if (it.gem1) r += 1 + (it.gem1 % 10 === 3 ? 1 : 0);
+      if (it.gem2 && it.gem2 !== 255) r += 1 + (it.gem2 % 10 === 3 ? 1 : 0);
+      const twoHand = pos === 4 && (Math.floor(t / 100000) === 5 || sub === 421);
+      if (twoHand && (!left || Math.floor(left.itemtype / 1000) === 1050)) r *= 2;
+      bp += r;
+    }
+    return bp;
+  }
+
+  /** Liste paginée (6 lignes) des onglets Armes / Compétences, aux positions de GUI.ini (134 / 163). */
+  listPanel(rows, filters, filterImgs) {
+    const f = this.listFilter[this.tab] ?? 0, page = Math.min(this.listPage[this.tab] ?? 0, Math.max(0, Math.ceil(rows.length / 6) - 1));
+    this.listPage[this.tab] = page;
+    const shown = rows.slice(page * 6, page * 6 + 6);
+    let html = shown.map((r, i) => `<div class="lrow${r.on ? ' on' : ''}" ${r.attr} style="top:${67 + i * 38}px" title="${esc(r.tip)}">
+      <img src="${r.img}" alt="" onerror="this.style.visibility='hidden'"><div class="tx">${esc(r.name)}<small>${esc(r.sub)}</small></div>
+      <div class="pb"><i style="width:${r.pct}%"></i></div></div>`).join('');
+    if (!rows.length) html += '<div class="ltop" style="top:120px;text-align:center">Rien dans cette catégorie.</div>';
+    if (page > 0) html += '<div class="limg" data-d="-1" style="left:183px;top:230px;background-image:url(/ui/QuerySkillBtnU.webp)" title="Page précédente"></div>';
+    if ((page + 1) * 6 < rows.length) html += '<div class="limg" data-d="1" style="left:183px;top:264px;background-image:url(/ui/QuerySkillBtnD.webp)" title="Page suivante"></div>';
+    html += filters.map((label, i) => filterImgs
+      ? `<div class="lf" data-f="${i}" style="left:${4 + i * 66}px;background-image:url(/ui/${filterImgs[i]}${f === i ? 'Click' : ''}.webp)" title="${label}"></div>`
+      : `<div class="lf txt${f === i ? ' on' : ''}" data-f="${i}" style="left:${4 + i * 66}px">${label}</div>`).join('');
+    return html;
   }
 
   renderChar() {
     if (!this.isOpen('cw-char')) return;
     const u = this.ui.u ?? {}, body = this.$('cw-body');
-    this.$('cw-name').textContent = u.name ?? '';
+    this.listFilter ??= {}; this.listPage ??= {};
+    const bp = this.battlePower();
+    this.$('cw-bp').textContent = bp;
+    this.$('cw-bphit').title = `Puissance de combat : ${bp}\nNiveau, renaissances, noblesse et équipement (qualité, +, trous, gemmes)`;
     body.className = `body t${this.tab}`;
     if (this.tab !== 1) this.preview?.stop();
     if (this.tab === 0) {
@@ -371,16 +443,43 @@ export class Windows {
           addEventListener('mousemove', move); addEventListener('mouseup', up);
         };
       }
+      let nb = body.querySelector('.noble');
+      if (!nb) { nb = Object.assign(document.createElement('div'), { className: 'noble' }); body.append(nb); }
+      nb.textContent = this.getNoble?.()?.title || 'Serf';
       const pv = this.getPreview?.();
       if (pv) this.preview.show(pv.cat, pv.look);
       this.preview.start();
       this.ui.renderEquip();
+    } else if (this.tab === 2) {
+      // Maîtrise des armes (MsgWeaponSkill) : une main, deux mains, autres (bouclier, mains nues…).
+      const ws = this.getWeapons?.() ?? new Map();
+      const cat = (id) => (WEAPON_2H.has(id) ? 1 : WEAPON_1H.has(id) ? 0 : 2);
+      const f = this.listFilter[2] ?? 0;
+      const rows = [...ws.entries()].filter(([id]) => cat(id) === f).sort((a, b) => b[1].level - a[1].level).map(([id, w]) => {
+        const need = WEAPON_EXP[w.level] ?? 0, pct = need ? Math.min(100, (w.exp * 100) / need) : 100;
+        const name = WEAPON_NAMES[id] ?? `Arme ${id}`;
+        return { attr: `data-w="${id}"`, on: this.wSel === id, img: `/ui/weapon/${id}.webp`, name, pct,
+          sub: `Niveau ${w.level}${need ? ` · ${pct.toFixed(1)} %` : ' (max)'}`,
+          tip: `${name}\nMaîtrise niveau ${w.level}${need ? `\nExpérience ${w.exp.toLocaleString('fr-FR')} / ${need.toLocaleString('fr-FR')} (${pct.toFixed(1)} %)` : ''}\nMonte en frappant avec ce type d'arme.` };
+      });
+      const sel = ws.get(this.wSel);
+      const top = sel ? `<b>${esc(WEAPON_NAMES[this.wSel] ?? this.wSel)}</b><br>Maîtrise niveau ${sel.level}<br><small>Chaque niveau augmente les dégâts avec ce type d'arme.</small>`
+        : '<small>Maîtrise des armes : elle progresse en combattant. Clic sur une ligne pour le détail.</small>';
+      body.innerHTML = `<div class="ltop">${top}</div>` + this.listPanel(rows, ['Une main', 'Deux mains', 'Autres']);
     } else {
-      const list = [...this.ui.skills.entries()];
-      body.innerHTML = list.length ? list.map(([type, sk], i) => {
-        const name = this.data.magic[type]?.n ?? `Compétence ${type}`;
-        return `<div class="cskill2${this.ui.activeSkill === type ? ' on' : ''}" data-t="${type}"><img src="/ui/skill/${type}.webp" alt="" onerror="this.style.visibility='hidden'"><div>${esc(name)}<small>niv. ${sk.level}</small></div></div>`;
-      }).join('') : '<div class="cw-hint" style="position:static">Aucune compétence pour l\'instant.</div>';
+      // Compétences (GUI.ini 163) : techniques, magies et compétences XP ; clic = compétence active, glisser = raccourci.
+      const f = this.listFilter[3] ?? 0;
+      const kind = (t) => { const m = this.data.magic[t] ?? {}; return m.xp === 1 ? 2 : (m.mp ?? []).some((x) => x > 0) ? 1 : 0; };
+      const rows = [...this.ui.skills.keys()].filter((t) => kind(t) === f).map((t) => {
+        const info = this.ui.skillInfo(t);
+        return { attr: `data-t="${t}"`, on: this.ui.activeSkill === t, img: `/ui/skill/${t}.webp`, name: this.data.magic[t]?.n ?? `Compétence ${t}`,
+          sub: `Niveau ${info.level}${info.max ? ' (max)' : ` · ${info.pct.toFixed(1)} %`}`, pct: info.pct,
+          tip: `${info.text}\nClic : compétence active · glisser vers F1–F10 : raccourci` };
+      });
+      const act = this.ui.activeSkill && this.ui.skills.has(this.ui.activeSkill) ? this.ui.skillInfo(this.ui.activeSkill) : null;
+      const top = act ? act.text.split('\n').slice(0, 3).map((l, i) => (i ? esc(l) : `<b>${esc(l)}</b>`)).join('<br>')
+        : '<small>Clic sur une compétence pour la rendre active (clic droit sur une cible pour la lancer), glisser vers F1–F10 pour un raccourci.</small>';
+      body.innerHTML = `<div class="ltop">${top}</div>` + this.listPanel(rows, ['Techniques', 'Magies', 'XP'], ['QuerySkillBtnZ', 'QuerySkillBtnM', 'QuerySkillBtnJ']);
     }
   }
 

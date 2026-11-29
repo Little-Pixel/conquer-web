@@ -243,6 +243,20 @@ export class UI {
     this.renderSkills();
   }
 
+  /** Bulle d'une compétence comme le client d'origine : nom, niveau, progression, mana, niveau requis. */
+  skillInfo(type) {
+    const m = this.data.magic[type] ?? {}, sk = this.skills.get(type), lvl = sk?.level ?? 0;
+    const need = m.ne?.[lvl] ?? 0, max = !need || lvl >= (m.ne?.length ?? 1) - 1;
+    const pct = max ? 100 : Math.min(100, ((sk?.exp ?? 0) * 100) / need);
+    const lines = [m.n ?? `Compétence ${type}`, `Niveau ${lvl}${max ? ' (maximum)' : ` · ${pct.toFixed(1)} %`}`];
+    if (!max) lines.push(`Expérience ${(sk?.exp ?? 0).toLocaleString('fr-FR')} / ${need.toLocaleString('fr-FR')}`);
+    if (m.mp?.[lvl]) lines.push(`Mana : ${m.mp[lvl]}`);
+    if (m.xp === 1) lines.push('Compétence XP (jauge XP pleine)');
+    const req = m.nl?.[lvl] ?? 0;
+    if (!max && req && (this.u?.level ?? 0) < req) lines.push(`Progression bloquée avant le niveau ${req}`);
+    return { text: lines.join('\n'), level: lvl, pct, max };
+  }
+
   selectSkill(type) {
     this.activeSkill = this.activeSkill === type ? 0 : type;
     this.renderSkills();

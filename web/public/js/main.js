@@ -320,6 +320,15 @@ async function onPacket(p) {
       if (p.mode === 1) addGroundItem(p);
       else if (p.mode === 2 || p.mode === 3) removeGroundItem(p.id);
       break;
+    case T.MsgWeaponSkill:
+      (state.weaponSkills ??= new Map()).set(p.id, { level: p.level, exp: p.exp });
+      state.windows?.renderChar();
+      break;
+    case T.MsgFlushExp:
+      if (p.mode === 0) { const w = (state.weaponSkills ??= new Map()).get(p.id); if (w) w.exp = p.exp; }
+      else { const sk = state.ui?.skills.get(p.id); if (sk) sk.exp = p.exp; }
+      state.windows?.renderChar();
+      break;
     case T.MsgMagicInfo:
       state.ui?.setSkill(p.magic, p.level, p.exp) ?? (state.pendingSkills ??= []).push(p);
       break;
@@ -840,6 +849,8 @@ async function enterWorld(mapId, x, y, direction) {
         getPreview: () => ({ cat: state.catalogs, look: state.hero?.lookArgs }),
         onOptions: (o) => applyOptions(o),
         getUser: () => state.user,
+        getNoble: () => { const n = buffs().noble; return n && { rank: n.rank, title: nobleTitle(n.rank, (state.user?.mesh ?? 0) % 10000) }; },
+        getWeapons: () => state.weaponSkills ?? new Map(),
         getGuild: () => { const g = state.guild?.mine; return g && { name: state.guild.nameOf(g.id), rank: rankName(g.rank) }; },
       });
       state.classic = new ClassicBar({

@@ -5,6 +5,7 @@ export const T = {
   MsgAction: 10010, MsgPlayer: 10014, MsgUserAttrib: 10017,
   MsgFriend: 1019, MsgTeam: 1023, MsgTeamMember: 1026, MsgTrade: 1056,
   MsgName: 1015, MsgSynAttr: 1106, MsgSyndicate: 1107, MsgSynMemberList: 2102, MsgQuiz: 2068,
+  MsgWeaponSkill: 1025, MsgFlushExp: 1104,
 };
 
 export const Action = {
@@ -382,6 +383,10 @@ export function parse(buf) {
       return { type, id: v.getUint32(4, true), itemtype: v.getUint32(8, true), x: v.getUint16(12, true), y: v.getUint16(14, true), mode: v.getUint16(18, true) };
     case T.MsgMagicInfo:
       return { type, exp: v.getUint32(4, true), magic: v.getUint16(8, true), level: v.getUint16(10, true) };
+    case T.MsgWeaponSkill:   // maîtrise d'une arme (sous-type 410, 500…)
+      return { type, id: v.getUint32(4, true), level: v.getUint32(8, true), exp: v.getUint32(12, true) };
+    case T.MsgFlushExp:      // expérience d'une maîtrise (mode 0) ou d'une compétence (1, 2)
+      return { type, exp: v.getUint32(4, true), id: v.getUint16(8, true), mode: v.getUint16(10, true) };
     case T.MsgUserAttrib: {
       const n = v.getInt32(8, true), attrs = [];
       for (let i = 0; i < n && 12 + i * 12 + 12 <= u8.length; i++)
