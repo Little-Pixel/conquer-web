@@ -26,7 +26,13 @@ export class MapView {
     scene.add(this.group);
   }
 
-  async load(id) {
+  // Pendant un chargement, les décors dynamiques (portes) attendent la fin : sinon ils étaient effacés avec l'ancienne carte.
+  load(id) {
+    const job = this.loading = this._load(id).finally(() => { if (this.loading === job) this.loading = null; });
+    return job;
+  }
+
+  async _load(id) {
     const res = await fetch(`/maps/${id}.json`);
     if (!res.ok) throw new Error(`Carte ${id} non exportée`);
     const m = await res.json();
@@ -81,7 +87,8 @@ export class MapView {
   }
 
   /** PNJ de décor (portes de la GuildArea…) : sprites posés sur la carte et cases bloquées tant qu'il est là. */
-  addDynamic(id, doc, cx, cy) {
+  addDynamic(id, doc, cx, cy, still = () => true) {
+    if (this.loading) { this.loading.then(() => { if (still()) this.addDynamic(id, doc, cx, cy, still); }, () => {}); return; }
     this.removeDynamic(id);
     const m = this.data; if (!m) return;
     const [px, py] = this.project(cx, cy);

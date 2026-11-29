@@ -133,7 +133,16 @@ export class Actor {
     this.rightFoot = false;
     this.height = 90;
     this.ready = false;
+    this.labelColor = labelColor;
     if (name) { this.label = makeLabel(name, labelColor); this.group.add(this.label); }
+  }
+
+  /** Nouveau nom affiché (poteau de guerre : nom de la guilde propriétaire). */
+  setName(name) {
+    if (name === this.name) return;
+    this.name = name;
+    if (this.label) { this.group.remove(this.label); this.label.material.map.dispose(); this.label.material.dispose(); this.label = null; }
+    if (name) { this.label = makeLabel(name, this.labelColor); this.group.add(this.label); }
   }
 
   /* ---------------------------------------------------------------- look */
@@ -260,9 +269,9 @@ export class Actor {
 
   /** Transformation (WaterElf, NightDevil, Golem… et fantôme 98/99 à la mort) : modèle de monstre à la place du joueur. */
   /** Nom de guilde au-dessus du nom du joueur (vide = aucune). */
-  setGuild(name) {
-    if (this.guildName === name) return;
-    this.guildName = name;
+  setGuild(name, rel = '') {
+    if (this.guildName === name && this.guildRel === rel) return;
+    this.guildName = name; this.guildRel = rel;
     this.refreshSubtitle();
   }
 
@@ -276,7 +285,7 @@ export class Actor {
   refreshSubtitle() {
     if (this.guildLabel) { this.group.remove(this.guildLabel); this.guildLabel.material.map.dispose(); this.guildLabel.material.dispose(); this.guildLabel = null; }
     const text = [this.badge, this.guildName && `[${this.guildName}]`].filter(Boolean).join(' ');
-    if (text) { this.guildLabel = makeLabel(text, this.badge && !this.guildName ? '#ffd36a' : '#9fe39f'); this.group.add(this.guildLabel); }
+    if (text) { this.guildLabel = makeLabel(text, this.badge && !this.guildName ? '#ffd36a' : ({ ally: '#8fd3ff', enemy: '#ff8a7a' }[this.guildRel] ?? '#9fe39f')); this.group.add(this.guildLabel); }
   }
 
   /** Monture (état RIDING du serveur) : cheval c3/Mount/801 sous le personnage, animations de cavalier. */

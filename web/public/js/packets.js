@@ -127,7 +127,7 @@ const fixedStr = (u8, o, n) => new TextDecoder('latin1').decode(u8.subarray(o, o
 
 
 /* ---- guildes */
-export const Syn = { Join: 1, Invite: 2, Quit: 3, Query: 6, Donate: 11, Refresh: 12, DonateCps: 20, Bulletin: 27 };
+export const Syn = { Join: 1, Invite: 2, Quit: 3, Query: 6, Ally: 7, Unally: 8, Enemy: 9, Unenemy: 10, Donate: 11, Refresh: 12, Disband: 19, DonateCps: 20, Bulletin: 27, Promote: 28, Discharge: 30, PromoList: 37 };
 const strList = (list) => { const bs = list.map((x) => enc.encode(x).subarray(0, 250)); return { bs, n: 1 + bs.reduce((k, b) => k + 1 + b.length, 0) }; };
 const putStrs = (u8, o, bs) => { u8[o++] = bs.length; for (const b of bs) { u8[o++] = b.length; u8.set(b, o); o += b.length; } };
 export function msgSyndicate({ mode, id = 0, strings = [] }) {
@@ -172,6 +172,16 @@ export function msgDialogAnswer({ option, text = '' }) {
   const p = packet(T.MsgTaskDialog, 14 + b.length);
   p.u8[10] = option;
   p.u8[11] = Dialog.Answer;
+  p.u8[12] = 1; p.u8[13] = b.length; p.u8.set(b, 14);
+  return p.buf;
+}
+
+/** Réponse générique (boîte de message du serveur : interaction 6 ; saisie de texte : 102). */
+export function msgTaskDialog({ task = 0, data = 0, option = 0, interaction, text = '' }) {
+  const b = enc.encode(text).subarray(0, 120);
+  const p = packet(T.MsgTaskDialog, 14 + b.length);
+  p.v.setUint32(4, task, true); p.v.setUint16(8, data, true);
+  p.u8[10] = option; p.u8[11] = interaction;
   p.u8[12] = 1; p.u8[13] = b.length; p.u8.set(b, 14);
   return p.buf;
 }

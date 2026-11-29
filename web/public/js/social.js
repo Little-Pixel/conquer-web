@@ -80,13 +80,13 @@ export class Social {
   }
 
   /* ------------------------------------------------------------ demandes reçues */
-  ask(text, onYes) {
+  ask(text, onYes, onNo) {
     const q = document.createElement('div');
     q.className = 'q';
     q.innerHTML = `<div>${text}</div><button data-a="y">Accepter</button><button data-a="n">Refuser</button>`;
     const done = () => { clearTimeout(timer); q.remove(); };
-    const timer = setTimeout(done, 30000);
-    q.onclick = (e) => { const a = e.target.closest('button')?.dataset.a; if (!a) return; done(); if (a === 'y') onYes(); };
+    const timer = setTimeout(() => { done(); onNo?.(); }, 30000);
+    q.onclick = (e) => { const a = e.target.closest('button')?.dataset.a; if (!a) return; done(); if (a === 'y') onYes(); else onNo?.(); };
     this.req.append(q);
   }
 

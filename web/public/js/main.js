@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.module.js';
 import { Connection } from './net.js';
-import { T, Action, Interact, ItemAction, Attr, msgAction, msgRegister, msgTalk, msgWalk, msgInteract, msgNpc, msgDialogAnswer, msgItem, msgItemEx, msgMapItem, professionName } from './packets.js';
+import { T, Action, Interact, ItemAction, Attr, msgAction, msgRegister, msgTalk, msgWalk, msgInteract, msgNpc, msgDialogAnswer, msgTaskDialog, msgItem, msgItemEx, msgMapItem, professionName } from './packets.js';
 import { prefs } from './prefs.js';
 import { UI } from './ui.js';
 import { AdminPanel } from './admin.js';
@@ -34,7 +34,7 @@ scene.background = new THREE.Color(0x000000);
 const camera = new THREE.OrthographicCamera(0, 1, 0, -1, 0.1, 5000);
 camera.position.z = 2000;
 const mapView = window.__mapView = new MapView(scene);
-window.__debug = { castSkill: (...a) => castSkill(...a), attack: (...a) => attack(...a), killOrb: (m) => killOrb(m), fx: (n, o) => effects.play(n, anchorOf(state.hero), o) };   // outils de test
+window.__debug = { castSkill: (...a) => castSkill(...a), attack: (...a) => attack(...a), walkTo: (c) => walkTo(c), travel: (c) => travel(c), killOrb: (m) => killOrb(m), fx: (n, o) => effects.play(n, anchorOf(state.hero), o) };   // outils de test
 const effects = window.__effects = new Effects(scene);
 let zoom = 1;
 let view = { left: 0, right: 1, top: 0, bottom: 1 };
@@ -173,7 +173,8 @@ function badgeOf(p) { return nobleTitle(p.nobility, p.mesh % 10000) || flowerTit
 async function placeTerrainNpc(a, p) {
   try {
     const doc = await (await fetch(`/maps/tnpc/${p.lookface}.json`)).json();
-    if (state.entities.get(a.id) === a) mapView.addDynamic(a.id, doc, p.x, p.y);
+    const still = () => state.entities.get(a.id) === a && a.lookface === p.lookface;
+    if (still()) mapView.addDynamic(a.id, doc, p.x, p.y, still);
   } catch { /* décor indisponible */ }
   a.ready = true; a.height = 110;
 }
@@ -187,6 +188,7 @@ async function spawn(p, kind) {
     if (p.status != null) a.setStatus(p.status);
     if (kind === 'player') { a.setTransform(Math.floor((p.mesh ?? 0) / 1e7)); a.synRank = p.synRank; guild().tag(a, p.synId); a.setBadge(badgeOf(p)); }
     if (kind === 'npc' && p.maxLife) a.setHp(p.life, p.maxLife);
+    if (kind === 'npc' && p.npcType === 10 && p.name != null) a.setName(p.name);   // poteau : guilde propriétaire
     if (kind === 'npc' && p.lookface !== a.lookface) {   // porte ouverte / fermée
       a.lookface = p.lookface;
       if (p.npcType === 26) placeTerrainNpc(a, p); else a.setNpcLook(p.lookface);
@@ -305,6 +307,11 @@ async function onPacket(p) {
       (state.quiz ??= new Quiz({ send: (b) => state.conn.send(b), chat })).onPacket(p);
       break;
     case T.MsgTaskDialog:
+      if (p.interaction === 6) {   // boîte de message du serveur (ex. demande d'alliance de guilde)
+        const answer = (yes) => state.conn.send(msgTaskDialog({ option: yes ? 1 : 0, interaction: 6 }));
+        social().ask(p.text.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])), () => answer(true), () => answer(false));
+        break;
+      }
       state.npcWait = null;
       state.ui?.dialogPacket(p);
       break;
