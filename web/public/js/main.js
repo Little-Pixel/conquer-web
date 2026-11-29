@@ -300,6 +300,12 @@ async function onPacket(p) {
       const att = actorById(p.attacker);
       // [motion du lanceur, intonation, lanceur, sur soi, cible, son] — tiré de MagicType.dat du client.
       const fx = effects.magic(p.magic, p.level);
+      // Ruée (Blade Tempest, sort 61) : le lanceur glisse jusqu'au bout de la ligne (position finale donnée par le serveur).
+      if (att && state.data.magic[p.magic]?.sort === 61 && (p.x || p.y) && (p.x !== att.cell[0] || p.y !== att.cell[1])) {
+        att.steps.length = 0; att.step = null;
+        att.queueMove([p.x, p.y], { run: true, silent: true });
+        att.steps[0].dur = 120 + 25 * Math.max(Math.abs(p.x - att.pos[0]), Math.abs(p.y - att.pos[1]));
+      }
       if (att) { att.playOnce(fx?.[0] > 100 ? fx[0] : ACT.attack + ((Math.random() * 3) | 0)); if (p.targets[0]) faceTo(att, p.targets[0].id); }
       // Compétences d'arc (RapidFire, Scatter…) : une flèche part de l'archer vers chaque cible.
       const bow = att && hasBow(att) && [1, 4].includes(state.data.magic[p.magic]?.sort);
@@ -926,7 +932,7 @@ async function enterWorld(mapId, x, y, direction) {
     const hero = new Actor(state.catalogs, { id: u.id, kind: 'player', name: u.name, x, y, direction: direction % 8 });
     await hero.setPlayerLook({ lookface: u.mesh % 10000, hair: u.hair });
     hero.onStep = (s) => {
-      if (s.jump) return;
+      if (s.jump || s.silent) return;
       const d = dirTo(s.to[0] - s.from[0], s.to[1] - s.from[1]);
       state.conn.send(msgWalk({ id: u.id, direction: d, mode: s.run ? 1 : 0 }));
     };

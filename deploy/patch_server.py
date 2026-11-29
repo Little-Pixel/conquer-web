@@ -353,3 +353,28 @@ patch("States/Items/UserPackage.cs", [
      "                if (item.GetItemSubType() == 612 && this[Item.ItemPosition.RightHand]?.GetItemSubType() == 611)\n"
      "                    position = Item.ItemPosition.LeftHand;\n"),
 ])
+
+# Blade Tempest (Pirate, sort 61 « Dashdeadmark ») : ruée vers la cible (20 pas au plus, arrêtée par un obstacle),
+# frappe tout ce qui est sur le chemin et termine au bout. Même fonctionnement que dans CSV3 (MoveLine).
+patch("States/Magics/MagicProcessing.cs", [
+    ("                    case MagicSort.Line:\n",
+     "                    case MagicSort.Dashdeadmark:\n                    case MagicSort.Line:\n"),
+    ("            ScreenCalculations.DDALine(pos.X, pos.Y, m_targetPos.X, m_targetPos.Y, (int)magic.Range, ref setPoint);\n",
+     "            bool dash = magic.Sort == MagicSort.Dashdeadmark;\n"
+     "            if (dash)\n            {\n"
+     "                ScreenCalculations.DDALineEx(pos.X, pos.Y, m_targetPos.X, m_targetPos.Y, ref setPoint);\n"
+     "                int maxDash = Math.Min((int) Math.Max(magic.Distance, 1), Screen.VIEW_SIZE - 2);\n"
+     "                if (setPoint.Count > maxDash)\n                    setPoint.RemoveRange(maxDash, setPoint.Count - maxDash);\n"
+     "                int blocked = setPoint.FindIndex(p => !m_pOwner.Map.IsStandEnable(p.X, p.Y)\n"
+     "                    || m_pOwner.Map[m_pOwner.MapX, m_pOwner.MapY].Elevation - m_pOwner.Map[p.X, p.Y].Elevation > 26);\n"
+     "                if (blocked >= 0)\n                    setPoint.RemoveRange(blocked, setPoint.Count - blocked);\n"
+     "                if (setPoint.Count > 0)\n                    m_targetPos = new Point(setPoint[^1].X, setPoint[^1].Y);\n"
+     "            }\n            else\n"
+     "            ScreenCalculations.DDALine(pos.X, pos.Y, m_targetPos.X, m_targetPos.Y, (int)magic.Range, ref setPoint);\n"),
+    ("            await m_pOwner.BroadcastRoomMsgAsync(msg, true);\n\n            if (user?.CurrentEvent != null)\n                await user.CurrentEvent.OnAttackAsync(user);\n\n            await CheckCrimeAsync(targets.ToDictionary(x => x.Identity, x => x), magic);\n            await AwardExpAsync(0, battleExp, exp, magic);\n            return true;\n        }\n\n        private async Task<bool> ProcessAttackStatusAsync",
+     "            await m_pOwner.BroadcastRoomMsgAsync(msg, true);\n\n"
+     "            if (dash && setPoint.Count > 0)\n            {\n"
+     "                if (user != null)\n                    await user.ProcessOnMoveAsync();\n"
+     "                await m_pOwner.JumpPosAsync(setPoint[^1].X, setPoint[^1].Y);\n            }\n\n"
+     "            if (user?.CurrentEvent != null)\n                await user.CurrentEvent.OnAttackAsync(user);\n\n            await CheckCrimeAsync(targets.ToDictionary(x => x.Identity, x => x), magic);\n            await AwardExpAsync(0, battleExp, exp, magic);\n            return true;\n        }\n\n        private async Task<bool> ProcessAttackStatusAsync"),
+])
