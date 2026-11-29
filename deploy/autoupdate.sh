@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Lancé toutes les 5 minutes par conquer-autoupdate.timer : si GitHub a du nouveau code, on met à jour.
 set -euo pipefail
+export HOME="${HOME:-/root}"   # absent sous systemd : dotnet/NuGet en a besoin
 SRC=/opt/conquer-repo
 [ -d "$SRC/.git" ] || exit 0
 git -C "$SRC" fetch -q origin main

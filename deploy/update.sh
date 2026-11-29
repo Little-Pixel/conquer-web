@@ -13,6 +13,8 @@ if [ -z "${CONQUER_LOCKED:-}" ]; then
   exit $(( rc == 75 ? 0 : rc ))
 fi
 export DOTNET_CLI_TELEMETRY_OPTOUT=1 MSBUILDDISABLENODEREUSE=1 DOTNET_CLI_USE_MSBUILD_SERVER=0
+# Lancé par le minuteur systemd, HOME n'est pas défini : NuGet (dotnet publish) refuse alors de compiler.
+export HOME="${HOME:-/root}" DOTNET_CLI_HOME="${DOTNET_CLI_HOME:-/root}"
 
 APP=/opt/conquer
 SRC=/opt/conquer-repo
