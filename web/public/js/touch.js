@@ -1,3 +1,4 @@
+import { renderTip } from './ui.js';
 // Version tactile (activée d'elle-même sur téléphone et tablette ; la version PC ne change pas).
 //  - Toucher le sol : marcher · toucher deux fois : sauter · appui long : compétence active / attaque sur la cible.
 //  - Pincer : zoom.
@@ -53,6 +54,10 @@ body.touch #revive { top: 70px; }
 /* Téléphone à l'horizontale : barre du bas compacte à gauche, boutons d'action en bas à droite, zones de l'encoche évitées. */
 body.touch.land { --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px); --sb: env(safe-area-inset-bottom, 0px); }
 body.touch.land #version { display: none; }
+/* En jeu (barre d'infos remplie), la version chevauchait le nom de la carte en vertical. */
+body.touch:has(#infobar:not(:empty)) #version { display: none; }
+/* Vertical : nom de la carte à gauche, sans passer sous la minicarte. */
+body.touch:not(.land) #infobar { left: 8px; right: auto; transform: none; top: 6px; font-size: 11px; max-width: calc(100% - 185px); white-space: normal; text-align: left; }
 body.touch.land #announce { top: 4px !important; font-size: 12px !important; padding: 4px 12px !important; }
 body.touch.land #admin-btn { left: calc(6px + var(--sl)); top: 6px; padding: 2px 8px; font-size: 11px; }
 body.touch.land #tmenu-btn { left: calc(6px + var(--sl)); top: 34px; padding: 5px 10px; font-size: 12px; }
@@ -263,7 +268,12 @@ export class Touch {
       const uiz = Number(getComputedStyle(document.documentElement).getPropertyValue('--uiz')) || 1;
       // Taille d'origine lue dans le style de la fenêtre, jamais mesurée : Safari renvoie des mesures non zoomées
       // et la fenêtre rétrécissait à chaque passage jusqu'à disparaître.
-      const w = parseFloat(el.style.width), h = parseFloat(el.style.height);
+      // Fenêtres dimensionnées par la feuille de style (fiche du personnage) : taille relevée une fois, avant tout zoom.
+      if (!el.style.width && !el.dataset.w0 && !el.style.zoom) {
+        const cs = getComputedStyle(el);
+        el.dataset.w0 = parseFloat(cs.width) || ''; el.dataset.h0 = parseFloat(cs.height) || '';
+      }
+      const w = parseFloat(el.style.width) || Number(el.dataset.w0), h = parseFloat(el.style.height) || Number(el.dataset.h0);
       if (!w || !h) return;
       const z = Math.min(uiz, (innerHeight - 10) / h, (innerWidth - 10) / w);
       if (Math.abs(z - Number(el.style.zoom || 0)) > 0.005) el.style.zoom = z.toFixed(3);
@@ -300,7 +310,7 @@ export class Touch {
       e.stopPropagation(); e.preventDefault();
       armed = slot; armedAt = performance.now();
       const t = tip(); if (!t) return;
-      t.textContent = `${text}\n\n(toucher à nouveau pour l'action)`;
+      renderTip(t, `${text}\n\n(toucher à nouveau pour l'action)`);   // couleurs d'origine (§r, §p…)
       t.style.display = 'block';
       const r = slot.getBoundingClientRect();
       t.style.left = `${Math.max(6, Math.min(r.left, innerWidth - t.offsetWidth - 6))}px`;

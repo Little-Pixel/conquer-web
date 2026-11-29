@@ -23,7 +23,7 @@ const addKey = (t) => { const sub = Math.floor(t / 1000);
   if (Math.floor(t / 100000) === 5 && sub !== 500) return Math.floor(t / 100000) * 100000 + (t % 1000) + 55000 - (t % 10);
   return sub * 1000 + (t % 1000) - (t % 10); };
 const TIP_COLORS = { r: '#ff5050', p: '#d66bff', g: '#4fe04f', m: '#ff4dff', y: '#f7ef86', s: '#b0b0b0' };
-function renderTip(el, text) {
+export function renderTip(el, text) {
   if (!text.includes('§')) { el.textContent = text; return; }
   el.innerHTML = text.split('\n').map((l) => {
     const c = l.startsWith('§') ? TIP_COLORS[l[1]] : null, body = esc(c ? l.slice(2) : l);
