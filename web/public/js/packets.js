@@ -405,7 +405,7 @@ export function parse(buf) {
   }
 }
 
-export const PROFESSIONS = { 10: 'Trojan', 20: 'Warrior', 40: 'Archer', 50: 'Ninja', 100: 'Taoist' };
+export const PROFESSIONS = { 10: 'Trojan', 20: 'Warrior', 40: 'Archer', 50: 'Ninja', 60: 'Monk', 70: 'Pirate', 100: 'Taoist' };
 export function professionName(id) {
   if (id >= 130 && id < 140) return 'Water Taoist';
   if (id >= 140 && id < 150) return 'Fire Taoist';

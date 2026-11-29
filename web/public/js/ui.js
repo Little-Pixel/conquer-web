@@ -4,15 +4,15 @@ const $ = (id) => document.getElementById(id);
 // ---- bulles d'objets (client d'origine)
 const WEAPON_NAMES = { 410: 'Lame', 420: 'Épée', 421: 'Épée large', 430: 'Crochet', 440: 'Fouet', 450: 'Hache', 460: 'Marteau', 480: 'Massue',
   481: 'Sceptre', 490: 'Dague', 500: 'Arc', 510: 'Glaive', 530: 'Hache d\'armes', 540: 'Grand marteau', 560: 'Lance', 561: 'Baguette', 562: 'Bâton',
-  580: 'Hallebarde', 601: 'Katana', 900: 'Bouclier' };
+  580: 'Hallebarde', 601: 'Katana', 610: 'Chapelet', 611: 'Rapière', 612: 'Pistolet', 900: 'Bouclier' };
 const TYPE_NAMES = { 111: 'Casque', 112: 'Casque', 113: 'Chapeau', 114: 'Casque', 117: 'Boucles d\'oreilles', 118: 'Couronne', 120: 'Collier', 121: 'Sac',
-  130: 'Armure', 131: 'Armure', 133: 'Manteau', 134: 'Robe', 135: 'Armure', 150: 'Anneau', 151: 'Anneau lourd', 152: 'Bracelet', 160: 'Bottes',
+  130: 'Armure', 131: 'Armure', 133: 'Manteau', 134: 'Robe', 135: 'Armure', 136: 'Froc', 139: 'Manteau', 143: 'Bandeau', 144: 'Chapeau', 145: 'Capuche', 150: 'Anneau', 151: 'Anneau lourd', 152: 'Bracelet', 160: 'Bottes',
   1050: 'Flèches' };
 const GEMS = { 0: ['Phénix', 'Attaque magique', ['+5 %', '+10 %', '+15 %']], 1: ['Dragon', 'Attaque', ['+5 %', '+10 %', '+15 %']],
   2: ['Furie', 'Précision', ['+5 %', '+10 %', '+15 %']], 3: ['Arc-en-ciel', 'Expérience', ['+10 %', '+15 %', '+25 %']],
   4: ['Kylin', 'Usure', ['-50 %', '-100 %', '-200 %']], 5: ['Violette', 'Maîtrise d\'arme', ['+30 %', '+50 %', '+100 %']],
   6: ['Lune', 'Expérience des compétences', ['+15 %', '+30 %', '+50 %']], 7: ['Tortue', 'Dégâts subis', ['-2 %', '-4 %', '-6 %']] };
-const PROF = { 1: 'Trojan', 2: 'Warrior', 4: 'Archer', 5: 'Ninja', 10: 'Taoist', 13: 'Water Taoist', 14: 'Fire Taoist', 19: 'Taoist' };
+const PROF = { 1: 'Trojan', 2: 'Warrior', 4: 'Archer', 5: 'Ninja', 6: 'Monk', 7: 'Pirate', 10: 'Taoist', 13: 'Water Taoist', 14: 'Fire Taoist', 19: 'Taoist' };
 const isEquip = (t) => { const g = Math.floor(t / 100000); return (g >= 1 && g <= 6 && Math.floor(t / 1000) !== 1050) || Math.floor(t / 1000) === 900; };
 const typeName = (t) => { const s = Math.floor(t / 1000); return WEAPON_NAMES[s] ?? TYPE_NAMES[s] ?? TYPE_NAMES[Math.floor(t / 10000) * 10] ?? 'Équipement'; };
 const profName = (p) => `${PROF[Math.floor(p / 10)] ?? 'Classe ' + p}${p % 10 ? ` (promotion ${p % 10})` : ''}`;

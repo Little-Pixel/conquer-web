@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""Classes Moine et Pirate : objets et compétences repris du client récent monté en « _overlay » (5611).
+
+Usage : export_classes.py <client 5187> > classes.sql
+
+Écrit du SQL (idempotent) pour la base du serveur :
+ - cq_itemtype : frocs/manteaux (136/139), bandeaux/chapeaux/capuches (143/144/145),
+   chapelets/rapières/pistolets (610/611/612), lus dans ini/itemtype.dat chiffré du client récent ;
+ - cq_magictype : compétences principales des deux classes. Leurs « sorts » d'origine (48, 54, 56…)
+   n'existent pas dans le serveur : on les rattache au mécanisme le plus proche (ligne, zone, éventail…) ;
+ - cq_newbie_info : équipement de départ.
+"""
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from coassets import Client  # noqa: E402
+from export_c3 import tq_decrypt  # noqa: E402
+
+ITEM_TYPES = (136, 139, 143, 144, 145, 610, 611, 612)
+# Colonnes de cq_itemtype, dans l'ordre ; itemtype.dat a une colonne de plus après « monopoly ».
+ITEM_COLS = ('id name req_profession req_weaponskill req_level req_sex req_force req_speed req_health req_soul monopoly '
+             'price id_action attack_max attack_min defense dexterity dodge life mana amount amount_limit ident gem1 gem2 '
+             'magic1 magic2 magic3 data magic_atk magic_def atk_range atk_speed fray_mode repair_mode type_mask '
+             'emoney_price emoney_mono_price save_time critical_rate magic_critical_rate anti_critical_rate '
+             'magic_penetration shield_block crash_attack stable_defence accumulate_limit attr_metal attr_wood '
+             'attr_water attr_fire attr_earth type_desc item_desc color_index').split()
+ITEM_TEXT = {'name', 'type_desc', 'item_desc'}
+
+MAGIC_COLS = ('id type sort name crime ground multi target level use_mp power intone_speed percent step_secs range '
+              'distance status need_prof need_exp need_time need_level use_xp weapon_subtype active_times auto_active '
+              'floor_attr auto_learn learn_level drop_weapon use_ep weapon_hit use_item next_magic delay_ms '
+              'use_item_num status_data0 status_data1 status_data2 attr_type attr_power target_num need_ast_prof '
+              'need_ast_prof_rank width data dur_time atk_interval coldtime req_uplevtime').split()
+# Gabarits du serveur : (sort, crime, ground, multi, target, range, distance, status, weapon_subtype ou None = d'origine)
+LINE = (14, 1, 1, 1, 4, 4, 10, -1, None)          # comme FastBlade
+SELF_BOMB = (5, 1, 1, 1, 4, 3, 10, -1, 0)          # comme Hercules (autour de soi)
+FAR_BOMB = (5, 1, 0, 1, 0, 4, 12, -1, 0)           # comme FireofHell (zone visée)
+FAN = (4, 1, 1, 0, 8, 4, 12, -1, 0)                # comme WideStrike
+SHOT = (1, 1, 0, 0, 0, 0, 15, -1, 0)               # tir simple
+MAGICS = {
+    # Moine
+    10381: LINE,                      # RadiantPalm
+    10415: SELF_BOMB,                 # WhirlwindKick
+    10405: None,                      # SoulShackle (attache d'état, géré tel quel)
+    # Pirate
+    11110: LINE,                      # BladeTempest
+    11030: SHOT,                      # EagleEye
+    11040: FAR_BOMB,                  # ScurvyBomb
+    11070: FAR_BOMB,                  # GaleBomb
+    11100: FAR_BOMB,                  # Kraken'sRevenge
+    11050: SELF_BOMB,                 # CannonBarrage (XP)
+    11060: FAN,                       # Blackbeard'sRage (XP)
+}
+
+NEWBIE = {
+    # profession : (main gauche, main droite, armure, objets d'inventaire [(type, nombre)])
+    60: (0, 610003, 0, [(1000000, 3), (136003, 1), (143003, 1)]),
+    70: (612003, 611003, 0, [(1000000, 3), (139003, 1), (144003, 1)]),
+}
+
+
+def q(v):
+    return "'" + str(v).replace('\\', '\\\\').replace("'", "''") + "'"
+
+
+def rows(client, name):
+    data = client.read(f'ini/{name}')
+    if not data:
+        sys.exit(f'{name} introuvable dans le client _overlay')
+    return [line.split('@@') for line in tq_decrypt(data, 9527).decode('latin1').splitlines() if '@@' in line]
+
+
+def main():
+    root = sys.argv[1]
+    ov = Client(root).overlay
+    if not ov:
+        sys.exit('pas de client _overlay')
+    out = ['-- Généré par tools/export_classes.py (classes Moine et Pirate).']
+
+    items = [r for r in rows(ov, 'itemtype.dat') if r[0].isdigit() and int(r[0]) // 1000 in ITEM_TYPES]
+    vals = []
+    for r in items:
+        src = r[:11] + r[12:12 + len(ITEM_COLS) - 11]
+        vals.append('(' + ','.join(q(v) if c in ITEM_TEXT else str(int(v or 0)) for c, v in zip(ITEM_COLS, src)) + ')')
+    out.append(f'INSERT IGNORE INTO cq_itemtype ({",".join(ITEM_COLS)}) VALUES\n ' + ',\n '.join(vals) + ';')
+    # Équipement de départ utilisable dès le niveau 1.
+    out.append('UPDATE cq_itemtype SET req_level = 1 WHERE id IN (610003, 611003, 612003);')
+
+    vals = []
+    for r in rows(ov, 'magictype.dat'):
+        if not (r[1].isdigit() and int(r[1]) in MAGICS):
+            continue
+        d = dict(zip(MAGIC_COLS, r))
+        tpl = MAGICS[int(r[1])]
+        if tpl:
+            for k, v in zip(('sort', 'crime', 'ground', 'multi', 'target', 'range', 'distance', 'status'), tpl):
+                d[k] = v
+            if tpl[8] is not None:
+                d['weapon_subtype'] = tpl[8]
+        d['need_prof'] = 0
+        vals.append('(' + ','.join(q(d[c]) if c == 'name' else str(int(d[c] or 0)) for c in MAGIC_COLS) + ')')
+    out.append(f'REPLACE INTO cq_magictype ({",".join("`" + c + "`" for c in MAGIC_COLS)}) VALUES\n ' + ',\n '.join(vals) + ';')
+
+    out.append(f'DELETE FROM cq_newbie_info WHERE profession IN ({",".join(map(str, NEWBIE))});')
+    for prof, (left, right, armor, inv) in NEWBIE.items():
+        cols = ['profession', 'lweapon', 'rweapon', 'armor', 'ring']
+        vals = [prof, left, right, armor, 150003]
+        for i, (t, n) in enumerate(inv):
+            cols += [f'item{i}', f'number{i}']
+            vals += [t, n]
+        out.append(f'INSERT INTO cq_newbie_info ({",".join(cols)}) VALUES ({",".join(map(str, vals))});')
+    print('\n'.join(out))
+
+
+if __name__ == '__main__':
+    main()

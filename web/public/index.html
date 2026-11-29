@@ -25,7 +25,7 @@
   button:disabled { opacity: .5; cursor: wait; }
   .error { min-height: 20px; margin-top: 12px; color: #ff8a70; text-align: center; }
   .choices { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
-  .choices.five { grid-template-columns: repeat(5, 1fr); }
+  .choices.five { grid-template-columns: repeat(4, 1fr); }
   .choice { padding: 8px 4px; border: 1px solid #4a3a22; border-radius: 3px; text-align: center; cursor: pointer; background: #1b1610; font-size: 13px; }
   .choice.on { border-color: var(--gold); background: #3a2b14; color: #fff3d6; }
   #hud { position: fixed; left: 12px; top: 12px; padding: 10px 14px; background: var(--panel); border: 1px solid var(--gold-dim);
@@ -177,6 +177,8 @@
       <div class="choice" data-v="40">Archer</div>
       <div class="choice" data-v="50">Ninja</div>
       <div class="choice" data-v="100">Taoist</div>
+      <div class="choice" data-v="60">Monk</div>
+      <div class="choice" data-v="70">Pirate</div>
     </div>
     <label for="cname">Nom du personnage</label>
     <input id="cname" maxlength="15" required pattern="[A-Za-z0-9_]{3,15}" title="3 à 15 lettres, chiffres ou _">

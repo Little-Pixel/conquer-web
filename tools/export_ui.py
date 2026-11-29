@@ -52,10 +52,13 @@ for sec in ('Check61', 'Check63', 'Check64', 'Check65', 'Button200', 'Button201'
         n += save(vpath, os.path.splitext(os.path.basename(vpath))[0])
 # Icônes des types d'armes (maîtrise) : ui/weapon/<sous-type>.webp
 os.makedirs(os.path.join(out, 'weapon'), exist_ok=True)
-for sec in control:
-    if sec.lower().startswith('weapon') and sec[6:].isdigit():
-        for vpath in ani_frames(control, sec)[:1]:
-            n += save(vpath, 'weapon/' + sec[6:], crop=True)
+# Client récent (_overlay) : armes du Moine et du Pirate (610, 611, 612) absentes du 5187.
+over_control = parse_ini(client.overlay.read('ani/Control.Ani') or b'') if client.overlay else {}
+for ani in (control, {k: v for k, v in over_control.items() if k not in control}):
+    for sec in ani:
+        if sec.lower().startswith('weapon') and sec[6:].isdigit():
+            for vpath in ani_frames(ani, sec)[:1]:
+                n += save(vpath, 'weapon/' + sec[6:], crop=True)
 os.makedirs(os.path.join(out, 'num'), exist_ok=True)
 for d in range(10):
     n += save(f'data/pic/Num/{d}.dds', f'num/{d}')
@@ -123,6 +126,9 @@ for sec in faces:
             n += save(fr[0], 'face/' + sec[4:])
 
 magic = parse_ini(client.read('ani/Magic.Ani'))
+if client.overlay:   # compétences des classes du client récent
+    for k, v in parse_ini(client.overlay.read('ani/Magic.Ani') or b'').items():
+        magic.setdefault(k, v)
 s = 0
 for sec in magic:
     if sec.startswith('magicskilltype'):

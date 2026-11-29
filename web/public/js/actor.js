@@ -87,7 +87,11 @@ class Part {
 }
 
 function weaponAction(right, left) {
-  if (right && !left) return Math.floor(right / 1000);
+  // Classes du client 5611 : chapelet du Moine (c3/<corps>/610), rapière + pistolet (674), rapière seule (675).
+  const rt = Math.floor(right / 1000);
+  if (rt === 610) return 610;
+  if (rt === 611) return Math.floor(left / 1000) === 612 ? 674 : 675;
+  if (right && !left) return rt;
   if (!right && left) return 741;
   if (right && left) {
     if (Math.floor(left / 100000) === 9) return 700 + Math.floor(right / 10000);

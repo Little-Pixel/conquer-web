@@ -90,3 +90,60 @@ UPDATE cq_action SET param = 'Congratulations!~You~can~find~RebirthMaster~(Marke
 UPDATE cq_action SET param = REPLACE(REPLACE(param, '1518 ', '1508 '), '1528 ', '1508 ')
  WHERE (id BETWEEN 91031 AND 91038 OR id BETWEEN 60041 AND 60048) AND type = 1003;
 UPDATE cq_action SET id_next = 0, id_nextfail = 0 WHERE id = 2030011;
+
+-- Classes Moine/Pirate (données : tools/export_classes.py) : maître des promotions au Marché (290,224).
+REPLACE INTO cq_action (id, id_next, id_nextfail, type, data, param) VALUES
+ (9900400, 9900401, 0, 101, 0, 'Moines~et~Pirates~viennent~me~voir~pour~progresser.~Je~te~promeus~si~tu~as~le~niveau~requis.'),
+ (9900401, 9900402, 0, 102, 0, 'Je~veux~une~promotion. 9900410'),
+ (9900402, 610067, 0, 102, 0, 'Au~revoir. 0'),
+ (9900410, 9900411, 9900490, 1001, 0, 'profession >= 60'),
+ (9900411, 9900420, 9900490, 1001, 0, 'profession <= 75'),
+ (9900420, 9900440, 9900421, 1001, 0, 'profession == 60'),
+ (9900440, 9900450, 9900470, 1001, 0, 'level >= 15'),
+ (9900421, 9900441, 9900422, 1001, 0, 'profession == 70'),
+ (9900441, 9900451, 9900470, 1001, 0, 'level >= 15'),
+ (9900422, 9900442, 9900423, 1001, 0, 'profession == 61'),
+ (9900442, 9900452, 9900471, 1001, 0, 'level >= 40'),
+ (9900423, 9900443, 9900424, 1001, 0, 'profession == 71'),
+ (9900443, 9900453, 9900471, 1001, 0, 'level >= 40'),
+ (9900424, 9900444, 9900425, 1001, 0, 'profession == 62'),
+ (9900444, 9900454, 9900472, 1001, 0, 'level >= 70'),
+ (9900425, 9900445, 9900426, 1001, 0, 'profession == 72'),
+ (9900445, 9900455, 9900472, 1001, 0, 'level >= 70'),
+ (9900426, 9900446, 9900427, 1001, 0, 'profession == 63'),
+ (9900446, 9900456, 9900473, 1001, 0, 'level >= 100'),
+ (9900427, 9900447, 9900428, 1001, 0, 'profession == 73'),
+ (9900447, 9900457, 9900473, 1001, 0, 'level >= 100'),
+ (9900428, 9900448, 9900429, 1001, 0, 'profession == 64'),
+ (9900448, 9900458, 9900474, 1001, 0, 'level >= 110'),
+ (9900429, 9900449, 9900492, 1001, 0, 'profession == 74'),
+ (9900449, 9900459, 9900474, 1001, 0, 'level >= 110'),
+ (9900470, 9900480, 0, 101, 0, 'Il~te~faut~le~niveau~15~pour~cette~promotion.'),
+ (9900471, 9900480, 0, 101, 0, 'Il~te~faut~le~niveau~40~pour~cette~promotion.'),
+ (9900472, 9900480, 0, 101, 0, 'Il~te~faut~le~niveau~70~pour~cette~promotion.'),
+ (9900473, 9900480, 0, 101, 0, 'Il~te~faut~le~niveau~100~pour~cette~promotion.'),
+ (9900474, 9900480, 0, 101, 0, 'Il~te~faut~le~niveau~110~pour~cette~promotion.'),
+ (9900450, 9900461, 0, 1001, 0, 'profession set 61'),
+ (9900451, 9900461, 0, 1001, 0, 'profession set 71'),
+ (9900452, 9900461, 0, 1001, 0, 'profession set 62'),
+ (9900453, 9900461, 0, 1001, 0, 'profession set 72'),
+ (9900454, 9900461, 0, 1001, 0, 'profession set 63'),
+ (9900455, 9900461, 0, 1001, 0, 'profession set 73'),
+ (9900456, 9900461, 0, 1001, 0, 'profession set 64'),
+ (9900457, 9900461, 0, 1001, 0, 'profession set 74'),
+ (9900458, 9900461, 0, 1001, 0, 'profession set 65'),
+ (9900459, 9900461, 0, 1001, 0, 'profession set 75'),
+ (9900461, 9900480, 0, 101, 0, 'Felicitations~!~Te~voila~promu.'),
+ (9900480, 610067, 0, 102, 0, 'Merci. 0'),
+ (9900490, 9900480, 0, 101, 0, 'Je~ne~forme~que~les~Moines~et~les~Pirates.'),
+ (9900492, 9900480, 0, 101, 0, 'Tu~as~déjà~atteint~le~sommet~de~ta~classe.');
+DROP TEMPORARY TABLE IF EXISTS tmp_task;
+CREATE TEMPORARY TABLE tmp_task AS SELECT * FROM cq_task WHERE id = 6046000;
+UPDATE tmp_task SET id = 9900400, id_next = 9900400;
+INSERT IGNORE INTO cq_task SELECT * FROM tmp_task;
+DROP TEMPORARY TABLE tmp_task;
+DROP TEMPORARY TABLE IF EXISTS tmp_npc;
+CREATE TEMPORARY TABLE tmp_npc AS SELECT * FROM cq_npc WHERE id = 300500;
+UPDATE tmp_npc SET id = 300502, name = 'ClassMaster', cellx = 290, celly = 224, lookface = 8450, task0 = 9900400;
+INSERT IGNORE INTO cq_npc SELECT * FROM tmp_npc;
+DROP TEMPORARY TABLE tmp_npc;

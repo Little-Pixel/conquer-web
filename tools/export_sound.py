@@ -24,6 +24,17 @@ for name in os.listdir(src):
     if name.lower().endswith(('.wav', '.mp3', '.ogg')):
         shutil.copyfile(os.path.join(src, name), os.path.join(dst, name.lower()))
         n += 1
+# Client récent (_overlay) : sons des compétences Moine/Pirate absents du 5187.
+osrc = client.overlay._loose('sound') if client.overlay else None
+osrc = osrc and os.path.dirname(osrc)
+for d in (os.listdir(client.overlay.root) if client.overlay else []):
+    if d.lower() == 'sound':
+        osrc = os.path.join(client.overlay.root, d)
+if osrc:
+    for name in os.listdir(osrc):
+        if name.lower().endswith(('.wav', '.mp3', '.ogg')) and not os.path.exists(os.path.join(dst, name.lower())):
+            shutil.copyfile(os.path.join(osrc, name), os.path.join(dst, name.lower()))
+            n += 1
 
 
 def lines(path):

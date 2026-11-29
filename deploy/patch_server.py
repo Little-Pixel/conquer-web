@@ -11,8 +11,8 @@ shutil.copy(here / "server" / "WeeklyPk.cs", src / "States" / "Events" / "Weekly
 def patch(rel, pairs):
     f = src / rel
     text = f.read_text(encoding="utf-8-sig")
-    for old, new in pairs:
-        if new in text:
+    for old, new, *done in pairs:
+        if new in text or any(d in text for d in done):   # done : textes d'une version ultérieure du même correctif
             continue
         n = text.count(old)
         if n != 1:
@@ -315,5 +315,41 @@ patch("States/Items/UserPackage.cs", [
     ("            if (item.Durability == 0 && !item.IsExpend())\n                return false;\n\n            if (m_user.Metempsychosis > 0 && m_user.Level >= 70)\n                return true;",
      "            if (item.Durability == 0 && !item.IsExpend())\n                return false;\n\n"
      "            if (item.RequiredWeaponSkill > 0 && (m_user.WeaponSkill[(ushort) item.GetItemtype()]?.Level ?? 0) < item.RequiredWeaponSkill)\n                return false;\n\n"
-     "            if (m_user.Metempsychosis > 0 && m_user.Level >= 70)\n                return true;"),
+     "            if (m_user.Metempsychosis > 0 && m_user.Level >= 70)\n                return true;",
+     "            if (item.RequiredWeaponSkill > 0 && (m_user.WeaponSkill[(ushort) item.GetItemSubType()]?.Level ?? 0) < item.RequiredWeaponSkill)\n                return false;\n\n            if (m_user.Metempsychosis > 0"),
+])
+# La maîtrise se range par sous-type d'arme (410, 611…), pas par GetItemtype() (10000…) : la vérification échouait toujours.
+patch("States/Items/UserPackage.cs", [
+    ("            if (item.RequiredWeaponSkill > 0 && (m_user.WeaponSkill[(ushort) item.GetItemtype()]?.Level ?? 0) < item.RequiredWeaponSkill)",
+     "            if (item.RequiredWeaponSkill > 0 && (m_user.WeaponSkill[(ushort) item.GetItemSubType()]?.Level ?? 0) < item.RequiredWeaponSkill)"),
+    ("                m_user.WeaponSkill[(ushort) item.GetItemtype()]?.Level < item.RequiredWeaponSkill)",
+     "                (m_user.WeaponSkill[(ushort) item.GetItemSubType()]?.Level ?? 0) < item.RequiredWeaponSkill)"),
+])
+
+# --- Classes Moine (60) et Pirate (70), données reprises du client 5611 (tools/export_classes.py) ---
+patch("States/Character.cs", [
+    ("        Ninja = 50,\n        Taoist = 100\n",
+     "        Ninja = 50,\n        Monk = 60,\n        Pirate = 70,\n        Taoist = 100\n"),
+    ("        public async Task UplevelEventAsync()\n        {\n",
+     "        // Compétences des classes Moine/Pirate, apprises automatiquement au niveau indiqué (pas de maître dédié).\n"
+     "        private static readonly (ushort Type, int Level)[] s_monkMagics = { (10381, 1), (10415, 15), (10405, 90) };\n"
+     "        private static readonly (ushort Type, int Level)[] s_pirateMagics = { (11110, 1), (11050, 3), (11070, 20), (11030, 40), (11040, 40), (11060, 40), (11100, 70) };\n\n"
+     "        public async Task LearnClassMagicsAsync()\n        {\n"
+     "            var list = ProfessionSort == 6 ? s_monkMagics : ProfessionSort == 7 ? s_pirateMagics : null;\n"
+     "            if (list == null)\n                return;\n"
+     "            foreach (var (type, level) in list)\n"
+     "                if (Level >= level && !MagicData.CheckType(type))\n"
+     "                    await MagicData.CreateAsync(type, 0);\n        }\n\n"
+     "        public async Task UplevelEventAsync()\n        {\n            await LearnClassMagicsAsync();\n"),
+])
+patch("Packets/MsgAction.cs", [
+    ("                    await client.Character.MagicData.InitializeAsync();\n                    await client.Character.MagicData.SendAllAsync();",
+     "                    await client.Character.MagicData.InitializeAsync();\n                    await client.Character.LearnClassMagicsAsync();\n                    await client.Character.MagicData.SendAllAsync();"),
+])
+# Pistolet du Pirate : main gauche quand une rapière est tenue (sinon il remplaçait la rapière).
+patch("States/Items/UserPackage.cs", [
+    ("                    && item.IsWeaponOneHand()\n                    && !item.IsBackswordType())\n                    position = Item.ItemPosition.LeftHand;\n",
+     "                    && item.IsWeaponOneHand()\n                    && !item.IsBackswordType())\n                    position = Item.ItemPosition.LeftHand;\n"
+     "                if (item.GetItemSubType() == 612 && this[Item.ItemPosition.RightHand]?.GetItemSubType() == 611)\n"
+     "                    position = Item.ItemPosition.LeftHand;\n"),
 ])

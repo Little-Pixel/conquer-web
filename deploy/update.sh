@@ -61,6 +61,32 @@ systemctl daemon-reload
 systemctl enable -q --now conquer-autoupdate.timer
 [ -f "$APP/rates.conf" ] || install -m 644 "$SRC/deploy/server/rates.conf" "$APP/rates.conf"
 (cd "$APP/bridge" && npm i --silent >/dev/null)
+# Client 5611 (classes Moine et Pirate : modèles, animations, effets, objets, compétences), monté en « _overlay »
+# du client 5187. Téléchargé une seule fois depuis archive.org (~550 Mo, ~2 Go une fois extrait).
+CLIENT="$APP/build/client/App_Executables"
+OVER="$APP/build/client5611"
+overlay() {
+  [ -f "$OVER/.ok" ] && return 0
+  # Échec récent (disque plein, archive.org indisponible…) : on ne retente qu'une fois par jour.
+  [ -n "$(find "$OVER.failed" -mmin -1440 2>/dev/null)" ] && return 2
+  say "Client 5611 pour les classes Moine et Pirate (une seule fois, quelques minutes)"
+  # (dans un « if », set -e ne s'applique pas : chaque étape s'arrête explicitement en cas d'échec)
+  command -v innoextract >/dev/null || apt-get install -y -q innoextract >/dev/null || return 1
+  rm -rf "$OVER"; mkdir -p "$OVER" || return 1
+  curl -fsSL --retry 3 -o "$OVER/setup.exe" https://archive.org/download/conquer-online-v5611/Conquer_v5611.exe || return 1
+  echo "42b3871a05aac2f352fff74ef732427a  $OVER/setup.exe" | md5sum -c --quiet || return 1
+  innoextract -s -d "$OVER/out" "$OVER/setup.exe" >/dev/null || return 1
+  rm -f "$OVER/setup.exe"; touch "$OVER/.ok"
+}
+rc=0; overlay || rc=$?
+if [ "$rc" = 0 ]; then
+  ln -sfn "$OVER/out/app" "$CLIENT/_overlay"
+  python3 "$APP/tools/export_classes.py" "$CLIENT" | mariadb zf || warn "classes Moine/Pirate : base non mise à jour"
+  [ -f "$APP/web/public/sound/gunfirebombardmenthit.wav" ] || python3 "$APP/tools/export_sound.py" "$CLIENT" "$APP/web/public" >/dev/null || warn "sons du client 5611 non copiés"
+else
+  warn "client 5611 indisponible : pas de Moine ni de Pirate"
+  [ "$rc" = 2 ] || { rm -rf "$OVER"; touch "$OVER.failed"; }
+fi
 python3 "$APP/tools/export_ui.py" "$APP/build/client/App_Executables" "$APP/web/public" || warn "export_ui a échoué (voir /var/log/conquer-update.log)"
 python3 "$APP/tools/export_db.py" "$APP/web/public" -uroot || warn "export_db a échoué (voir /var/log/conquer-update.log)"
 python3 "$APP/tools/export_c3.py" "$APP/build/client/App_Executables" "$APP/web/public" effects || warn "effets a échoué (voir /var/log/conquer-update.log)"

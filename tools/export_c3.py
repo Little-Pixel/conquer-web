@@ -21,7 +21,7 @@ import sys
 from PIL import Image
 
 sys.path.insert(0, os.path.dirname(__file__))
-from coassets import Client, parse_ini  # noqa: E402
+from coassets import Client, parse_ini, OVERLAY_ID  # noqa: E402
 
 
 def b64(fmt, values):
@@ -281,6 +281,25 @@ def effects_catalog(client):
             pick = lambda v: v.lower() if v not in ('NULL', '0', '') and (v.lower() in effects or v.lower() in tme) else ''
             magic.setdefault(f[0], {})[f[7]] = [num(f[33]), pick(f[36]), pick(f[37]), pick(f[38]), pick(f[41]),
                                                f[42].replace('\\', '/') if f[42] != 'NULL' else '']
+    # Client récent (_overlay) : effets des compétences Moine/Pirate (ini/MagicEffect.ini) et effets 3D qui
+    # manquent au 5187 ; leurs modèles et textures prennent des identifiants décalés (OVERLAY_ID).
+    ov = client.overlay
+    if ov:
+        for name, e in ov.wdb().get('effects', {}).items():
+            if name not in effects and e[7]:
+                effects[name] = e[:7] + [[[OVERLAY_ID + p[0], OVERLAY_ID + p[1], p[2], p[3]] for p in e[7]]]
+        first = {}
+        for sec, d in sorted(parse_ini(ov.read('ini/MagicEffect.ini') or b'').items(), key=lambda kv: kv[0]):
+            if not sec.isdigit():
+                continue
+            t, lv = str(int(sec) // 10), str(int(sec) % 10)
+            if t in magic and t not in first:
+                continue     # compétence déjà décrite par le 5187
+            base = first.setdefault(t, d)
+            g = lambda k: d.get(k) or base.get(k) or ''
+            pick = lambda v: v.lower() if v and v.lower() in effects or v.lower() in tme else ''
+            magic.setdefault(t, {})[lv] = [num(g('actofattacker')), pick(g('intoneeffect')), pick(g('role3deffectofattaker')),
+                                           '', pick(g('role3deffectoftarget')), g('soundoftarget').replace('\\', '/').lower()]
     weapon = parse_ini(client.read('ini/WeaponEffect.ini') or b'')
     hit = {k: v.get('hiteffect', '').lower() for k, v in weapon.items() if v.get('hiteffect', '').lower() in effects}
     aura, flash = {}, {}
@@ -344,6 +363,49 @@ def mount_path(client, kind, key):
     return None
 
 
+# Classes Moine/Pirate : objets et animations pris dans le client _overlay (5611), absents du 5187.
+OVERLAY_ITEMS = {'armor': (136, 139), 'armet': (143, 144, 145), 'weapon': (610, 611, 612)}
+OVERLAY_MOTION_WEAPONS = (610, 674, 675)   # dossiers c3/<corps>/<arme>/ propres au client récent (prioritaires)
+# Gestes de compétences du client récent rangés avec les anciens (mains nues : 918-922 du Moine).
+OVERLAY_MOTION_FILL = {0: range(900, 1000)}
+
+
+def overlay_catalogs(client, cat):
+    ov = client.overlay
+    if not ov:
+        return
+    w = ov.wdb()
+    for name, types in OVERLAY_ITEMS.items():
+        for k, parts in w.get(name, {}).items():
+            t = k // 1000 if name == 'weapon' else k // 1000 % 1000
+            if t in types and k < 10_000_000 and str(k) not in cat[name]:
+                cat[name][str(k)] = [OVERLAY_ID + parts[0][0], OVERLAY_ID + parts[0][1]]
+    have = set(cat['motions'])
+    todo = [(wt, range(1000)) for wt in OVERLAY_MOTION_WEAPONS] + list(OVERLAY_MOTION_FILL.items())
+    for b in range(1, 5):
+        for wt, actions in todo:
+            for a in actions:
+                key = b * 1_000_000 + wt * 1000 + a
+                if key not in have and ov.read(f'c3/{b:04d}/{wt:03d}/{a}.c3'):
+                    cat['motions'].append(key)
+                    have.add(key)
+    cat['motions'].sort()
+
+
+def overlay_path(client, kind, key):
+    """Modèle/texture du client _overlay (identifiants ≥ OVERLAY_ID), sinon animation par convention c3/<corps>/<arme>/<action>.c3."""
+    ov = client.overlay
+    if not ov:
+        return None
+    if kind in ('obj', 'tex') and key >= OVERLAY_ID:
+        path = ov.wdb().get(kind, {}).get(key - OVERLAY_ID)
+        return ov.read(path) if path else None
+    w, a = key // 1000 % 1000, key % 1000
+    if kind == 'mot' and key < 1_000_000_000 and (w in OVERLAY_MOTION_WEAPONS or (w in OVERLAY_MOTION_FILL and a in OVERLAY_MOTION_FILL[w])):
+        return ov.read(f'c3/{key // 1_000_000:04d}/{w:03d}/{a}.c3')
+    return None
+
+
 def main():
     root, out, kind = sys.argv[1], sys.argv[2], sys.argv[3]
     client = Client(root)
@@ -354,6 +416,7 @@ def main():
             cat[name] = {k: [int(v.get('mesh0', 0) or 0), int(v.get('texture0', 0) or 0)]
                          for k, v in ini.items() if k.isdigit()}
         cat['motions'] = sorted(id_catalog(client, 'ini/3dmotion.ini'))
+        overlay_catalogs(client, cat)
         npc = parse_ini(client.read('ini/npc.ini') or b'')
         cat['npc'] = {k[7:]: [int(v.get('simpleobjid', 0) or 0), int(v.get('standbymotion', 0) or 0)]
                       for k, v in npc.items() if k.startswith('npctype') and k[7:].isdigit()}
@@ -379,8 +442,12 @@ def main():
         return
     key = int(sys.argv[4])
     if kind == 'eff':
-        path = id_catalog(client, 'ini/3DEffectObj.ini').get(key)
-        data = client.read(path) if path else None
+        if key >= OVERLAY_ID and client.overlay:
+            path = id_catalog(client.overlay, 'ini/3DEffectObj.ini').get(key - OVERLAY_ID) or client.overlay.wdb().get('eff', {}).get(key - OVERLAY_ID)
+            data = client.overlay.read(path) if path else None
+        else:
+            path = id_catalog(client, 'ini/3DEffectObj.ini').get(key)
+            data = client.read(path) if path else None
         if not data:
             sys.exit(f'effet {key} introuvable')
         particles, shapes = [], []
@@ -390,15 +457,17 @@ def main():
                    dict(id=key, meshes=meshes, motions=motions, particles=particles, shapes=shapes))
         return
     if kind == 'obj':
-        path = id_catalog(client, 'ini/3dobj.ini').get(key)
-        data = (client.read(path) if path else None) or mount_path(client, 'obj', key)
+        path = id_catalog(client, 'ini/3dobj.ini').get(key) if key < OVERLAY_ID else None
+        data = (client.read(path) if path else None) or mount_path(client, 'obj', key) or overlay_path(client, 'obj', key)
         if not data:
             sys.exit(f'modèle {key} introuvable')
         meshes, motions = parse_c3(data)
         write_json(os.path.join(out, 'c3', 'obj', f'{key}.json'), dict(id=key, meshes=meshes, motions=motions))
     elif kind == 'mot':
         path = id_catalog(client, 'ini/3dmotion.ini').get(key)
-        data = (client.read(path) if path else None) or mount_path(client, 'mot', key)
+        prio = key // 1000 % 1000 in OVERLAY_MOTION_WEAPONS
+        data = ((overlay_path(client, 'mot', key) if prio else None) or (client.read(path) if path else None)
+                or mount_path(client, 'mot', key) or overlay_path(client, 'mot', key))
         if not data:
             sys.exit(f'animation {key} introuvable')
         _, motions = parse_c3(data)
@@ -441,8 +510,8 @@ def main():
         im.save(dst + '.tmp.webp', 'WEBP', quality=90)
         os.replace(dst + '.tmp.webp', dst)
     elif kind == 'tex':
-        path = id_catalog(client, 'ini/3dtexture.ini').get(key)
-        data = (client.read(path) if path else None) or mount_path(client, 'tex', key)
+        path = id_catalog(client, 'ini/3dtexture.ini').get(key) if key < OVERLAY_ID else None
+        data = (client.read(path) if path else None) or mount_path(client, 'tex', key) or overlay_path(client, 'tex', key)
         if not data:
             sys.exit(f'texture {key} introuvable')
         im = Image.open(io.BytesIO(data)).convert('RGBA')

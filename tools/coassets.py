@@ -8,6 +8,8 @@ import os
 import struct
 
 M32 = 0xFFFFFFFF
+OVERLAY_DIR = '_overlay'
+OVERLAY_ID = 2_000_000_000   # identifiants des modèles/textures du client _overlay (évite les collisions avec le 5187)
 
 
 def rotl32(v, n):
@@ -57,10 +59,15 @@ def wdf_path_id(path):
 class Client:
     """Case-insensitive access to loose files, then data.wdf / c3.wdf."""
 
-    def __init__(self, root):
+    def __init__(self, root, overlay=True):
         self.root = root
         self._dir_cache = {}
         self.archives = []
+        self._wdb = None
+        # Client plus récent (ex. 5611, classes Moine/Pirate) monté en « _overlay » : lu seulement en
+        # dernier recours, pour les fichiers absents du client 5187.
+        ov = os.path.join(root, OVERLAY_DIR)
+        self.overlay = Client(ov, overlay=False) if overlay and os.path.isdir(ov) else None
         for name in ('data.wdf', 'c3.wdf'):
             p = self._loose(name)
             if not p:
@@ -106,7 +113,16 @@ class Client:
                 off, size = entries[h]
                 f.seek(off)
                 return f.read(size)
+        if self.overlay:
+            return self.overlay.read(vpath)
         return None
+
+    def wdb(self):
+        """Base ini/c3.wdb (clients ≥ 5500) : {'obj','tex': id → chemin, 'armor','armet','weapon','mount': clé → [(mesh, tex)]}."""
+        if self._wdb is None:
+            p = self._loose('ini/c3.wdb')
+            self._wdb = parse_wdb(open(p, 'rb').read()) if p else {}
+        return self._wdb
 
     def listdir(self, vdir):
         """Noms des fichiers d'un dossier du client (fichiers libres uniquement)."""
@@ -242,3 +258,68 @@ def parse_scene(b):
         parts.append(dict(ani=ani, section=sec, ox=ox, oy=oy, interval=interval, w=w, h=h,
                           sx=sx, sy=sy, cells=cells))
     return parts
+
+
+def parse_wdb(d):
+    """ini/c3.wdb : base binaire des .ini 3D des clients récents.
+    Sections « MESH » (clé, nb de parties, parties × (mesh, texture, mixtex, options)) et
+    « RSDB » (n × (id, décalage) puis chaînes : id → chemin du fichier)."""
+    out, mesh = {}, []
+    i = d.find(b'MESH')
+    while i >= 0:
+        (n,) = struct.unpack_from('<I', d, i + 4)
+        o, recs, ok = i + 8, {}, n > 0
+        for _ in range(n):
+            if o + 8 > len(d):
+                ok = False
+                break
+            key, parts = struct.unpack_from('<II', d, o)
+            if not 0 < parts <= 8:
+                ok = False
+                break
+            recs[key] = [struct.unpack_from('<2I', d, o + 8 + 16 * p) for p in range(parts)]
+            o += 8 + 16 * parts
+        if ok:
+            mesh.append(recs)
+        i = d.find(b'MESH', o if ok else i + 4)
+    for name, probe in (('armor', 1130000), ('armet', 1111000), ('weapon', 410000), ('mount', 8010000)):
+        out[name] = next((r for r in mesh if probe in r), {})
+    j = d.find(b'RSDB')
+    while j >= 0:
+        (n,) = struct.unpack_from('<I', d, j + 4)
+        recs = {}
+        if 0 < n < 100000 and j + 8 + 8 * n <= len(d):
+            for k in range(n):
+                key, so = struct.unpack_from('<II', d, j + 8 + 8 * k)
+                if not 0 < so < len(d) - j:
+                    recs = {}
+                    break
+                e = d.find(b'\0', j + so)
+                recs[key] = d[j + so:e].decode('latin1').replace('\\', '/')
+        vals = list(recs.values())
+        if vals and sum(v.lower().startswith('c3/effect') for v in vals) > len(vals) * .9:
+            if len(recs) > len(out.get('eff', {})):
+                out['eff'] = recs
+        elif vals and sum(v.lower().startswith('c3/') for v in vals) > len(vals) * .9:
+            kind = 'tex' if sum(v.lower().endswith('.dds') for v in vals) > len(vals) / 2 else 'obj'
+            if len(recs) > len(out.get(kind, {})) and (kind == 'tex' or any(v.lower().startswith('c3/mesh') for v in vals)):
+                out[kind] = recs
+        j = d.find(b'RSDB', j + 8)
+    # Section « EFFE » (3DEffect.ini) : nom[32], u16 nb, u32 delay/looptime/frameinterval/loopinterval,
+    # f32 offsetx/y/z, 4 octets, puis nb × (u32 effectid, u32 textureid, f32 échelle, u8 asb, u8 adb, u16).
+    k = d.find(b'EFFE')
+    if k >= 0:
+        (n,) = struct.unpack_from('<I', d, k + 4)
+        o, eff = k + 8, {}
+        for _ in range(n):
+            name = d[o:o + 32].split(b'\0')[0].decode('latin1').lower()
+            amount, delay, loop, frame, loopint = struct.unpack_from('<H4I', d, o + 32)
+            ox, oy, oz = struct.unpack_from('<3f', d, o + 50)
+            parts = []
+            for p in range(amount):
+                eid, tid, _, asb, adb = struct.unpack_from('<IIfBB', d, o + 66 + 16 * p)
+                parts.append([eid, tid, asb, adb])
+            eff[name] = [delay, loop, frame, loopint, round(ox), round(oy), round(oz), parts]
+            o += 66 + 16 * amount
+        out['effects'] = eff
+    return out

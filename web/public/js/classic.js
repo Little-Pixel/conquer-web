@@ -378,7 +378,7 @@ export class ClassicBar {
       if (e.k === 's') {
         const name = this.data.magic[e.t]?.n ?? `Compétence ${e.t}`;
         s.title = `F${i + 1} · ${this.ui.skillInfo(e.t).text}\nClic : sélectionner · clic droit sur la case : vider`;
-        s.innerHTML = `<img src="${U('skill/' + e.t)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{textContent:${JSON.stringify(name.slice(0, 10))}}))">`;
+        s.innerHTML = `<img src="${U('skill/' + e.t)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{textContent:${JSON.stringify(name.slice(0, 10)).replace(/&/g, '&amp;').replace(/"/g, '&quot;')}}))">`;
       } else {
         const n = this.bagCount(e.t);
         s.classList.toggle('empty', !n);

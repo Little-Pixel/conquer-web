@@ -23,8 +23,8 @@ const WEAPON_EXP = [0, 1200, 68000, 250000, 640000, 1600000, 4000000, 10000000, 
   213750000, 320625000, 480937500, 721406250, 1082109375, 1623164063, 2100000000, 0];
 const WEAPON_NAMES = { 0: 'Mains nues', 410: 'Lame', 420: 'Épée', 421: 'Épée large', 430: 'Crochet', 440: 'Fouet', 450: 'Hache', 460: 'Marteau',
   480: 'Massue', 481: 'Sceptre', 490: 'Dague', 500: 'Arc', 510: 'Glaive', 530: 'Hache d\'armes', 540: 'Grand marteau', 560: 'Lance', 561: 'Baguette',
-  562: 'Bâton', 580: 'Hallebarde', 601: 'Katana', 900: 'Bouclier' };
-const WEAPON_1H = new Set([410, 420, 421, 430, 440, 450, 460, 480, 481, 490, 601]);
+  562: 'Bâton', 580: 'Hallebarde', 601: 'Katana', 610: 'Chapelet', 611: 'Rapière', 612: 'Pistolet', 900: 'Bouclier' };
+const WEAPON_1H = new Set([410, 420, 421, 430, 440, 450, 460, 480, 481, 490, 601, 610, 611, 612]);
 const WEAPON_2H = new Set([500, 510, 530, 540, 560, 561, 562, 580]);
 
 const CSS = `
