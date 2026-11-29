@@ -169,7 +169,7 @@ export class Touch {
     const { state } = this.api, h = state.hero;
     let best = null;
     for (const a of state.entities.values()) {
-      if (a.kind !== 'monster' || a.dead || /guard|patrol/i.test(a.name ?? '')) continue;
+      if (a.kind !== 'monster' || a.dead || a.pet || /guard|patrol/i.test(a.name ?? '')) continue;
       const d = Math.max(Math.abs(a.cell[0] - h.cell[0]), Math.abs(a.cell[1] - h.cell[1]));
       if (d <= 14 && (!best || d < best.d)) best = { a, d };
     }

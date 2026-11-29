@@ -10,7 +10,7 @@ import { Effects } from './effects.js';
 import { AutoHunt } from './autohunt.js';
 import { Touch } from './touch.js';
 import { Social } from './social.js';
-import { Guild } from './guild.js';
+import { Guild, rankName } from './guild.js';
 import { Guide } from './guide.js';
 import { Quiz } from './quiz.js';
 import { Buffs, parsePeerage, nobleTitle, flowerTitle } from './buffs.js';
@@ -179,6 +179,8 @@ async function placeTerrainNpc(a, p) {
   a.ready = true; a.height = 110;
 }
 
+const PET_NAMES = /^(Iron|Copper|Silver|Gold)Escort$|^(Ghost|Fast|Swift|Magic)Bat(Boss)?$|^EvilBat[A-D]$|^FireRat[A-D]$|^Skeleton[A-D]$/;
+
 async function spawn(p, kind) {
   let a = state.entities.get(p.id);
   if (a) {                                     // already known: resync position
@@ -197,10 +199,12 @@ async function spawn(p, kind) {
   }
   a = new Actor(state.catalogs, {
     id: p.id, kind, name: p.name, x: p.x, y: p.y, direction: p.direction ?? 0,
-    labelColor: kind === 'monster' ? '#ffd27a' : kind === 'npc' ? '#9fe3ff' : '#ffffff',
+    labelColor: kind === 'monster' ? (PET_NAMES.test(p.name ?? '') ? '#9fe39f' : '#ffd27a') : kind === 'npc' ? '#9fe3ff' : '#ffffff',
   });
   a.npcType = p.npcType;
   a.lookface = p.lookface;
+  // Familiers invoqués (SummonGuard, chauves-souris, squelettes… monstres 9000-9028) : ni ciblés ni attaqués au clic.
+  if (kind === 'monster' && PET_NAMES.test(p.name ?? '')) a.pet = true;
   // Poteau de guerre de guilde, portes, cibles d'entraînement : PNJ dynamiques qu'on attaque.
   if (kind === 'npc' && p.maxLife && [10, 21, 22, 23, 26].includes(p.npcType)) { a.attackable = true; a.setHp(p.life, p.maxLife); }
   if (kind === 'player') { a.synRank = p.synRank; guild().tag(a, p.synId); a.setBadge(badgeOf(p)); }
@@ -811,6 +815,7 @@ async function enterWorld(mapId, x, y, direction) {
         getPreview: () => ({ cat: state.catalogs, look: state.hero?.lookArgs }),
         onOptions: (o) => applyOptions(o),
         getUser: () => state.user,
+        getGuild: () => { const g = state.guild?.mine; return g && { name: state.guild.nameOf(g.id), rank: rankName(g.rank) }; },
       });
       state.classic = new ClassicBar({
         ui, data: state.data, chat, onChar: (tab) => state.windows.toggleChar(tab),
@@ -946,7 +951,8 @@ canvas.addEventListener('contextmenu', (e) => {
   const hero = state.hero, skill = state.ui?.activeSkill;
   if (!hero || hero.dead) return;
   const cell = cellAt(e.clientX, e.clientY);
-  const ent = pickScreen(e.clientX, e.clientY) ?? pickEntity(cell);
+  let ent = pickScreen(e.clientX, e.clientY) ?? pickEntity(cell);
+  if (ent?.pet) ent = null;   // familier : un clic dessus ne l'attaque pas
   // Sans compétence active, le clic droit agit comme le clic gauche sur une cible (attaquer / parler).
   if (!skill) { if (ent?.kind === 'monster' || ent?.attackable) attack(ent); else if (ent?.kind === 'npc') talkTo(ent); return; }
   castSkill(skill, ent && ent.kind !== 'npc' ? ent : null, cell);
@@ -966,7 +972,7 @@ canvas.addEventListener('mousedown', (e) => {
   const near = (g, r) => Math.abs(g.x - target[0]) <= r && Math.abs(g.y - target[1]) <= r;
   const loot = [...state.ground.values()].find((g) => near(g, 0)) ?? (!ent && [...state.ground.values()].find((g) => near(g, 1)));
   if (loot) { pickUp(loot); return; }
-  if (ent?.kind === 'monster') { attack(ent); return; }
+  if (ent?.kind === 'monster' && !ent.pet) { attack(ent); return; }
   if (ent?.kind === 'npc' && ent.attackable) { attack(ent); return; }
   if (ent?.kind === 'npc') { talkTo(ent); return; }
   if (ent?.kind === 'player' && ent !== hero && !hero.ghost) { social().playerMenu(ent, e.clientX, e.clientY); return; }

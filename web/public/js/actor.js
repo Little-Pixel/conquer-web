@@ -214,8 +214,14 @@ export class Actor {
 
   async setMonsterLook(lookface) {
     this.look = lookface;
-    const id = lookface * 1e6;
-    const model = await cached(`/c3/obj/${id}.json`);
+    let id = lookface * 1e6, model;
+    try { model = await cached(`/c3/obj/${id}.json`); }
+    catch (e) {
+      // Apparences absentes du client 5187 (gardes d'escorte invoqués, chef chauve-souris…) : modèle le plus proche.
+      const alt = { 910: 900, 920: 900, 548: 148 }[lookface];
+      if (!alt) throw e;
+      id = alt * 1e6; model = await cached(`/c3/obj/${id}.json`);
+    }
     this.setParts(model.meshes.map((m, i) => new Part(m, id, null, i)));
     this.motionFor = (action) => [id + action, id + ACT.idle];
     this.intervalFor = (action) => [999999000 + action];

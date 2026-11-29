@@ -64,3 +64,23 @@ REPLACE INTO cq_task (id, id_next, id_nextfail, itemname1, itemname2, money, pro
 REPLACE INTO cq_action (id, id_next, id_nextfail, type, data, param) VALUES
  (9900200, 0, 0, 1010, 2005, 'Trade this ticket with MasterLi in the Market (319,232) for a Super weapon of your choice.');
 UPDATE cq_itemtype SET id_action = 9900200 WHERE id IN (723788, 723789) AND id_action = 0;
+
+-- 2e renaissance : le RebirthMaster (Marché 293,220), cité par l'Exemption Token, n'existait pas.
+-- Menu d'origine (6046000) repris sans « Reincarnation » (texte manquant dans cette base).
+REPLACE INTO cq_action (id, id_next, id_nextfail, type, data, param) VALUES
+ (9900300, 9900301, 0, 101, 0, 'I~devote~all~my~life~to~the~research~of~eternity.~And~finally~I~know~the~secret~of~rebirth!~Well,~anything~I~can~help~you~with?'),
+ (9900301, 9900302, 0, 102, 0, '1st~Rebirth. 300500'),
+ (9900302, 9900303, 0, 102, 0, '2nd~Rebirth. 5031000'),
+ (9900303, 9900304, 0, 102, 0, 'Reallot~my~Attribute~Points. 743000'),
+ (9900304, 610067, 0, 102, 0, 'Just~passing~by. 0');
+DROP TEMPORARY TABLE IF EXISTS tmp_task;
+CREATE TEMPORARY TABLE tmp_task AS SELECT * FROM cq_task WHERE id = 6046000;
+UPDATE tmp_task SET id = 9900300, id_next = 9900300;
+INSERT IGNORE INTO cq_task SELECT * FROM tmp_task;
+DROP TEMPORARY TABLE tmp_task;
+DROP TEMPORARY TABLE IF EXISTS tmp_npc;
+CREATE TEMPORARY TABLE tmp_npc AS SELECT * FROM cq_npc WHERE id = 300500;
+UPDATE tmp_npc SET id = 300501, name = 'RebirthMaster', cellx = 293, celly = 220, lookface = 8450, task0 = 9900300;
+INSERT IGNORE INTO cq_npc SELECT * FROM tmp_npc;
+DROP TEMPORARY TABLE tmp_npc;
+UPDATE cq_action SET param = 'Congratulations!~You~can~find~RebirthMaster~(Market~293,220)~to~help~you~get~2nd~reborn~now.' WHERE id = 7403217;

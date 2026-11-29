@@ -401,6 +401,10 @@ export function parse(buf) {
 
 export const PROFESSIONS = { 10: 'Trojan', 20: 'Warrior', 40: 'Archer', 50: 'Ninja', 100: 'Taoist' };
 export function professionName(id) {
-  if (id >= 100 && id < 150) return 'Taoist';
+  if (id >= 130 && id < 140) return 'Water Taoist';
+  if (id >= 140 && id < 150) return 'Fire Taoist';
+  if (id >= 100 && id < 130) return 'Taoist';
   return PROFESSIONS[Math.floor(id / 10) * 10] ?? `Classe ${id}`;
 }
+/** Classe + étoiles de renaissance (1 ou 2). */
+export const classLabel = (u) => `${u.className ?? ''}${u.reborn ? ` ${'★'.repeat(u.reborn)}` : ''}`;

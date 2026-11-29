@@ -103,3 +103,182 @@ patch("States/Character.cs", [
 ])
 
 print("patch_server : OK")
+
+# --- Sorts de renaissance ---------------------------------------------------------------
+# Callpet (SummonGuard et invocations de classe) et Declife (CruelShade) n'étaient pas gérés par Comet.
+patch("States/Magics/MagicProcessing.cs", [
+    ("                    case MagicSort.Riding:\n                        result = await ProcessRidingAsync(magic);\n                        break;\n",
+     "                    case MagicSort.Riding:\n                        result = await ProcessRidingAsync(magic);\n                        break;\n"
+     "                    case MagicSort.Callpet:\n                        result = await ProcessCallPetAsync(magic);\n                        break;\n"
+     "                    case MagicSort.Declife:\n                        result = await ProcessDecLifeAsync(magic);\n                        break;\n"),
+    ("                if (magic.Sort == MagicSort.Declife)\n                {",
+     "                if (magic.Sort == MagicSort.Declife && m_pOwner is Monster)\n                {"),
+    ("        private async Task<bool> ProcessAttackAsync(Magic magic)\n",
+     """        // Invocation : un seul familier par joueur ; il suit son maître et attaque les monstres proches.
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<uint, Monster> s_pets = new System.Collections.Concurrent.ConcurrentDictionary<uint, Monster>();
+        public const int PET_LIFETIME_SECS = 1800;
+
+        private async Task<bool> ProcessCallPetAsync(Magic magic)
+        {
+            if (!(m_pOwner is Character user) || user.Map == null)
+                return false;
+
+            var type = Kernel.RoleManager.GetMonstertype((uint) magic.Power);
+            if (type == null)
+            {
+                await Log.WriteLogAsync(LogLevel.Warning, $"Callpet: monstertype {magic.Power} introuvable (magie {magic.Type})");
+                return false;
+            }
+
+            if (s_pets.TryRemove(user.Identity, out var old) && old.Map != null)
+            {
+                old.PetOwner = null;
+                await old.LeaveMapAsync();
+            }
+
+            int x = user.MapX, y = user.MapY;
+            for (int i = 0; i < 8; i++)
+            {
+                int nx = user.MapX + GameMap.WalkXCoords[i], ny = user.MapY + GameMap.WalkYCoords[i];
+                if (user.Map.IsStandEnable(nx, ny)) { x = nx; y = ny; break; }
+            }
+
+            var gen = new Comet.Game.World.Generator(user.MapIdentity, type.Id, (ushort) Math.Max(0, x - 1), (ushort) Math.Max(0, y - 1), 3, 3);
+            var pet = new Monster(type, (uint) Comet.Game.World.IdentityGenerator.Monster.GetNextIdentity, gen);
+            if (!await pet.InitializeAsync(user.MapIdentity, (ushort) x, (ushort) y))
+            {
+                Comet.Game.World.IdentityGenerator.Monster.ReturnIdentity(pet.Identity);
+                return false;
+            }
+
+            pet.PetOwner = user;
+            pet.UsePetAttack();
+            pet.PetLife.Startup(PET_LIFETIME_SECS);
+            gen.Add(pet);
+            s_pets[user.Identity] = pet;
+
+            MsgMagicEffect msg = new MsgMagicEffect
+            {
+                AttackerIdentity = user.Identity,
+                MapX = user.MapX,
+                MapY = user.MapY,
+                MagicIdentity = (ushort) magic.Type,
+                MagicLevel = magic.Level
+            };
+            msg.Append(user.Identity, 0, false);
+            await user.BroadcastRoomMsgAsync(msg, true);
+            await pet.EnterMapAsync();
+
+            await AwardExpAsync(0, 0, AWARDEXP_BY_TIMES, magic);
+            return true;
+        }
+
+        // CruelShade : retire un pourcentage de la vie actuelle de la cible (power 30010 = 10 %).
+        private async Task<bool> ProcessDecLifeAsync(Magic magic)
+        {
+            Role target = m_pOwner.Map.QueryRole(m_idTarget);
+            if (target == null || !target.IsAlive || target is Character == false && target is Monster == false)
+                return false;
+            if (target.MapIdentity != m_pOwner.MapIdentity || m_pOwner.GetDistance(target) > magic.Distance + target.SizeAddition)
+                return false;
+            if (!target.IsAttackable(m_pOwner) || m_pOwner.IsImmunity(target))
+                return false;
+
+            int percent = magic.Power > 30000 ? magic.Power - 30000 : magic.Power;
+            int power = (int) Math.Max(1, target.Life * Math.Min(100, percent) / 100);
+
+            MsgMagicEffect msg = new MsgMagicEffect
+            {
+                AttackerIdentity = m_pOwner.Identity,
+                MapX = m_pOwner.MapX,
+                MapY = m_pOwner.MapY,
+                MagicIdentity = (ushort) magic.Type,
+                MagicLevel = magic.Level
+            };
+            msg.Append(target.Identity, power, true);
+            await m_pOwner.BroadcastRoomMsgAsync(msg, true);
+
+            Character user = m_pOwner as Character;
+            long battleExp = 0;
+            int lifeLost = (int) Math.Max(0, Math.Min(target.Life, power));
+            await target.BeAttackAsync(HitByMagic(magic), m_pOwner, power, true);
+            if (user != null && target is Monster monster)
+                battleExp += user.AdjustExperience(monster, lifeLost, false);
+
+            await AwardExpAsync(0, battleExp, AWARDEXP_BY_TIMES, magic);
+            if (!target.IsAlive)
+                await m_pOwner.KillAsync(target, GetDieMode());
+            return true;
+        }
+
+        private async Task<bool> ProcessAttackAsync(Magic magic)
+"""),
+])
+
+patch("States/Monster.cs", [
+    ("        private List<DbMonsterMagic> m_monsterMagics = new List<DbMonsterMagic>();\n",
+     "        private List<DbMonsterMagic> m_monsterMagics = new List<DbMonsterMagic>();\n\n"
+     "        public Character PetOwner { get; set; }\n"
+     "        public readonly TimeOut PetLife = new TimeOut();\n"
+     "        /// <summary>Familier : attaque physique (la magie par défaut des escortes est un Thunder de niveau 0).</summary>\n"
+     "        public void UsePetAttack() { m_idUseMagic = 0; }\n"),
+    ("            if (m_idUseMagic == 0 && m_dbMonster.MagicType != 0 &&\n",
+     "            if (m_idUseMagic == 0 && m_dbMonster.MagicType != 0 && PetOwner == null &&\n"),
+    ("            switch (m_stage)\n            {\n                case AiStage.Escape:",
+     "            if (PetOwner != null && !await PetTickAsync())\n                return;\n\n"
+     "            switch (m_stage)\n            {\n                case AiStage.Escape:"),
+    ("            if (IsGuard() || IsPkKiller() || IsEvilKiller())\n            {\n                if (m_nextDir == FacingDirection.Invalid && m_generator.GetWidth() > 1",
+     "            if (PetOwner != null)\n                return;\n\n"
+     "            if (IsGuard() || IsPkKiller() || IsEvilKiller())\n            {\n                if (m_nextDir == FacingDirection.Invalid && m_generator.GetWidth() > 1"),
+    ("            if (!IsAlive)\n                return false;\n\n            return base.IsAttackable(attacker);",
+     "            if (!IsAlive)\n                return false;\n\n"
+     "            if (PetOwner != null && attacker != null && (attacker.Identity == PetOwner.Identity || attacker is Monster m && m.PetOwner != null))\n                return false;\n\n"
+     "            return base.IsAttackable(attacker);"),
+    ("        #region Socket\n\n        public override async Task BroadcastRoomMsgAsync",
+     """        #region Familier (invocation)
+
+        private async Task<bool> PetTickAsync()
+        {
+            if (!IsAlive)
+                return true;
+
+            Character owner = PetOwner;
+            if (owner.Map == null || owner.MapIdentity != MapIdentity || !owner.IsAlive
+                || Kernel.RoleManager.GetUser(owner.Identity) == null
+                || (PetLife.IsActive() && PetLife.IsTimeOut()))
+            {
+                PetOwner = null;
+                QueueAction(LeaveMapAsync);
+                return false;
+            }
+
+            int dist = GetDistance(owner.MapX, owner.MapY);
+            if (dist > 14)
+            {
+                m_actTarget = m_moveTarget = null;
+                m_stage = AiStage.Idle;
+                await JumpBlockAsync(owner.MapX, owner.MapY, Direction);
+                return false;
+            }
+
+            if (m_stage == AiStage.Idle && (m_actTarget == null || !m_actTarget.IsAlive))
+            {
+                if (await FindNewTargetAsync() && m_actTarget != null)
+                    return true;
+                if (dist > 2 && FindPath(owner.MapX, owner.MapY))
+                    await PathMoveAsync(RoleMoveMode.Walk);
+                return false;
+            }
+
+            return true;
+        }
+
+        #endregion
+
+        #region Socket
+
+        public override async Task BroadcastRoomMsgAsync"""),
+    # Butin d'un monstre tué par un familier : réservé à son maître.
+    ("            Character user = attacker as Character;\n            int dieType",
+     "            Character user = attacker as Character ?? (attacker as Monster)?.PetOwner;\n            int dieType"),
+])

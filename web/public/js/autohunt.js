@@ -150,7 +150,7 @@ export class AutoHunt {
       t = null;
       let best = null;
       for (const a of state.entities.values()) {
-        if (a.kind !== 'monster' || a.dead || (this.skip.get(a.id) ?? 0) > now) continue;
+        if (a.kind !== 'monster' || a.dead || a.pet || (this.skip.get(a.id) ?? 0) > now) continue;
         if (/guard|patrol/i.test(a.name ?? '')) continue;
         const lv = state.data.monsters?.[a.name]?.lv ?? 0;
         if (lv > (u.level ?? 1) + 25) continue;

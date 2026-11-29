@@ -362,7 +362,7 @@ export class ClassicBar {
     if (key === 'status') {
       const need = this.data.levexp[u.level] ?? 0;
       const rows = [
-        ['Nom', u.name], ['Classe', u.className], ['Niveau', u.level],
+        ['Nom', u.name], ['Classe', `${u.className ?? ''}${u.reborn ? ` ${'★'.repeat(u.reborn)}` : ''}`], ['Niveau', u.level],
         ['Expérience', need ? `${((u.exp / need) * 100).toFixed(2)} %` : '—'],
         ['PV', `${u.hp} / ${u.maxHp}`], ['PM', `${u.mp} / ${u.maxMp}`],
         ['Force', u.str ?? '—'], ['Agilité', u.agi ?? '—'], ['Vitalité', u.vit ?? '—'], ['Esprit', u.spi ?? '—'],

@@ -175,10 +175,27 @@ export class Guide {
         where: { map: 1036, x: 319, y: 232 } });
     }
 
-    // 5. Renaissance
-    if (lv >= (prof >= 130 && prof < 140 ? 110 : 120) && !u.reborn) {
-      out.push({ k: 'reborn', title: 'Renaissance', text: '<b>Eternity</b> (Marché, 298, 217) te fait renaître avec une CelestialStone : nouvelle classe possible, bonus de caractéristiques et sorts conservés.',
+    // 5. Renaissance (1re chez Eternity, 2e chez RebirthMaster) et sorts de renaissance (MightyTao).
+    const top = taoist ? prof % 10 === 5 && prof >= 130 : prof % 10 === 5;
+    const need = prof >= 130 && prof < 140 ? 110 : 120;
+    const reborn = u.reborn ?? 0;
+    if (reborn < 2 && lv >= need && !top) {
+      out.push({ k: 'reborn', title: 'Renaissance', text: `Pour renaître il faut d'abord la dernière promotion de ta classe (niveau ${need} déjà atteint) : va voir <b>${master?.[0] ?? 'ton maître de classe'}</b>.`,
+        where: master ? { map: 1004, x: master[1], y: master[2] } : null });
+    } else if (reborn === 0 && lv >= need) {
+      out.push({ k: 'reborn', title: '1re renaissance', text: `<b>Eternity</b> (Marché, 298, 217) te fait renaître contre une <b>CelestialStone</b> (Boutique CPs, ou 7 gemmes normales + 1 CleanWater chez Celestine, Twin City 365, 92). Tu repars au niveau 15 avec des points à répartir librement, tu choisis ta nouvelle classe et gardes certains sorts.${count(721259) ? ' <small>Tu as la CelestialStone.</small>' : ''}`,
         where: { map: 1036, x: 298, y: 217 } });
+    } else if (reborn === 1 && lv >= 120) {
+      const token = count(723701);
+      out.push({ k: 'reborn2', title: '2e renaissance', text: token
+        ? 'Utilise ton <b>Exemption Token</b> (inventaire), puis parle au <b>RebirthMaster</b> (Marché, 293, 220) → « 2nd Rebirth ». Tu y gagnes le sort <b>Bless</b> et une aura.'
+        : 'Achète un <b>Exemption Token</b> à la Boutique CPs, utilise-le, puis parle au <b>RebirthMaster</b> (Marché, 293, 220) → « 2nd Rebirth ». Tu y gagnes le sort <b>Bless</b> et une aura.',
+        where: token ? { map: 1036, x: 293, y: 220 } : null, win: token ? null : 'mall' });
+    }
+    if (reborn >= 1 && lv >= 15 && !ui.skills.has(4000)) {
+      const ore = count(1072031);
+      out.push({ k: 'guard', title: 'Sort de renaissance : SummonGuard', text: `<b>MightyTao</b> (Centre de promotion, 66, 33) enseigne <b>SummonGuard</b> (un garde qui combat à tes côtés) contre un <b>EuxeniteOre</b>${ore ? ' — tu en as un' : ' (minerai des mines)'}. Dès le niveau 40, il enseigne aussi l'invocation propre à ta classe.`,
+        where: { map: 1004, x: 66, y: 33 } });
     }
     return out;
   }

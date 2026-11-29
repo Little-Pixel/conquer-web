@@ -83,8 +83,8 @@ const CSS = `
 `;
 
 export class Windows {
-  constructor({ ui, data, send, P, chat, gm, isAdmin, getPreview, onOptions, getUser }) {
-    Object.assign(this, { ui, data, send, P, chat, gm, isAdmin, getPreview, onOptions, getUser });
+  constructor({ ui, data, send, P, chat, gm, isAdmin, getPreview, onOptions, getUser, getGuild }) {
+    Object.assign(this, { ui, data, send, P, chat, gm, isAdmin, getPreview, onOptions, getUser, getGuild });
     this.tab = 0;
     this.wh = { npc: 0, items: [], money: 0 };
     this.craft = { target: null, mats: [] };
@@ -332,7 +332,8 @@ export class Windows {
       const need = this.data.levexp[u.level] ?? 0, pts = u.points ?? 0;
       const v = (x, y, w, text, r) => `<div class="rv${r ? ' r' : ''}" style="left:${x}px;top:${y}px;width:${w}px">${esc(text ?? '—')}</div>`;
       const plus = (x, y, k) => (pts ? `<button class="rplus" data-k="${k}" style="left:${x}px;top:${y}px" data-tip="+1 (${pts} point${pts > 1 ? 's' : ''} à répartir)">+</button>` : '');
-      const rows = [u.name, u.level, u.className, u.pk ?? 0, u.spouse && u.spouse !== 'None' ? u.spouse : '—', '—', '—', '—'];
+      const g = this.getGuild?.();
+      const rows = [u.name, u.level, this.P.classLabel(u), u.pk ?? 0, u.spouse && u.spouse !== 'None' ? u.spouse : '—', g?.name || '—', g?.rank || '—', '—'];
       let html = rows.map((t, i) => v(72, [10, 33, 56, 79, 102, 125, 148, 171][i], 124, t)).join('');
       if (!this.roleMore) {
         html += v(54, 202, 25, u.str, true) + plus(81, 199, 'str') + v(146, 202, 27, u.agi, true) + plus(175, 199, 'agi')
