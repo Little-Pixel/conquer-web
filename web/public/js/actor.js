@@ -369,7 +369,7 @@ export class Actor {
     for (const [n, inst] of this.statusFx) if (!want.has(n)) { this.group.remove(inst.group); inst.dispose(); this.statusFx.delete(n); }
     for (const n of want) {
       if (this.statusFx.has(n) || !cat.effects[n]) continue;
-      const inst = new EffInstance(cat.effects[n], () => this.stAnchor ?? null, { forever: true });
+      const inst = new EffInstance(cat.effects[n], () => this.stAnchor ?? null, { forever: true, split: true });
       this.statusFx.set(n, inst); this.group.add(inst.group);
     }
   }
@@ -576,7 +576,7 @@ export class Actor {
     if (Actor.simpleFx) return;
     if (this.statusFx?.size) {
       // Effets d'état (bonus de défense, bouclier…) : dessinés derrière le personnage, pas par-dessus.
-      this.stAnchor = [ox, oy, order - 2, this.direction];
+      this.stAnchor = [ox, oy, order, this.direction];
       for (const inst of this.statusFx.values()) inst.update(now);
     }
     if (this.fx?.length) {

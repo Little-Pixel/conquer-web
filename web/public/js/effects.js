@@ -76,7 +76,7 @@ function stepKey(keys, f) {
 }
 
 class EffPiece {
-  constructor(mesh, motion, tex, asb, adb) {
+  constructor(mesh, motion, tex, asb, adb, split = false) {
     this.mesh = mesh;
     this.pos = b64(mesh.pos, Float32Array);
     this.bone = b64(mesh.bone, Int16Array);
@@ -88,10 +88,37 @@ class EffPiece {
     this.uv0 = b64(mesh.uv, Float32Array);
     this.anim = !!(mesh.texKeys || mesh.step);
     geo.setAttribute('uv', new THREE.BufferAttribute(this.anim ? this.uv0.slice() : this.uv0, 2).setUsage(this.anim ? THREE.DynamicDrawUsage : THREE.StaticDrawUsage));
-    geo.setIndex(new THREE.BufferAttribute(b64(mesh.idx, Uint16Array), 1));
+    const idx = b64(mesh.idx, Uint16Array);
     this.object = new THREE.Mesh(geo, effMaterial(tex, asb, adb));
     this.object.frustumCulled = false;
     this.pal = [];
+    if (split) {
+      // Effets d'état autour d'un personnage (bouclier, aura) : chaque triangle est dessiné devant ou derrière
+      // le personnage selon qu'il passe côté caméra ou de l'autre côté (l'anneau tourne « autour » de lui).
+      this.src = idx; this.depth = new Float32Array(mesh.vertices);
+      this.fIdx = new THREE.BufferAttribute(new Uint16Array(idx.length), 1).setUsage(THREE.DynamicDrawUsage);
+      this.bIdx = new THREE.BufferAttribute(new Uint16Array(idx.length), 1).setUsage(THREE.DynamicDrawUsage);
+      geo.setIndex(this.fIdx);
+      const back = new THREE.BufferGeometry();
+      back.setAttribute('position', geo.attributes.position); back.setAttribute('uv', geo.attributes.uv);
+      back.setIndex(this.bIdx);
+      this.backObj = new THREE.Mesh(back, this.object.material);
+      this.backObj.frustumCulled = false;
+    } else geo.setIndex(new THREE.BufferAttribute(idx, 1));
+  }
+
+  /** Répartit les triangles entre l'avant (côté caméra) et l'arrière du personnage. */
+  splitDepth() {
+    const s = this.src, d = this.depth, f = this.fIdx.array, b = this.bIdx.array;
+    let nf = 0, nb = 0;
+    for (let i = 0; i + 2 < s.length; i += 3) {
+      const a = s[i], c = s[i + 1], e = s[i + 2];
+      const t = d[a] + d[c] + d[e] < 0 ? f : b;
+      if (t === f) { f[nf++] = a; f[nf++] = c; f[nf++] = e; } else { b[nb++] = a; b[nb++] = c; b[nb++] = e; }
+    }
+    this.fIdx.needsUpdate = this.bIdx.needsUpdate = true;
+    this.object.geometry.setDrawRange(0, nf);
+    this.backObj.geometry.setDrawRange(0, nb);
   }
 
   /** Clés du maillage (transparence, affichage, image de la planche, défilement) → false si caché à cette image. */
@@ -271,8 +298,9 @@ export class EffInstance {
         const doc = await getJson(`/c3/eff/${eid}.json`);
         doc.meshes.forEach((m, i) => {
           const mo = doc.motions[i] ?? doc.motions[0];
-          const piece = new EffPiece(m, mo ? decodeMotion(mo) : null, tex, asb, adb);
+          const piece = new EffPiece(m, mo ? decodeMotion(mo) : null, tex, asb, adb, !!opts.split);
           this.pieces.push(piece); this.group.add(piece.object);
+          if (piece.backObj) this.group.add(piece.backObj);
         });
         for (const sys of doc.particles ?? []) {
           if (!sys.frames.length) continue;
@@ -318,10 +346,12 @@ export class EffInstance {
     }
     if (over) {
       for (const p of [...this.pieces, ...this.ptcl]) p.object.visible = false;
+      for (const p of this.pieces) if (p.backObj) p.backObj.visible = false;
       return trails;
     }
     for (const p of this.pieces) {
       p.object.visible = this.emit && p.applyKeys(frame);
+      if (p.backObj) p.backObj.visible = p.object.visible;
       if (!p.object.visible) continue;
       const nb = p.motion ? p.motion.bones : 0;
       for (let b = 0; b < nb; b++) {
@@ -344,9 +374,11 @@ export class EffInstance {
         out[v * 3] = ox + rx * 0.75;
         out[v * 3 + 1] = -(oy + sy);
         out[v * 3 + 2] = 0;
+        if (p.depth) p.depth[v] = ry;   // ry < 0 : côté caméra
       }
       p.object.geometry.attributes.position.needsUpdate = true;
       p.object.renderOrder = order;
+      if (p.backObj) { p.splitDepth(); p.object.renderOrder = order + 1; p.backObj.renderOrder = order - 1; }
     }
     for (const p of this.ptcl) {
       p.object.visible = this.emit;
@@ -356,7 +388,10 @@ export class EffInstance {
     return true;
   }
 
-  dispose() { for (const p of [...this.pieces, ...this.ptcl, ...this.shapes]) { p.object.geometry.dispose(); p.object.material.dispose(); } }
+  dispose() {
+    for (const p of [...this.pieces, ...this.ptcl, ...this.shapes]) { p.object.geometry.dispose(); p.object.material.dispose(); }
+    for (const p of this.pieces) p.backObj?.geometry.dispose();
+  }
 }
 
 // Flèche d'arc (modèle 1050000 du client, MagicEffectArrow) : vole de l'archer vers la cible, orientée à l'écran.
