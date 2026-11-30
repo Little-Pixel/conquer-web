@@ -566,3 +566,8 @@ patch("States/Character.cs", [
     ("        private static readonly (ushort Type, int Level)[] s_monkMagics = { (10381, 1), (10490, 5), (10415, 15), (10405, 90) };\n",
      "        private static readonly (ushort Type, int Level)[] s_monkMagics = { (10381, 1), (10490, 5), (10415, 15), (10390, 15), (10395, 20), (10410, 20), (10400, 40), (10425, 70), (10405, 90), (10430, 100) };\n"),
 ])
+# Oblivion : décompte des monstres tués (ClassSkills.OnKillAsync).
+patch("States/Character.cs", [
+    ("        public override async Task KillAsync(Role target, uint dieWay)\n        {\n",
+     "        public override async Task KillAsync(Role target, uint dieWay)\n        {\n            if (target is Monster)\n                await Magics.ClassSkills.OnKillAsync(this);\n"),
+])

@@ -5,9 +5,10 @@
 //  - Eagle Eye (11030) sur une cible marquée : plus de temps de recharge ;
 //  - Adrenaline Rush (passif, 11130) : 25 % de chances, quand on est touché, de recharger Eagle Eye ;
 //  - Windstorm (passif, 11140, rapière) et Triple Attack (passif, 10490, chapelet) : coups en série
-//    (dégâts doublés ou triplés), moins souvent contre les joueurs ;
-//  - Moine : Oblivion (XP, 30 s de dégâts doublés contre les monstres), Tyrant Aura (+3 à +15 % de dégâts) et
-//    Fend Aura (-3 à -15 % de dégâts subis) pour le moine et son équipe à 30 pas, une aura à la fois.
+//    (dégâts doublés / ×1,5), moins souvent contre les joueurs ;
+//  - Moine, d'après Albetros (5517) : Oblivion (XP, 30 s ou 30 KO, dégâts doublés contre les monstres, puis bonus
+//    d'expérience de min(30, KO) unités de boule d'expérience), Tyrant Aura (+2 à +10 % de chances de coup critique ×1,5)
+//    et Fend Aura (+2 à +10 % d'immunité aux critiques) pour le moine et son équipe à 30 pas.
 
 using System;
 using System.Collections.Concurrent;
@@ -43,7 +44,34 @@ namespace Comet.Game.States.Magics
             return true;
         }
 
-        public static void StartOblivion(Role monk) => s_oblivion[monk.Identity] = DateTime.Now.AddSeconds(30);
+        private static readonly ConcurrentDictionary<uint, int> s_oblivionKo = new ConcurrentDictionary<uint, int>();
+
+        public static void StartOblivion(Role monk)
+        {
+            s_oblivion[monk.Identity] = DateTime.Now.AddSeconds(30);
+            s_oblivionKo[monk.Identity] = 0;
+        }
+
+        /// <summary>Monstre tué : compte les KO d'Oblivion (fin à 30 KO ou au bout de 30 s, avec le bonus d'expérience).</summary>
+        public static async Task OnKillAsync(Character user)
+        {
+            if (!s_oblivion.TryGetValue(user.Identity, out var until))
+                return;
+            int ko = s_oblivionKo.AddOrUpdate(user.Identity, 1, (_, v) => v + 1);
+            if (ko >= 30 || until <= DateTime.Now)
+                await EndOblivionAsync(user);
+        }
+
+        private static async Task EndOblivionAsync(Character user)
+        {
+            s_oblivion.TryRemove(user.Identity, out _);
+            if (s_oblivionKo.TryRemove(user.Identity, out int ko) && ko > 0)
+            {
+                long exp = user.CalculateExpBall(Math.Min(30, ko));
+                await user.AwardExperienceAsync(exp, true);
+                await user.SendAsync($"Oblivion : {ko} KO, +{exp} points d'expérience.");
+            }
+        }
 
         /// <summary>Somme des auras d'un type qui profitent à <paramref name="role"/> (moine lui-même ou son équipe, 30 pas).</summary>
         private static int AuraPower(Role role, ushort type)
@@ -80,13 +108,20 @@ namespace Comet.Game.States.Magics
         {
             if (damage <= 0)
                 return damage;
-            int tyrant = AuraPower(attacker, TYRANT_AURA), fend = AuraPower(target, FEND_AURA);
-            if (tyrant > 0)
-                damage = damage * (100 + tyrant * 3 / 2) / 100;
-            if (fend > 0)
-                damage = Math.Max(1, damage * (100 - fend * 3 / 2) / 100);
-            if (target is Monster && s_oblivion.TryGetValue(attacker.Identity, out var until) && until > DateTime.Now)
-                damage *= 2;
+            // Auras : chance de coup critique (×1,5) diminuée par l'immunité de la cible.
+            int crit = AuraPower(attacker, TYRANT_AURA) - AuraPower(target, FEND_AURA);
+            if (crit > 0 && await Kernel.ChanceCalcAsync(crit, 100))
+                damage = damage * 3 / 2;
+            if (s_oblivion.TryGetValue(attacker.Identity, out var until))
+            {
+                if (until > DateTime.Now)
+                {
+                    if (target is Monster)
+                        damage *= 2;
+                }
+                else if (attacker is Character monk)
+                    await EndOblivionAsync(monk);
+            }
             if (magic != BattleSystem.MagicType.None || attacker is not Character user)
                 return damage;
             bool vsPlayer = target is Character;
@@ -98,8 +133,9 @@ namespace Comet.Game.States.Magics
             }
             else if (user.ProfessionSort == 6 && SubType(user, Item.ItemPosition.RightHand) == 610 && (combo = user.MagicData[TRIPLE_ATTACK]) != null)
             {
+                // Albetros : 3 coups d'un tiers chacun ; on garde un léger bonus pour que le passif serve.
                 if (vsPlayer ? await Kernel.ChanceCalcAsync(1, 3) : await Kernel.ChanceCalcAsync(40 + combo.Level * 4, 100))
-                    return damage * 3;
+                    return damage * 3 / 2;
             }
             return damage;
         }
