@@ -72,6 +72,11 @@ const CSS = `
   background: linear-gradient(#3f8a3a, #1f4f1c); border: 1px solid #c9a94a; color: #fff; border-radius: 3px; cursor: pointer; }
 .csec { color: #9fd8f5; margin: 8px 0 3px; font-weight: bold; }
 #inv-equip { position: absolute; inset: 0; }
+#inv-eqx { position: absolute; left: 258px; top: 64px; width: 56px; height: 158px; display: none; background: linear-gradient(#1d4152, #10283a);
+  border: 2px solid #b8933f; border-left: 0; border-radius: 0 6px 6px 0; box-shadow: 2px 2px 6px rgba(0,0,0,.5); }
+#inv-eqx .slot { position: absolute; left: 7px; width: 40px; height: 40px; border: 0; background-size: 40px 40px; box-sizing: border-box; }
+#inv-eqx .slot img { width: 36px; height: 36px; margin: 2px; max-width: none; max-height: none; }
+#inv-eqx .slot span { display: none; }
 #inv-equip .slot { position: absolute; background: none; border: 0; box-sizing: border-box; }
 #inv-equip .slot.bare { border: 1px solid rgba(120,170,200,.35); background: rgba(8,24,34,.35); }
 #inv-equip .slot img { width: 36px; height: 36px; max-width: none; max-height: none; }
@@ -520,6 +525,10 @@ export class Windows {
     this.$('cw-bphit').title = `Puissance de combat : ${bp}\nNiveau, renaissances, noblesse et équipement (qualité, +, trous, gemmes)`;
     body.className = `body t${this.tab}`;
     if (this.tab !== 1) this.preview?.stop();
+    // Volet d'équipement étendu (client récent) : éventail, tour, monture, à droite de la fiche, onglet équipement seulement.
+    let ext = this.$('inv-eqx');
+    if (!ext) { ext = Object.assign(document.createElement('div'), { id: 'inv-eqx' }); this.$('cw-char').append(ext); }
+    ext.style.display = this.tab === 1 ? 'block' : 'none';
     if (this.tab === 0) {
       // Panneau « Role » d'origine (DialogQuery_Role) : valeurs aux emplacements de GUI.ini (dialogue 132).
       const need = this.data.levexp[u.level] ?? 0, pts = u.points ?? 0;

@@ -158,3 +158,4 @@ CREATE PROCEDURE QueryFlowerRanking(IN ftype INT, IN lim INT, IN fromrow INT)
                CASE ftype WHEN 0 THEN flower_r WHEN 1 THEN flower_w WHEN 2 THEN flower_lily ELSE flower_tulip END AS v
         FROM cq_user WHERE lookface % 10000 DIV 1000 = 2) u
   WHERE v > 0 ORDER BY v DESC, id LIMIT fromrow, lim;
+

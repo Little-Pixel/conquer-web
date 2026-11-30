@@ -7,11 +7,12 @@ const WEAPON_NAMES = { 410: 'Lame', 420: 'Épée', 421: 'Épée large', 430: 'Cr
   580: 'Hallebarde', 601: 'Katana', 610: 'Chapelet', 611: 'Rapière', 612: 'Pistolet', 900: 'Bouclier' };
 const TYPE_NAMES = { 111: 'Casque', 112: 'Casque', 113: 'Chapeau', 114: 'Casque', 117: 'Boucles d\'oreilles', 118: 'Couronne', 120: 'Collier', 121: 'Sac',
   130: 'Armure', 131: 'Armure', 133: 'Manteau', 134: 'Robe', 135: 'Armure', 136: 'Froc', 139: 'Manteau', 143: 'Bandeau', 144: 'Chapeau', 145: 'Capuche', 150: 'Anneau', 151: 'Anneau lourd', 152: 'Bracelet', 160: 'Bottes',
-  1050: 'Flèches' };
+  201: 'Éventail', 202: 'Tour', 203: 'Cravache', 300: 'Monture', 1050: 'Flèches' };
 const GEMS = { 0: ['Phénix', 'Attaque magique', ['+5 %', '+10 %', '+15 %']], 1: ['Dragon', 'Attaque', ['+5 %', '+10 %', '+15 %']],
   2: ['Furie', 'Précision', ['+5 %', '+10 %', '+15 %']], 3: ['Arc-en-ciel', 'Expérience', ['+10 %', '+15 %', '+25 %']],
   4: ['Kylin', 'Usure', ['-50 %', '-100 %', '-200 %']], 5: ['Violette', 'Maîtrise d\'arme', ['+30 %', '+50 %', '+100 %']],
-  6: ['Lune', 'Expérience des compétences', ['+15 %', '+30 %', '+50 %']], 7: ['Tortue', 'Dégâts subis', ['-2 %', '-4 %', '-6 %']] };
+  6: ['Lune', 'Expérience des compétences', ['+15 %', '+30 %', '+50 %']], 7: ['Tortue', 'Dégâts subis', ['-2 %', '-4 %', '-6 %']],
+  10: ['Tonnerre', 'Attaque', ['+100', '+300', '+500']], 12: ['Gloire', 'Défense', ['+100', '+300', '+500']] };
 const PROF = { 1: 'Trojan', 2: 'Warrior', 4: 'Archer', 5: 'Ninja', 6: 'Monk', 7: 'Pirate', 10: 'Taoist', 13: 'Water Taoist', 14: 'Fire Taoist', 19: 'Taoist' };
 const isEquip = (t) => { const g = Math.floor(t / 100000); return (g >= 1 && g <= 6 && Math.floor(t / 1000) !== 1050) || Math.floor(t / 1000) === 900; };
 const typeName = (t) => { const s = Math.floor(t / 1000); return WEAPON_NAMES[s] ?? TYPE_NAMES[s] ?? TYPE_NAMES[Math.floor(t / 10000) * 10] ?? 'Équipement'; };
@@ -34,19 +35,25 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 
 // Emplacements du panneau d'équipement d'origine (GUI.ini, dialogue 135) : x, y, taille, sans cadre dessiné.
 const EQUIP_POS = { 1: [153, 14, 40], 2: [153, 67, 40], 6: [153, 116, 40], 4: [129, 170, 65], 3: [129, 245, 65],
-  5: [55, 253, 65, 1], 9: [7, 164, 40], 7: [7, 217, 40], 8: [7, 269, 40], 12: [7, 111, 40] };
-export const SLOT_NAMES = { 1: 'Casque', 2: 'Collier', 3: 'Armure', 4: 'Main droite', 5: 'Main gauche', 6: 'Anneau', 8: 'Bottes', 9: 'Costume', 12: 'Monture' };
+  5: [55, 253, 65, 1], 9: [7, 164, 40], 7: [7, 217, 40], 8: [7, 269, 40], 18: [7, 111, 40, 0, 'eq_crop'] };
+// Volet étendu (client récent) : éventail, tour, monture.
+const EQUIP_EXT = { 10: [8, 'eq_fan'], 11: [58, 'eq_tower'], 12: [108, 'eq_steed'] };
+export const SLOT_NAMES = { 1: 'Casque', 2: 'Collier', 3: 'Armure', 4: 'Main droite', 5: 'Main gauche', 6: 'Anneau', 8: 'Bottes', 9: 'Costume',
+  10: 'Éventail', 11: 'Tour', 12: 'Monture', 18: 'Cravache' };
 
 /** Equipment slot for an item type (0 = consumable / not equippable). */
 export function slotFor(type) {
   const t = Math.floor(type / 1000);
-  if ((t >= 111 && t <= 118) || t === 123 || t === 141 || t === 142 || t === 143) return 1;
+  if ((t >= 111 && t <= 118) || t === 123 || (t >= 141 && t <= 145)) return 1;
   if (t === 120 || t === 121) return 2;
   if (t >= 130 && t <= 139) return 3;
   if (t === 150 || t === 151 || t === 152) return 6;
   if (t === 160) return 8;
   if (t >= 181 && t <= 194) return 9;
   if (t === 300) return 12;                                   // Steed (emplacement monture)
+  if (t === 201) return 10;                                   // éventail (talisman d'attaque)
+  if (t === 202) return 11;                                   // tour (talisman de défense)
+  if (t === 203) return 18;                                   // cravache
   if (t === 900 || t === 1050) return 5;                     // shields, arrows
   if ((t >= 400 && t <= 699) || t === 500 || t === 601) return 4;
   return 0;
@@ -243,20 +250,27 @@ export class UI {
     const eq = $('inv-equip');
     if (!eq) return;
     eq.innerHTML = '';
+    const ext = $('inv-eqx');
+    if (ext) ext.innerHTML = '';
     for (const [pos, name] of Object.entries({ ...SLOT_NAMES, 7: 'Gourde' })) {
       const it = this.equipped(Number(pos));
-      const at = EQUIP_POS[pos];
-      if (Number(pos) === 7 && !it) continue;
+      const x = EQUIP_EXT[pos], at = EQUIP_POS[pos];
+      if ((Number(pos) === 7 && !it) || (x && !ext)) continue;
       const cell = document.createElement('div');
-      cell.className = 'slot eq' + (at[2] > 40 ? ' big' : '') + (at[3] ? ' bare' : '');
-      cell.style.cssText = `left:${at[0]}px;top:${at[1]}px;width:${at[2]}px;height:${at[2]}px`;
+      if (x) {
+        cell.className = 'slot eq';
+        cell.style.cssText = `top:${x[0]}px;` + (it ? '' : `background-image:url(/ui/x/${x[1]}.webp)`);
+      } else {
+        cell.className = 'slot eq' + (at[2] > 40 ? ' big' : '') + (at[3] ? ' bare' : '');
+        cell.style.cssText = `left:${at[0]}px;top:${at[1]}px;width:${at[2]}px;height:${at[2]}px` + (at[4] && !it ? `;background:url(/ui/x/${at[4]}.webp) center/40px no-repeat` : '');
+      }
       cell.innerHTML = it ? `<img src="/icon/${it.itemtype}.webp" alt="">` : `<span>${name}</span>`;
       cell.title = it ? this.tooltip(it) + '\n\nClic : retirer' : name;
       if (it) {
         cell.onclick = cell.oncontextmenu = (e) => { e.preventDefault(); this.onUnequip(it, Number(pos)); };
         cell.onmousedown = (e) => this.startDrag(e, it, 'equip', Number(pos));
       }
-      eq.appendChild(cell);
+      (x ? ext : eq).appendChild(cell);
     }
   }
 
@@ -290,7 +304,7 @@ export class UI {
       if (from === 'equip') { if (el.closest('#inventory')) this.onUnequip(it, pos); return; }
       const hs = el.closest('#cbar .cslot');
       if (hs) return this.onHotDrop?.(Number(hs.dataset.i), it);
-      if (el.closest('#inv-equip')) return this.onUse(it, slotFor(it.itemtype));
+      if (el.closest('#inv-equip, #inv-eqx')) return this.onUse(it, slotFor(it.itemtype));
       if (el.closest('#cw-wh, #cw-craft, #cw-imp')) return this.itemHook?.(it, false);
       if (el.closest('#shop') && this.shopNpc) return this.onSell(this.shopNpc, it);
       if (el.id === 'game') return this.onDrop?.(it);

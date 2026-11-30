@@ -495,13 +495,17 @@ def main():
         # Objets des classes du client récent : ses icônes d'abord (le 5187 a parfois un fichier homonyme sans rapport).
         if client.overlay and key // 1000 in sum(OVERLAY_ITEMS.values(), ()):
             client = client.overlay
-        # D'abord la table officielle ani/ItemMinIcon.Ani ([Item<type>] → Frame0), puis les variantes de couleur.
-        ani = client.read('ani/ItemMinIcon.Ani') or b''
-        i = ani.find(f'[Item{key}]'.encode())
-        if i >= 0:
-            m = re.search(rb'Frame0=([^\r\n]+)', ani[i:i + 400])
-            if m:
-                data = client.read(m.group(1).decode('latin1').strip().replace('\\', '/'))
+        # D'abord la table officielle ani/ItemMinIcon.Ani ([Item<type>] → Frame0), puis les variantes de couleur ;
+        # objets absents du 5187 (cravache…) : la table du client récent.
+        for src in (client, getattr(client, 'overlay', None)):
+            ani = (src.read('ani/ItemMinIcon.Ani') or b'') if src else b''
+            i = ani.find(f'[Item{key}]'.encode())
+            if i >= 0:
+                m = re.search(rb'Frame0=([^\r\n]+)', ani[i:i + 400])
+                if m:
+                    data = src.read(m.group(1).decode('latin1').strip().replace('\\', '/'))
+            if data:
+                break
         base, level = key // 1000 * 1000, (key // 10) % 10
         color = (key // 100) % 10 or 3
         cands = (key, key // 10 * 10, base + color * 100 + level * 10, base + 300 + level * 10, base + 300, base)

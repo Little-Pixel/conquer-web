@@ -71,6 +71,13 @@ if client.overlay:
                 im = im.crop(box)
             im.save(os.path.join(out, 'x', sec + ('' if i == 0 else '_on') + '.webp'), lossless=True)
             n += 1
+    # Silhouettes des cases vides du panneau d'équipement 5611 (DialogQuery1BG) : éventail, tour, cravache, monture.
+    data = client.overlay.read('data/main/DialogQuery1BG.dds')
+    if data:
+        im = Image.open(io.BytesIO(data)).convert('RGBA')
+        for name, (x, y) in {'eq_fan': (8, 308), 'eq_tower': (56, 308), 'eq_crop': (106, 308), 'eq_steed': (8, 205)}.items():
+            im.crop((x, y, x + 40, y + 40)).save(os.path.join(out, 'x', name + '.webp'), lossless=True)
+            n += 1
 
 # Client récent (_overlay) : armes du Moine et du Pirate (610, 611, 612) absentes du 5187.
 over_control = parse_ini(client.overlay.read('ani/Control.Ani') or b'') if client.overlay else {}

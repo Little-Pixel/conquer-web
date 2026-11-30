@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from coassets import Client  # noqa: E402
 from export_c3 import tq_decrypt  # noqa: E402
 
-ITEM_TYPES = (136, 139, 143, 144, 145, 610, 611, 612)
+ITEM_TYPES = (136, 139, 143, 144, 145, 610, 611, 612, 201, 202, 203)
 # Colonnes de cq_itemtype, dans l'ordre ; itemtype.dat a une colonne de plus après « monopoly ».
 ITEM_COLS = ('id name req_profession req_weaponskill req_level req_sex req_force req_speed req_health req_soul monopoly '
              'price id_action attack_max attack_min defense dexterity dodge life mana amount amount_limit ident gem1 gem2 '
@@ -86,6 +86,23 @@ def rows(client, name):
     return [line.split('@@') for line in tq_decrypt(data, 9527).decode('latin1').splitlines() if '@@' in line]
 
 
+GOODS_SQL = '''-- Marchands : équipements du Moine et du Pirate aux mêmes paliers que les objets déjà vendus
+-- (armures 136/139 comme 130, coiffes 143/144/145 comme 111, chapelet/rapière/pistolet 610/611/612 comme 410).
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly)
+SELECT DISTINCT g.ownerid, n.base * 1000 + g.itemtype % 1000, g.moneytype, g.monopoly
+FROM cq_goods g
+JOIN (SELECT 130 ref, 136 base UNION ALL SELECT 130, 139 UNION ALL SELECT 111, 143 UNION ALL SELECT 111, 144
+      UNION ALL SELECT 111, 145 UNION ALL SELECT 410, 610 UNION ALL SELECT 410, 611 UNION ALL SELECT 410, 612) n
+  ON g.itemtype DIV 1000 = n.ref AND g.itemtype % 1000 < 300
+JOIN cq_itemtype t ON t.id = n.base * 1000 + g.itemtype % 1000
+WHERE NOT EXISTS (SELECT 1 FROM cq_goods x WHERE x.ownerid = g.ownerid AND x.itemtype = n.base * 1000 + g.itemtype % 1000);
+-- Éventail, tour et cravache (talismans du client récent) : forgeron de Twin City (5), qualité normale, en argent.
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly)
+SELECT 5, t.id, 0, 0 FROM cq_itemtype t
+WHERE t.id IN (201003, 202003, 203003) AND NOT EXISTS (SELECT 1 FROM cq_goods x WHERE x.ownerid = 5 AND x.itemtype = t.id);
+'''
+
+
 def main():
     root = sys.argv[1]
     ov = Client(root).overlay
@@ -125,6 +142,7 @@ def main():
             cols += [f'item{i}', f'number{i}']
             vals += [t, n]
         out.append(f'INSERT INTO cq_newbie_info ({",".join(cols)}) VALUES ({",".join(map(str, vals))});')
+    out.append(GOODS_SQL)
     print('\n'.join(out))
 
 
