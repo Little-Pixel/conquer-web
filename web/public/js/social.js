@@ -75,7 +75,7 @@ export class Social {
       if (k === 'trade') this.send(msgTrade({ action: Trade.Apply, data: actor.id }));
       if (k === 'friend') this.send(msgFriend({ action: Friend.Request, id: actor.id, name: actor.name }));
       if (k === 'whisper') this.api.whisper(actor.name);
-      if (k[0] === 'g') this.api.extraAction?.(k, actor);
+      if (k[0] === 'g' || k[0] === 'r') this.api.extraAction?.(k, actor);
     };
   }
 

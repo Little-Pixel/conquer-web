@@ -1,0 +1,32 @@
+<!doctype html><html><body style="margin:0;background:#334">
+<div id="g" style="display:flex;flex-wrap:wrap"></div>
+<script type="module">
+import * as THREE from './vendor/three.module.js';
+import { Actor } from './js/actor.js';
+const cat = await (await fetch('/c3/catalogs.json')).json();
+const fx = await (await fetch('/c3/effects.json')).json().catch(() => null); if (fx) cat.fx = fx;
+const P = new URLSearchParams(location.search);
+const cases = JSON.parse(P.get('c'));   // [{look, w, act, dir, t}]
+window.done = 0;
+for (const c of cases) {
+  const cv = document.createElement('canvas'); cv.width = 220; cv.height = 260; cv.style.border = '1px solid #000';
+  const lab = document.createElement('div'); lab.style.cssText = 'color:#fff;font:11px sans-serif;width:222px';
+  const box = document.createElement('div'); box.append(cv, lab); document.getElementById('g').append(box);
+  const r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, preserveDrawingBuffer: true });
+  r.outputColorSpace = THREE.SRGBColorSpace;
+  const scene = new THREE.Scene(); scene.background = new THREE.Color(0x556677);
+  const z = 1.4, cam = new THREE.OrthographicCamera(-110 / z, 110 / z, 238 / z, -22 / z, 0.1, 5000); cam.position.z = 2000;
+  const a = new Actor(cat, { id: 0, kind: 'player', name: '', x: 0, y: 0, direction: c.dir ?? 7 });
+  try { await a.setPlayerLook(c.look); } catch (e) { lab.textContent = 'ERR ' + e.message; window.done++; continue; }
+  if (c.w !== undefined) { a.weaponAction = c.w; a.motions.clear(); }
+  const act = c.act ?? 100;
+  const m = await a.ensureMotion(act);
+  lab.textContent = `${c.label ?? ''} w${a.weaponAction} a${act} ${m ? 'ok' : 'NOMOT'}`;
+  scene.add(a.group);
+  a.play(act);
+  const t0 = a.actionStart;
+  const loop = () => { a.direction = c.dir ?? 7; a.update(t0 + (c.t ?? 0), () => [0, 0]); r.render(scene, cam); requestAnimationFrame(loop); };
+  loop();
+  setTimeout(() => window.done++, 2500);
+}
+</script></body></html>

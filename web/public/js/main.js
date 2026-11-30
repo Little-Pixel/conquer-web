@@ -11,6 +11,7 @@ import { AutoHunt } from './autohunt.js';
 import { Touch } from './touch.js';
 import { Social } from './social.js';
 import { Guild, rankName } from './guild.js';
+import { Relations } from './relations.js';
 import { Events } from './events.js';
 import { Guide } from './guide.js';
 import { Quiz } from './quiz.js';
@@ -106,8 +107,8 @@ function social() {
     send: (buf) => state.conn.send(buf),
     get data() { return state.data; },
     whisper: (name) => { const i = $('chat-input'); i.style.display = 'block'; i.value = `@${name} `; i.focus(); },
-    extraMenu: (actor) => guild().menuItems(actor),
-    extraAction: (k, actor) => guild().menuAction(k, actor),
+    extraMenu: (actor) => [...guild().menuItems(actor), ...relations().menuItems(actor)],
+    extraAction: (k, actor) => (k[0] === 'r' ? relations() : guild()).menuAction(k, actor),
   });
 }
 
@@ -118,6 +119,15 @@ function guild() {
     state, chat,
     send: (buf) => state.conn.send(buf),
     ask: (text, onYes) => social().ask(text, onYes),
+  });
+}
+
+/** Clans, fleurs, maîtres-apprentis. */
+function relations() {
+  return state.relations ??= new Relations({
+    state, chat,
+    send: (buf) => state.conn.send(buf),
+    ask: (text, onYes, onNo) => social().ask(text, onYes, onNo),
   });
 }
 
@@ -204,6 +214,7 @@ async function spawn(p, kind) {
     labelColor: kind === 'monster' ? (PET_NAMES.test(p.name ?? '') ? '#9fe39f' : '#ffd27a') : kind === 'npc' ? '#9fe3ff' : '#ffffff',
   });
   a.npcType = p.npcType;
+  a.mesh = p.mesh;
   a.lookface = p.lookface;
   // Familiers invoqués (SummonGuard, chauves-souris, squelettes… monstres 9000-9028) : ni ciblés ni attaqués au clic.
   if (kind === 'monster' && PET_NAMES.test(p.name ?? '')) a.pet = true;
@@ -354,6 +365,9 @@ async function onPacket(p) {
         break;
       }
       guild().onPacket(p);
+      break;
+    case 1312: case 1150: case 1151: case 2065: case 2066: case 2067: case 2071:
+      relations().onPacket(p);
       break;
     case 2064:
       buffs().onPeerage(parsePeerage(p.raw));
@@ -946,6 +960,7 @@ async function enterWorld(mapId, x, y, direction) {
       };
       setInterval(() => state.social?.team.length && state.social.renderTeam(), 1000);
       state.windows.onGuild = () => guild().toggle();
+      state.windows.onRelation = (k) => relations().toggle(k);
       state.guide = new Guide({
         state, chat, travel,
         openWindow: (w) => document.querySelector(`#cside button[data-w="${w}"]`)?.click(),

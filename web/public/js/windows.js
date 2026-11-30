@@ -379,7 +379,7 @@ export class Windows {
     const side = document.createElement('div');
     side.id = 'cside';
     side.innerHTML = `<button data-w="fold" class="fold">☰ Menus</button><button data-w="mall">🛒 Boutique CPs</button><button data-w="vip">★ VIP</button>
-      <button data-w="craft">⚒ Forge</button><button data-w="imp">✦ Amélioration</button><button data-w="embed">💎 Sertissage</button><button data-w="booth">🏪 Étal</button><button data-w="hunt">⚔ Chasse auto</button><button data-w="guild">🏰 Guilde</button><button data-w="guide">📜 Guide</button><button data-w="events">📅 Événements</button>`;
+      <button data-w="craft">⚒ Forge</button><button data-w="imp">✦ Amélioration</button><button data-w="embed">💎 Sertissage</button><button data-w="booth">🏪 Étal</button><button data-w="hunt">⚔ Chasse auto</button><button data-w="guild">🏰 Guilde</button><button data-w="clan">🏯 Clan</button><button data-w="flower">💐 Fleurs</button><button data-w="mentor">🎓 Maître</button><button data-w="guide">📜 Guide</button><button data-w="events">📅 Événements</button>`;
     side.onclick = (e) => {
       const w = e.target.closest('button')?.dataset.w;
       if (w === 'fold') { this.sideFolded = !side.classList.contains('folded'); side.classList.toggle('folded', this.sideFolded); return; }
@@ -390,6 +390,7 @@ export class Windows {
       if (w === 'embed') { this.open('cw-embed'); this.renderEmbed(); this.ui.toggleInventory(true); }
       if (w === 'booth') this.onOpenBooth?.();
       if (w === 'guild') this.onGuild?.();
+      if (w === 'clan' || w === 'flower' || w === 'mentor') this.onRelation?.(w);
       if (w === 'guide') this.onGuide?.();
       if (w === 'events') this.onEvents?.();
       if (w === 'hunt') { if (this.isOpen('cw-hunt')) this.close('cw-hunt'); else { this.open('cw-hunt'); this.hunt?.sync(); } }

@@ -147,3 +147,14 @@ CREATE TEMPORARY TABLE tmp_npc AS SELECT * FROM cq_npc WHERE id = 300500;
 UPDATE tmp_npc SET id = 300502, name = 'ClassMaster', cellx = 290, celly = 224, lookface = 8450, task0 = 9900400;
 INSERT IGNORE INTO cq_npc SELECT * FROM tmp_npc;
 DROP TEMPORARY TABLE tmp_npc;
+
+-- Classement des fleurs : procédure appelée par FlowerManager.GetFlowerRankingAsync (absente de la base d'origine,
+-- ce qui faisait échouer la fenêtre des fleurs des joueuses). Type : 0 roses rouges, 1 blanches, 2 orchidées, 3 tulipes.
+DROP PROCEDURE IF EXISTS QueryFlowerRanking;
+CREATE PROCEDURE QueryFlowerRanking(IN ftype INT, IN lim INT, IN fromrow INT)
+  SELECT id, name, profession, rose, lily, orchid, tulip,
+         ROW_NUMBER() OVER (ORDER BY v DESC, id) AS `rank`
+  FROM (SELECT id, name, profession, flower_r AS rose, flower_w AS lily, flower_lily AS orchid, flower_tulip AS tulip,
+               CASE ftype WHEN 0 THEN flower_r WHEN 1 THEN flower_w WHEN 2 THEN flower_lily ELSE flower_tulip END AS v
+        FROM cq_user WHERE lookface % 10000 DIV 1000 = 2) u
+  WHERE v > 0 ORDER BY v DESC, id LIMIT fromrow, lim;

@@ -1,3 +1,4 @@
+import { parseRelation } from './relations.js';
 // Conquer 5187 packet builders / parsers (plaintext; the bridge handles crypto).
 export const T = {
   MsgRegister: 1001, MsgTalk: 1004, MsgUserInfo: 1006, MsgItemInfo: 1008, MsgItem: 1009, MsgInteract: 1022, MsgData: 1033,
@@ -404,6 +405,8 @@ export function parse(buf) {
       const s = u8.length > 13 ? strings(u8, 12) : [];
       return { type, task: v.getUint32(4, true), data: v.getUint16(8, true), option: u8[10], interaction: u8[11], text: s[0] ?? '' };
     }
+    case 1312: case 1150: case 1151: case 2065: case 2066: case 2067: case 2071:   // clans, fleurs, maîtres (relations.js)
+      return parseRelation(type, v, u8) ?? { type };
     case 2064:   // MsgPeerage (noblesse) : décodé par buffs.js
       return { type, raw: u8 };
     default:

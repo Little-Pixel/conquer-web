@@ -571,3 +571,21 @@ patch("States/Character.cs", [
     ("        public override async Task KillAsync(Role target, uint dieWay)\n        {\n",
      "        public override async Task KillAsync(Role target, uint dieWay)\n        {\n            if (target is Monster)\n                await Magics.ClassSkills.OnKillAsync(this);\n"),
 ])
+# Classement des fleurs (MsgRank RequestRank) : non géré par Comet ; la fenêtre « Fleurs » du client web le demande.
+patch("Packets/MsgRank.cs", [
+    ("                case RequestType.QueryInfo:\n",
+     """                case RequestType.RequestRank:
+                {
+                    if (RankMode != RankType.Flower || Subtype > 3)
+                        return;
+                    var ranking = await FlowerManager.GetFlowerRankingAsync((MsgFlower.FlowerType) Subtype, 0, 50);
+                    var reply = new MsgRank { Mode = RequestType.QueryInfo, RankMode = RankType.Flower, Subtype = Subtype };
+                    foreach (var row in ranking)
+                        reply.Infos.Add(new QueryStruct { Type = Subtype, Amount = row.Value, Identity = row.Identity, Name = row.Name });
+                    await user.SendAsync(reply);
+                    break;
+                }
+
+                case RequestType.QueryInfo:
+"""),
+])
