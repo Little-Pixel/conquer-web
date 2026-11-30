@@ -159,3 +159,21 @@ CREATE PROCEDURE QueryFlowerRanking(IN ftype INT, IN lim INT, IN fromrow INT)
         FROM cq_user WHERE lookface % 10000 DIV 1000 = 2) u
   WHERE v > 0 ORDER BY v DESC, id LIMIT fromrow, lim;
 
+
+-- LadyLuck (Marché) : l'option « Wow, good deal! » (payer 27 CPs) n'était jamais proposée (chaînée derrière un test VIP
+-- non géré). Limite : 20 entrées par 12 h (au lieu de 10 par jour civil).
+UPDATE cq_action SET id_next = 5050009 WHERE id = 5050013;
+UPDATE cq_action SET id_next = 5050014 WHERE id = 5050009;
+UPDATE cq_action SET param = 'interval(22,0,0) >= 43200' WHERE id = 5050015;
+UPDATE cq_action SET param = 'stc(22,0) >= 20', id_next = 5050035 WHERE id = 5050025;
+UPDATE cq_action SET param = 'You~have~entered~the~Lottery~Center~20~times~in~12~hours.~Thank~you~for~your~coming!~Come~again~later!' WHERE id = 5050035;
+
+-- CPAdmin (Marché) : rachat d'une DragonBall 215 CPs et d'un DBScroll 2 150 CPs (prix du client récent).
+UPDATE cq_action SET param = 'DragonBalls~for~CPs?~I~will~pay~you~215~CPs~for~a~DragonBall,~and~2150~CPs~for~a~DBScroll.~What~about~the~deal?' WHERE id = 5056101;
+UPDATE cq_action SET param = 'e_money += 2150' WHERE id = 5056114;
+UPDATE cq_action SET param = 'Congratulations! You have got 2150 CPs in your inventory. Have a check.' WHERE id = 5056115;
+UPDATE cq_action SET param = '%user_name exchanged a DBScroll for 2150 CPs.' WHERE id = 5056116;
+UPDATE cq_action SET param = 'e_money += 215' WHERE id = 5056124;
+UPDATE cq_action SET param = 'Congratulations! You have got 215 CPs in your inventory. Have a check.' WHERE id = 5056125;
+UPDATE cq_action SET param = '%user_name exchanged a DB for 215 CPs.' WHERE id = 5056126;
+UPDATE cq_action SET param = '~the~Lottery~Center~and~try~your~luck~at~most~20~times~every~12~hours.~And~I~charge~you~only~27~CPs~or~a~Lottery~Ticket~for~each~admission.' WHERE id = 5050003;

@@ -633,3 +633,30 @@ patch("States/Monster.cs", [
                 case AiStage.Escape:
                     await EscapeAsync();"""),
 ])
+# Taux d'expérience des compétences et des maîtrises d'armes (rates.conf : XP_COMPETENCES, XP_ARMES).
+patch("States/Magics/MagicProcessing.cs", [
+    ("            pMagic ??= QueryMagic;\n",
+     "            pMagic ??= QueryMagic;\n            nExp = (long) (nExp * Rates.Get(\"XP_COMPETENCES\"));\n"),
+])
+patch("States/Character.cs", [
+    ("            nExp = (int)(nExp * (1 + VioletGemBonus / 100d));\n",
+     "            nExp = (int)(nExp * (1 + VioletGemBonus / 100d) * Rates.Get(\"XP_ARMES\"));\n"),
+])
+# Talismans du client récent (éventail, tour, cravache, qualité normale) parmi les butins rares des monstres
+# (rates.conf : TALISMANS ; les gemmes Tonnerre et Gloire tombent déjà avec les gemmes normales).
+patch("States/Monster.cs", [
+    ("""            else if (await Kernel.ChanceCalcAsync(43, 3500000)) // Bomb Scroll
+            {
+                await DropItemAsync(1060100, user);
+            }
+""", """            else if (await Kernel.ChanceCalcAsync(43, 3500000)) // Bomb Scroll
+            {
+                await DropItemAsync(1060100, user);
+            }
+            else if (await Kernel.ChanceCalcAsync(Rates.Scale(100, "TALISMANS"), 4_000_000)) // éventail, tour, cravache
+            {
+                uint[] talismans = { 201003, 202003, 203003 };
+                await DropItemAsync(talismans[await Kernel.NextAsync(talismans.Length) % talismans.Length], user);
+            }
+"""),
+])

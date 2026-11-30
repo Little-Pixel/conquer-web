@@ -62,6 +62,11 @@ UNIT
 systemctl daemon-reload
 systemctl enable -q --now conquer-autoupdate.timer
 [ -f "$APP/rates.conf" ] || install -m 644 "$SRC/deploy/server/rates.conf" "$APP/rates.conf"
+# Nouveaux taux ajoutés depuis l'installation : on complète le fichier (les valeurs déjà réglées ne bougent pas).
+grep -E '^[A-Z_]+ *=' "$SRC/deploy/server/rates.conf" | while IFS= read -r line; do
+  key="${line%%[ =]*}"
+  grep -qE "^$key *=" "$APP/rates.conf" || echo "$line" >> "$APP/rates.conf"
+done
 (cd "$APP/bridge" && npm i --silent >/dev/null)
 # Client 5611 (classes Moine et Pirate : modèles, animations, effets, objets, compétences), monté en « _overlay »
 # du client 5187. Téléchargé une seule fois depuis archive.org (~550 Mo, ~2 Go une fois extrait).

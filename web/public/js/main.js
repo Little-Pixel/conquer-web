@@ -833,9 +833,11 @@ function pickScreen(cx, cy) {
     const [wx, wy] = project(...a.pos);
     const sx = (wx - view.left) * innerWidth / (view.right - view.left);
     const sy = (wy - view.top) * innerHeight / (view.bottom - view.top);
-    const w = 24 * zoom, h = (a.kind === 'npc' ? 105 : 75) * zoom;
-    if (cx < sx - w || cx > sx + w || cy > sy + 12 * zoom || cy < sy - h) continue;
-    const d = Math.abs(cx - sx) + Math.abs(cy - (sy - h / 2)) * 0.5;
+    // PNJ : zone de clic large (silhouette entière + nom au-dessus), pour ouvrir leur dialogue sans viser au pixel.
+    const npc = a.kind === 'npc';
+    const w = (npc ? 38 : 24) * zoom, h = (npc ? Math.max(115, (a.height ?? 90) + 35) : 75) * zoom;
+    if (cx < sx - w || cx > sx + w || cy > sy + (npc ? 22 : 12) * zoom || cy < sy - h) continue;
+    const d = (Math.abs(cx - sx) + Math.abs(cy - (sy - h / 2)) * 0.5) * (npc ? 0.8 : 1);
     if (!best || d < best.d) best = { a, d };
   }
   return best?.a ?? null;

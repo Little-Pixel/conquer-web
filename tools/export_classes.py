@@ -11,6 +11,7 @@ Usage : export_classes.py <client 5187> > classes.sql
  - cq_newbie_info : équipement de départ.
 """
 import os
+import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -143,6 +144,25 @@ def main():
             vals += [t, n]
         out.append(f'INSERT INTO cq_newbie_info ({",".join(cols)}) VALUES ({",".join(map(str, vals))});')
     out.append(GOODS_SQL)
+    # Boutiques en CPs du client récent (ini/emoneyShopV2.ini = boutique 2888, emoneyshop.ini = GreatMerchant 432) :
+    # objets proposés et prix en CPs (colonne emoney_price de son itemtype.dat), pour ceux que la base connaît.
+    prices = {}
+    for r in rows(ov, 'itemtype.dat'):
+        if r[0].isdigit() and len(r) > 37 and r[37].isdigit() and int(r[37]) > 0:
+            prices[int(r[0])] = int(r[37])
+    for fname in ('ini/emoneyShopV2.ini', 'ini/emoneyshop.ini'):
+        text = (ov.read(fname) or b'').decode('latin1')
+        m = re.search(r'^ID=(\d+)', text, re.M)
+        if not m:
+            continue
+        shop = int(m.group(1))
+        ids = sorted({int(x) for x in re.findall(r'^(?:Item\d+=)?(\d{6,7})\b', text, re.M)})
+        priced = [i for i in ids if i in prices]
+        if priced:
+            out.append('UPDATE cq_itemtype SET emoney_price = CASE id ' + ' '.join(f'WHEN {i} THEN {prices[i]}' for i in priced)
+                       + f' ELSE emoney_price END WHERE id IN ({",".join(map(str, priced))});')
+            out.append(f'INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT {shop}, t.id, 1, 0 FROM cq_itemtype t '
+                       f'WHERE t.id IN ({",".join(map(str, priced))}) AND NOT EXISTS (SELECT 1 FROM cq_goods x WHERE x.ownerid = {shop} AND x.itemtype = t.id);')
     print('\n'.join(out))
 
 
