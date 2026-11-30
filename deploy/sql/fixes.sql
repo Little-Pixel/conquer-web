@@ -311,3 +311,11 @@ INSERT IGNORE INTO cq_task SELECT * FROM tmp_task;
 UPDATE tmp_task SET id = 9900700, id_next = 9900700;
 INSERT IGNORE INTO cq_task SELECT * FROM tmp_task;
 DROP TEMPORARY TABLE tmp_task;
+
+-- Nettoyage des objets fantômes créés par la boucle infinie d'AddItemAsync (corrigée dans patch_server.py) :
+-- des centaines de milliers de copies sans propriétaire (player_id = 0) d'une même arme.
+DROP TEMPORARY TABLE IF EXISTS tmp_ghost;
+CREATE TEMPORARY TABLE tmp_ghost AS
+  SELECT type FROM cq_item WHERE player_id = 0 AND owner_id = 0 AND position = 0 GROUP BY type HAVING COUNT(*) > 500;
+DELETE i FROM cq_item i JOIN tmp_ghost g ON g.type = i.type WHERE i.player_id = 0 AND i.owner_id = 0 AND i.position = 0;
+DROP TEMPORARY TABLE tmp_ghost;
