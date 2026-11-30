@@ -538,7 +538,8 @@ def main():
         # objets absents du 5187 (cravache…) : la table du client récent.
         for src in (client, getattr(client, 'overlay', None)):
             ani = (src.read('ani/ItemMinIcon.Ani') or b'') if src else b''
-            i = ani.find(f'[Item{key}]'.encode())
+            # Armures/chapeaux teintables : entrée préfixée par la couleur ([Item3135003] = couleur par défaut 3).
+            i = next((j for j in (ani.find(f'[Item{p}{key}]'.encode()) for p in ('', 3, 2, 4, 5, 6, 7, 8, 9)) if j >= 0), -1)
             if i >= 0:
                 m = re.search(rb'Frame0=([^\r\n]+)', ani[i:i + 400])
                 if m:
