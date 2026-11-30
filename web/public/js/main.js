@@ -338,8 +338,9 @@ async function onPacket(p) {
       const scatter = p.magic === 8001;
       if (bow) p.targets.forEach((t, i) => {
         const a = actorById(t.id); if (!a) return;
-        const fl = effects.arrow(anchorOf(att), anchorOf(a), 120 + i * 35, { straight: scatter });
-        if (scatter) setTimeout(() => effects.play(effects.cat?.hit?.['500'] ?? 'm-b01', anchorOf(a)), 120 + i * 35 + fl.flightTime());
+        const delay = scatter ? 120 : 120 + i * 35;   // Scatter : toutes les flèches partent ensemble
+        const fl = effects.arrow(anchorOf(att), anchorOf(a), delay, { straight: scatter });
+        if (scatter) setTimeout(() => effects.play(effects.cat?.hit?.['500'] ?? 'm-b01', anchorOf(a)), delay + fl.flightTime());
       });
       if (fx) {
         if (att && p.magic !== 11110) { effects.play(fx[2], anchorOf(att)); effects.play(fx[3], anchorOf(att)); }
@@ -351,6 +352,8 @@ async function onPacket(p) {
         if (fx[5] && (att === state.hero || p.targets.some((t) => t.id === state.user?.id))) sound.play(fx[5], 0.5);
       }
       for (const t of p.targets) hit(t.id, t.damage);
+      // Whirlwind Kick : les cibles décollent (plus haut et plus longtemps selon le niveau), immobiles côté serveur.
+      if (p.magic === 10415) for (const t of p.targets) { const a = actorById(t.id); if (a && a !== att) a.knock = { t0: performance.now(), dur: 1000 + 250 * p.level, h: 35 + 18 * p.level }; }
       break;
     }
     case T.MsgMapItem:

@@ -123,6 +123,8 @@ export function makeLabel(text, color = '#fff') {
   return m;
 }
 
+const MOVE_ACTS = new Set([ACT.walkL, ACT.walkR, ACT.runL, ACT.runR, ACT.jump]);
+
 export class Actor {
   constructor(cat, { id, kind, name, x, y, direction = 0, labelColor }) {
     this.cat = cat;
@@ -351,6 +353,7 @@ export class Actor {
     if (flags == null) return;
     const f = BigInt(Math.trunc(flags)), want = new Set();
     this.flying = ((f >> 27n) & 1n) === 1n;      // FLY (28)
+    this.cyclone = ((f >> 23n) & 1n) === 1n;     // CYCLONE (24) : course plus rapide
     this.intensified = ((f >> 28n) & 1n) === 1n; // INTENSIFY (29)
     this.setRiding(((f >> 50n) & 1n) === 1n);   // RIDING (51) : à cheval
     if (!cat?.status) return;
@@ -445,7 +448,7 @@ export class Actor {
     // En vol (Fly) : pas de course ni de saut, le personnage plane, un peu plus vite qu'un saut (~ 45 ms par case).
     const glide = this.flying && !silent;
     if (glide) jump = false;
-    const dur = glide ? 45 * Math.max(1, dist) : jump ? 450 + dist * 25 : (run ? 260 : 480) * Math.max(1, dist);
+    const dur = glide ? 45 * Math.max(1, dist) : jump ? 450 + dist * 25 : (run ? (this.cyclone ? 170 : 260) : 480) * Math.max(1, dist);
     this.steps.push({ to: [...to], dur, run, jump, silent, glide });   // silent : déplacement fait par le serveur (ruée), rien à lui envoyer
   }
 
@@ -485,6 +488,8 @@ export class Actor {
         if (!this.steps.length) { this.play(ACT.idle); this.onArrive?.(); }
       }
     }
+    // Garde-fou : à l'arrêt, jamais de pas de marche ou de course en boucle (pas interrompu, dialogue, cible tuée…).
+    if (!this.step && !this.steps.length && MOVE_ACTS.has(this.action)) this.play(ACT.idle);
   }
 
   get moving() { return !!this.step || this.steps.length > 0; }
@@ -498,7 +503,14 @@ export class Actor {
     const flyTarget = this.flying ? 115 + Math.sin(now / 420) * 6 : 0;
     this.flyLift = (this.flyLift ?? 0) + (flyTarget - (this.flyLift ?? 0)) * 0.08;
     if (Math.abs(this.flyLift) < 0.2) this.flyLift = 0;
-    const oy = oyGround - (this.lift ?? 0) - this.flyLift;
+    // Projection en l'air (Whirlwind Kick) : montée rapide, suspension, puis chute.
+    let knock = 0;
+    if (this.knock) {
+      const k = (now - this.knock.t0) / this.knock.dur, h = this.knock.h;
+      if (k >= 1 || this.dead) this.knock = null;
+      else knock = k < 0.2 ? h * Math.sin((k / 0.2) * Math.PI / 2) : k < 0.8 ? h + Math.sin(now / 90) * 3 : h * (1 - (k - 0.8) / 0.2) ** 2;
+    }
+    const oy = oyGround - (this.lift ?? 0) - this.flyLift - knock;
     const order = (this.pos[0] + this.pos[1]) * 10 + 5;
     if (this.label) this.label.position.set(ox, -(oy - this.height - 14), 0);
     if (this.guildLabel) this.guildLabel.position.set(ox, -(oy - this.height - 30), 0);
@@ -551,7 +563,8 @@ export class Actor {
     for (const f of this.fx ?? []) f.inst.group.visible = !Actor.simpleFx;
     if (Actor.simpleFx) return;
     if (this.statusFx?.size) {
-      this.stAnchor = [ox, oy, order + 2, this.direction];
+      // Effets d'état (bonus de défense, bouclier…) : dessinés derrière le personnage, pas par-dessus.
+      this.stAnchor = [ox, oy, order - 2, this.direction];
       for (const inst of this.statusFx.values()) inst.update(now);
     }
     if (this.fx?.length) {

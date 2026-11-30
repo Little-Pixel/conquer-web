@@ -595,3 +595,41 @@ patch("States/Items/MapItem.cs", [
     ("        private const int _MAPITEM_MONSTER_ALIVESECS = 60;", "        private const int _MAPITEM_MONSTER_ALIVESECS = 90;"),
     ("        private const int _MAPITEM_PRIV_SECS = 30;", "        private const int _MAPITEM_PRIV_SECS = 60;"),
 ])
+# Cyclone : vitesse d'attaque accrue (le calcul n'existait que dans les compilations DEBUG de Comet).
+patch("States/Character.cs", [
+    ("""#if DEBUG
+            if (QueryStatus(StatusSet.CYCLONE) != null)
+            {
+                nRate = Calculations.CutTrail(0,
+                    Calculations.AdjustData(nRate, QueryStatus(StatusSet.CYCLONE).Power));
+                if (IsPm())
+                    await SendAsync($"attack speed+: {nRate}");
+            }
+#endif
+""", """            if (QueryStatus(StatusSet.CYCLONE) != null)
+                nRate = Calculations.CutTrail(0, Calculations.AdjustData(nRate, QueryStatus(StatusSet.CYCLONE).Power));
+"""),
+])
+# Whirlwind Kick (Moine) : cibles projetées en l'air, immobiles et sans attaque le temps de retomber.
+patch("States/Magics/MagicProcessing.cs", [
+    ("""                    int lifeLost = (int) Math.Min(atkResult.Damage, target.Life);
+
+                    await target.BeAttackAsync(HitByMagic(magic), m_pOwner, atkResult.Damage, true);
+""", """                    int lifeLost = (int) Math.Min(atkResult.Damage, target.Life);
+
+                    await target.BeAttackAsync(HitByMagic(magic), m_pOwner, atkResult.Damage, true);
+                    ClassSkills.OnMagicHit(m_pOwner, target, magic);
+"""),
+])
+patch("States/Monster.cs", [
+    ("""            switch (m_stage)
+            {
+                case AiStage.Escape:
+                    await EscapeAsync();""", """            if (Magics.ClassSkills.IsStunned(this))
+                return;
+
+            switch (m_stage)
+            {
+                case AiStage.Escape:
+                    await EscapeAsync();"""),
+])

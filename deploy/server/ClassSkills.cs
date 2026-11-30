@@ -26,6 +26,27 @@ namespace Comet.Game.States.Magics
         private const string MARK_EFFECT = "die_paa_acc";
 
         public const ushort OBLIVION = 10390, TYRANT_AURA = 10395, FEND_AURA = 10410;
+        public const ushort WHIRLWIND_KICK = 10415;
+
+        // Whirlwind Kick : les cibles sont projetées en l'air et ne peuvent ni bouger ni attaquer avant de retomber
+        // (1 s, plus 0,25 s par niveau de la compétence ; le client dessine la projection, de plus en plus haute).
+        private static readonly ConcurrentDictionary<uint, DateTime> s_stunned = new ConcurrentDictionary<uint, DateTime>();
+
+        public static void OnMagicHit(Role attacker, Role target, Magic magic)
+        {
+            if (magic?.Type == WHIRLWIND_KICK && target != attacker && target.IsAlive)
+                s_stunned[target.Identity] = DateTime.Now.AddMilliseconds(1000 + 250 * magic.Level);
+        }
+
+        public static bool IsStunned(Role role)
+        {
+            if (!s_stunned.TryGetValue(role.Identity, out var until))
+                return false;
+            if (until > DateTime.Now)
+                return true;
+            s_stunned.TryRemove(role.Identity, out _);
+            return false;
+        }
 
         private static readonly ConcurrentDictionary<uint, DateTime> s_blackSpots = new ConcurrentDictionary<uint, DateTime>();
         private static readonly ConcurrentDictionary<uint, DateTime> s_oblivion = new ConcurrentDictionary<uint, DateTime>();
