@@ -153,6 +153,9 @@ function ensureAdmin() {
     sendJson: (obj) => state.conn.sendJson(obj),
     gm: (text) => state.conn.send(msgTalk({ id: state.user.id, mesh: state.user.mesh, sender: state.user.name, message: text })),
     where: () => ({ map: state.mapId, x: state.hero?.cell[0] ?? 0, y: state.hero?.cell[1] ?? 0 }),
+    user: () => state.user,
+    // MsgAllot ne porte que des octets : on envoie par tranches de 255 points au plus.
+    allot: (v) => { const r = { ...v }; while (r.str + r.agi + r.vit + r.spi > 0) { const c = {}; for (const k of ['str', 'agi', 'vit', 'spi']) { c[k] = Math.min(255, r[k]); r[k] -= c[k]; } state.conn.send(P.msgAllot(c)); } },
   });
 }
 

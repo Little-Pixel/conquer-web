@@ -7,7 +7,7 @@ const KEY = 'co-autohunt';
 const DEF = { radius: 12, hp: 50, mp: 30, loot: 'rare', skill: false, xp: true };
 const MONEY = (t) => t >= 1090000 && t < 1092000;
 // Précieux : argent, DragonBall, météore, gemmes, pierres +n et équipement Raffiné ou mieux.
-const RARE = (t) => MONEY(t) || t === 1088000 || t === 1088001 || Math.floor(t / 1000) === 700 || Math.floor(t / 1000) === 730
+const RARE = (t) => MONEY(t) || t === 1088000 || t === 1088001 || Math.floor(t / 1000) === 700 || Math.floor(t / 1000) === 730 || (t >= 729000 && t <= 729009)
   || (t < 1000000 && Math.floor(t / 1000) !== 700 && t % 10 >= 6);
 
 const CSS = `

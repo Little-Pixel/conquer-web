@@ -144,6 +144,19 @@ def main():
             vals += [t, n]
         out.append(f'INSERT INTO cq_newbie_info ({",".join(cols)}) VALUES ({",".join(map(str, vals))});')
     out.append(GOODS_SQL)
+    # Bonus des « + » (cq_itemaddition) des objets du client récent (ini/itemadd.ini) : Moine, Pirate, cravache.
+    text = (ov.read('ini/itemadd.ini') or b'').decode('latin1')
+    adds = [l.split() for l in text.splitlines() if l.strip() and l.split()[0].isdigit()]
+    adds = [r for r in adds if len(r) >= 10 and int(r[0]) // 1000 in set(ITEM_TYPES) | {203}]
+    if adds:
+        out.append('DROP TEMPORARY TABLE IF EXISTS tmp_add;')
+        out.append('CREATE TEMPORARY TABLE tmp_add (typeid INT UNSIGNED, level TINYINT UNSIGNED, life INT, attack_max INT, attack_min INT, '
+                   'defense INT, magic_atk INT, magic_def INT, dexterity INT, dodge INT);')
+        for i in range(0, len(adds), 500):
+            out.append('INSERT INTO tmp_add VALUES ' + ','.join('(' + ','.join(r[:10]) + ')' for r in adds[i:i + 500]) + ';')
+        out.append('INSERT INTO cq_itemaddition (typeid, level, life, attack_max, attack_min, defense, magic_atk, magic_def, dexterity, dodge) '
+                   'SELECT t.* FROM tmp_add t WHERE NOT EXISTS (SELECT 1 FROM cq_itemaddition a WHERE a.typeid = t.typeid AND a.level = t.level);')
+        out.append('DROP TEMPORARY TABLE tmp_add;')
     # Boutiques en CPs du client récent (ini/emoneyShopV2.ini = boutique 2888, emoneyshop.ini = GreatMerchant 432) :
     # objets proposés et prix en CPs (colonne emoney_price de son itemtype.dat), pour ceux que la base connaît.
     prices = {}

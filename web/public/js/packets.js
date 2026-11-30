@@ -190,12 +190,13 @@ export function msgTaskDialog({ task = 0, data = 0, option = 0, interaction, tex
   return p.buf;
 }
 
-export function msgItem({ id, command = 0, action }) {
+export function msgItem({ id, command = 0, action, argument = 0 }) {
   const p = packet(T.MsgItem, 28);
   p.v.setUint32(4, id, true);
   p.v.setUint32(8, command, true);
   p.v.setUint32(12, action, true);
   p.v.setUint32(16, performance.now() | 0, true);
+  p.v.setUint32(20, argument, true);
   return p.buf;
 }
 

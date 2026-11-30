@@ -705,3 +705,43 @@ patch("States/BaseEntities/Role.cs", [
                 await statusUser.SendAsync(new MsgUserAttrib(Identity, (ClientUpdateType) 240, ((ulong) nStatus << 32) | (uint) (nSecs * Math.Max(1, nTimes))));
 """),
 ])
+# Amélioration de niveau : avec une DragonBall (bouton « Niveau (DB) », Argument = 1, ou faute de Météore) la réussite est
+# garantie et l'objet n'est jamais abîmé ; seul le Météore garde la chance d'échec.
+patch("Packets/MsgItem.cs", [
+    ("""                        if (!await user.UserPackage.SpendMeteorsAsync(1))
+                        {
+                            await user.SendAsync(string.Format(Language.StrItemErrNotEnoughMeteors, 1));
+                            return;
+                        }
+""", """                        bool useDragonBall = Argument == 1 || !await user.UserPackage.SpendMeteorsAsync(1);
+                        if (useDragonBall)
+                        {
+                            if (!await user.UserPackage.SpendDragonBallsAsync(1, item.IsBound))
+                            {
+                                await user.SendAsync(string.Format(Language.StrItemErrNotEnoughMeteors, 1));
+                                return;
+                            }
+                            nChance = 100.00;
+                        }
+"""),
+])
+# Commande MJ /resetstats (panneau admin) : rend tous les points de caractéristiques à répartir (base 0 partout).
+patch("Packets/MsgTalk.cs", [
+    ("""                case "/clearinventory":
+                    {""", """                case "/resetstats":
+                    {
+                        int total = user.Strength + user.Agility + user.Vitality + user.Spirit + user.AttributePoints;
+                        await user.SetAttributesAsync(ClientUpdateType.Strength, 0);
+                        await user.SetAttributesAsync(ClientUpdateType.Agility, 0);
+                        await user.SetAttributesAsync(ClientUpdateType.Vitality, 0);
+                        await user.SetAttributesAsync(ClientUpdateType.Spirit, 0);
+                        await user.SetAttributesAsync(ClientUpdateType.Atributes, (ulong) total);
+                        await user.SetAttributesAsync(ClientUpdateType.Hitpoints, user.MaxLife);
+                        await user.SetAttributesAsync(ClientUpdateType.Mana, user.MaxMana);
+                        await user.SendAsync($"Caractéristiques remises à zéro : {total} points à répartir.");
+                        return true;
+                    }
+
+                case "/clearinventory":
+                    {"""),
+])

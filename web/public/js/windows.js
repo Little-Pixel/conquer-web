@@ -272,8 +272,8 @@ export class Windows {
     // ---- amélioration (qualité / niveau / réparation)
     const im = this.frame('cw-imp', `<div class="big" id="imp-big" data-tip="Clic sur un équipement de ton inventaire"></div>
       <div class="small" id="imp-small"></div>
-      <div class="cw-btns" style="top:128px;padding:0 10px"><button data-a="q" data-tip="Consomme des DragonBalls">Qualité</button><button data-a="l" data-tip="Consomme des Météores">Niveau</button><button data-a="r">Réparer</button><button data-a="g" data-tip="Sertit la première gemme de ton sac dans un trou libre">Sertir</button></div>
-      <div class="cw-hint" style="top:186px;left:14px;right:14px">Qualité : DragonBall · Niveau : Météore</div>`);
+      <div class="cw-btns" style="top:128px;padding:0 10px"><button data-a="q" data-tip="Consomme des DragonBalls">Qualité</button><button data-a="l" data-tip="Consomme un Météore (peut échouer et abîmer l'objet) ; sans Météore, une DragonBall">Niveau</button><button data-a="ld" data-tip="Consomme une DragonBall : réussite garantie">Niveau (DB)</button><button data-a="r">Réparer</button><button data-a="g" data-tip="Sertit la première gemme de ton sac dans un trou libre">Sertir</button></div>
+      <div class="cw-hint" style="top:186px;left:14px;right:14px">Qualité : DragonBall · Niveau : Météore (risqué) ou DragonBall (garanti)</div>`);
     im.querySelector('.cw-btns').onclick = (e) => {
       const a = e.target.closest('button')?.dataset.a; if (!a) return;
       const t = this.imp.target; if (!t) return this.chat('Clique d\'abord sur un équipement de ton inventaire.', 'err');
@@ -286,7 +286,7 @@ export class Windows {
         this.send(this.P.msgGemEmbed({ user: this.getUser?.()?.id ?? 0, item: t.uid, gem: gem.uid, pos }));
         return;
       }
-      this.send(this.P.msgItem({ id: t.uid, action: a === 'q' ? A.Improve : a === 'l' ? A.LevelUp : A.Repair }));
+      this.send(this.P.msgItem({ id: t.uid, action: a === 'q' ? A.Improve : a === 'l' || a === 'ld' ? A.LevelUp : A.Repair, argument: a === 'ld' ? 1 : 0 }));
     };
 
     // ---- sertissage des gemmes (DialogEmbed) : équipement, deux trous, Sertir / Retirer

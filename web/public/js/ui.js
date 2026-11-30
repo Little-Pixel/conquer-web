@@ -170,6 +170,7 @@ export class UI {
         req(w >= d.ws, `Maîtrise : ${WEAPON_NAMES[sub % 1000] ?? 'arme'} niveau ${d.ws}${w < d.ws ? ` (toi : ${w})` : ''}`);
       }
     }
+    if (t >= 729000 && t <= 729009) L.push(`§gContient ${[10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000][t - 729000].toLocaleString('fr-FR')} CPs`, 'Double-clic : ouvrir le sac');
     if (d.lv) req((u.level ?? 0) >= d.lv, `Niveau : ${d.lv}`);
     if (d.sex) req(true, d.sex === 2 ? 'Réservé aux femmes' : 'Réservé aux hommes');
     if (d.rstr) req((u.str ?? 0) >= d.rstr, `Force : ${d.rstr}`);
@@ -330,7 +331,11 @@ export class UI {
       cell.className = 'slot';
       cell.innerHTML = `<img src="/icon/${type}.webp" alt="">`;
       const price = money === 1 ? `${(d.cp ?? 0).toLocaleString('fr-FR')} CPs` : `${(d.p ?? 0).toLocaleString('fr-FR')} argent`;
-      cell.title = `${this.itemName(type)}\nPrix : ${price}` + (d.lv ? `\nNiveau requis : ${d.lv}` : '')
+      // Classe à laquelle l'objet est destiné : en rouge (et case teintée) si ce n'est pas la tienne.
+      const classOk = !d.prof || profOk(Math.floor((this.u?.profession ?? 0) / 10) * 10 + 9, d.prof);
+      if (!classOk) cell.classList.add('notmine');
+      cell.title = `§y${this.itemName(type)}\nPrix : ${price}` + (d.prof ? `\n${classOk ? '' : '§r'}Classe : ${profName(d.prof)}` : '')
+        + (d.lv ? `\n${(this.u?.level ?? 0) >= d.lv ? '' : '§r'}Niveau requis : ${d.lv}` : '')
         + (('ontouchstart' in window) ? '\n\nToucher : acheter · appui long : en lot' : '\n\nClic : acheter · clic droit : en lot');
       let longPress = 0, held = false;
       cell.onclick = () => { if (held) { held = false; return; } this.onBuy(npc.id, type, 1); };

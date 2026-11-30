@@ -44,8 +44,8 @@ const CSS = `
 `;
 
 export class AdminPanel {
-  constructor({ data, sendJson, gm, where }) {
-    this.data = data; this.sendJson = sendJson; this.gm = gm; this.where = where;
+  constructor({ data, sendJson, gm, where, user, allot }) {
+    this.data = data; this.sendJson = sendJson; this.gm = gm; this.where = where; this.user = user; this.allot = allot;
     this.selected = null;
     const style = document.createElement('style'); style.textContent = CSS; document.head.append(style);
 
@@ -71,6 +71,9 @@ export class AdminPanel {
           <div class="line">CPs <input id="adm-cps" class="n" type="number" min="1" value="1000"><button id="adm-cps-b">+</button></div>
           <div class="line">Niveaux <input id="adm-lvl" class="n" type="number" min="1" max="130" value="1"><button id="adm-lvl-b">+</button></div>
           <div class="line"><button id="adm-life">Vie pleine</button><button id="adm-mana">Mana pleine</button></div>
+          <h4>Caractéristiques</h4>
+          <div class="line"><button id="adm-reset" title="Rend tous les points (force, agilité, vitalité, esprit) à répartir">Réinitialiser</button></div>
+          <div class="line">${[1, 2].map((n) => `<button data-ps="${n}" title="Enregistre ta répartition actuelle">Enregistrer ${n}</button><button data-pl="${n}" title="Réinitialise puis applique la répartition enregistrée">Appliquer ${n}</button>`).join('')}</div>
         </div>
         <div class="tab" data-t="tp">
           <h4>Villes</h4>
@@ -115,6 +118,24 @@ export class AdminPanel {
     $('adm-cps-b').onclick = () => num('adm-cps') && this.cmd(`/awardemoney ${num('adm-cps')}`, 'CPs ajoutés');
     $('adm-lvl-b').onclick = () => num('adm-lvl') && this.cmd(`/uplev ${Math.min(255, num('adm-lvl'))}`, 'Niveaux ajoutés');
     $('adm-life').onclick = () => this.cmd('/life', 'Vie restaurée');
+    $('adm-reset').onclick = () => this.cmd('/resetstats', 'Caractéristiques réinitialisées');
+    // Préréglages 1 et 2 : enregistrés dans ce navigateur, par personnage.
+    const key = (n) => `conquer.statpreset.${this.user()?.name ?? ''}.${n}`;
+    this.el.addEventListener('click', (e) => {
+      const s = e.target.closest('[data-ps]')?.dataset.ps, l = e.target.closest('[data-pl]')?.dataset.pl;
+      const u = this.user() ?? {};
+      if (s) {
+        try { localStorage.setItem(key(s), JSON.stringify({ str: u.str ?? 0, agi: u.agi ?? 0, vit: u.vit ?? 0, spi: u.spi ?? 0 })); } catch { /* stockage indisponible */ }
+        this.say(`Préréglage ${s} enregistré (force ${u.str ?? 0}, agilité ${u.agi ?? 0}, vitalité ${u.vit ?? 0}, esprit ${u.spi ?? 0})`);
+      }
+      if (l) {
+        let v = null;
+        try { v = JSON.parse(localStorage.getItem(key(l)) ?? 'null'); } catch { /* rien */ }
+        if (!v) return this.say(`Préréglage ${l} vide : enregistre-le d'abord`);
+        this.cmd('/resetstats');
+        setTimeout(() => { this.allot(v); this.say(`Préréglage ${l} appliqué`); }, 900);
+      }
+    });
     $('adm-mana').onclick = () => this.cmd('/mana', 'Mana restaurée');
 
     el.querySelector('[data-t="tp"].tab').onclick = (e) => {
