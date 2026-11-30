@@ -3,6 +3,10 @@ import { packet } from './packets.js';
 
 const T_PEERAGE = 2064;
 // Médailles du client (data/interface/Style01/nobility) : rang → fichier (Reine pour une femme Roi).
+// Effets affichés dans la barre : [statut serveur, compétence dont on prend l'icône, libellé].
+const STATUS_ICONS = [[9, 1020, 'Défense augmentée (bouclier / potion de défense)'], [10, 1095, 'Attaque augmentée (Stigma / potion d\'attaque)'],
+  [8, 1015, 'Précision accrue'], [19, 1025, 'Superman'], [24, 1110, 'Cyclone'], [28, 8002, 'Vol'], [27, 3080, 'Esquive'], [29, 9000, 'Intensification'],
+  [2, 6001, 'Empoisonné']];
 const MEDAL = { 12: ['infante', 'infanta'], 9: ['father', 'father'], 7: ['marquis', 'marquis'], 5: ['uncle', 'uncle'], 3: ['nobility', 'nobility'], 1: ['guard', 'guard'] };
 const NOBLE = { 12: ['Roi', 'Reine'], 9: ['Prince', 'Princesse'], 7: ['Duc', 'Duchesse'], 5: ['Comte', 'Comtesse'], 3: ['Baron', 'Baronne'], 1: ['Chevalier', 'Dame'] };
 const FLOWERS = { 1: 'Rose rouge', 2: 'Rose blanche', 3: 'Orchidée', 4: 'Tulipe' };
@@ -21,8 +25,12 @@ export const flowerTitle = (code) => {
 
 const CSS = `
 #buffs { position: fixed; left: 10px; top: 52px; display: flex; gap: 6px; z-index: 30; }
-#buffs .ic { position: relative; width: 34px; text-align: center; cursor: default; }
-#buffs .ic img { width: 32px; height: 32px; display: block; margin: 0 auto; filter: drop-shadow(0 1px 2px #000); }
+#buffs { align-items: flex-start; }
+#buffs .ic { position: relative; width: 36px; text-align: center; cursor: default; }
+/* Toutes les icônes dans la même case de 34 px (cadre doré), sur une seule ligne. */
+#buffs .ic img { width: 34px; height: 34px; box-sizing: border-box; display: block; margin: 0 auto; padding: 3px; object-fit: contain;
+  background: radial-gradient(#24495a, #0e2430); border: 1px solid #b8933f; border-radius: 4px; box-shadow: 0 1px 3px #000; }
+#buffs .ic img.full { padding: 0; border: 0; background: none; }
 #buffs .ic small { display: block; font-size: 10px; line-height: 12px; color: #fff3c4; text-shadow: 1px 1px 0 #000, -1px 0 0 #000; white-space: nowrap; }
 #buffs .ic.click { cursor: pointer; }
 #buffs .ic.off img { filter: grayscale(1) opacity(.55); }
@@ -77,7 +85,7 @@ export class Buffs {
   /** api : { state, send, chat } */
   constructor(api) {
     this.api = api;
-    this.doubleUntil = 0; this.blessUntil = 0; this.noble = null; this.list = [];
+    this.doubleUntil = 0; this.blessUntil = 0; this.noble = null; this.list = []; this.timers = new Map();
     const st = document.createElement('style'); st.textContent = CSS; document.head.append(st);
     this.bar = Object.assign(document.createElement('div'), { id: 'buffs' });
     this.win = Object.assign(document.createElement('div'), { id: 'noble', className: 'soc' });
@@ -91,6 +99,8 @@ export class Buffs {
   }
 
   setDouble(secs) { this.doubleUntil = secs ? Date.now() + secs * 1000 : 0; this.render(); }
+  /** Durée d'un effet (MsgUserAttrib 240 : statut << 32 | secondes). */
+  setStatusTimer(status, secs) { this.timers.set(status, Date.now() + secs * 1000); this.render(); }
   setBless(secs) { this.blessUntil = secs ? Date.now() + secs * 1000 : 0; this.render(); }
 
   onPeerage(p) {
@@ -106,7 +116,7 @@ export class Buffs {
 
   fmtLeft(ms) {
     const s = Math.max(0, Math.floor(ms / 1000));
-    if (s >= 86400) return `${Math.floor(s / 86400)} j`;
+    if (s >= 86400) return `${Math.floor(s / 86400)} j ${Math.floor((s % 86400) / 3600)} h`;
     if (s >= 3600) return `${Math.floor(s / 3600)} h ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}`;
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   }
@@ -115,15 +125,22 @@ export class Buffs {
     const now = Date.now(), parts = [];
     const h = this.api.state.hero, u = this.api.state.user;
     if (h && this.noble) h.setBadge(nobleTitle(this.noble.rank, (u?.mesh ?? 0) % 10000));
-    const ic = (img, label, tip, cls = '', k = '') => `<div class="ic ${cls}" ${k ? `data-k="${k}"` : ''} title="${tip}"><img src="/ui/buff/${img}.webp" alt=""><small>${label}</small></div>`;
+    const ic = (img, label, tip, cls = '', k = '') => `<div class="ic ${cls}" ${k ? `data-k="${k}"` : ''} title="${tip}"><img src="${img.startsWith('/') ? img : `/ui/buff/${img}.webp`}" alt="" ${img === 'bless' ? 'class="full"' : ''}><small>${label}</small></div>`;
     if (this.blessUntil > now) parts.push(ic('bless', this.fmtLeft(this.blessUntil - now), 'Bénédiction des cieux : bonus d\'entraînement hors ligne, résurrection sur place'));
+    // Effets en cours (potions, sorts) : icône de la compétence liée, temps restant envoyé par le serveur.
+    const flags = BigInt(Math.trunc(h?.statusFlags ?? 0));
+    for (const [st, magic, name] of STATUS_ICONS) {
+      if (((flags >> BigInt(st - 1)) & 1n) !== 1n) { this.timers.delete(st); continue; }
+      const end = this.timers.get(st);
+      parts.push(ic(`/ui/skill/${magic}.webp`, end && end > now ? this.fmtLeft(end - now) : '', name));
+    }
     if (this.doubleUntil > now) parts.push(ic('exp', this.fmtLeft(this.doubleUntil - now), 'Expérience doublée'));
     const female = ((u?.mesh ?? 0) % 10) >= 3;
     // Fleurs (client récent) : ouvre la fenêtre des fleurs et du classement.
     parts.unshift(ic(female ? 'rose' : 'rose_boy', '', female ? 'Fleurs reçues et classement' : 'Fleurs : classement (clic sur une joueuse pour en offrir)', 'click', 'rose'));
     const rank = this.noble?.rank ?? 0;
     const medal = MEDAL[rank];
-    parts.push(ic(medal ? `nob_${medal[female ? 1 : 0]}` : 'nob_white', medal ? nobleTitle(rank, (u?.mesh ?? 0) % 10000) : '', 'Noblesse : dons et classement', `click ${medal ? '' : 'off'}`, 'noble'));
+    parts.push(ic(medal ? `nob_${medal[female ? 1 : 0]}` : 'nob_guard', medal ? nobleTitle(rank, (u?.mesh ?? 0) % 10000) : '', 'Noblesse : dons et classement', `click ${medal ? '' : 'off'}`, 'noble'));
     const html = parts.join('');
     if (html !== this.last) { this.bar.innerHTML = html; this.last = html; }
   }

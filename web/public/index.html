@@ -5,6 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Conquer — Royaume Pixel</title>
 <style>
+  /* Barres de défilement au style du jeu (fines, dorées sur fond sombre) au lieu de celles du navigateur. */
+  * { scrollbar-width: thin; scrollbar-color: #b8933f #0f2029; }
+  ::-webkit-scrollbar { width: 9px; height: 9px; }
+  ::-webkit-scrollbar-track { background: #0f2029; border-left: 1px solid #3c2f18; border-radius: 4px; }
+  ::-webkit-scrollbar-thumb { background: linear-gradient(90deg, #8a6a2c, #d9b45e, #8a6a2c); border: 1px solid #3c2f18; border-radius: 4px; }
+  ::-webkit-scrollbar-thumb:hover { background: linear-gradient(90deg, #a07c33, #f0cb72, #a07c33); }
+  ::-webkit-scrollbar-corner, ::-webkit-scrollbar-button { display: none; background: transparent; }
   #emotes { position: fixed; right: 12px; bottom: 140px; z-index: 30; display: none; grid-template-columns: repeat(3, auto); gap: 3px;
     padding: 6px; background: rgba(16,30,40,.92); border: 1px solid #8a6d3b; border-radius: 5px; }
   #emotes button { padding: 3px 8px; font-size: 12px; background: #243c4c; color: #f0e2c0; border: 1px solid #4f6878; border-radius: 3px; cursor: pointer; }

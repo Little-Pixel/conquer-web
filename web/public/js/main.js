@@ -629,7 +629,8 @@ function onAttributes(p) {
   }
   const u = state.user;
   for (const [type, v] of p.attrs) {
-    if (type === Attr.Hp) { u.hp = v; if (v > u.maxHp) u.maxHp = v; }
+    if (type === 240) buffs().setStatusTimer(Math.floor(v / 2 ** 32), v % 2 ** 32);
+    else if (type === Attr.Hp) { u.hp = v; if (v > u.maxHp) u.maxHp = v; }
     else if (type === Attr.Mesh) {
       const tf = Math.floor(v / 1e7);
       u.mesh = v % 1e7;

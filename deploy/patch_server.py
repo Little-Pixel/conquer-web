@@ -689,3 +689,19 @@ patch("States/Monster.cs", [
                 uint cpsBagType = (uint) (729000 + tier);
 """),
 ])
+# Durée des effets (potions, sorts) envoyée au client web pour l'afficher à côté des bonus : MsgUserAttrib de type 240,
+# valeur = (statut << 32) | secondes. Ignoré par les clients d'origine.
+patch("States/BaseEntities/Role.cs", [
+    ("""        public virtual async Task<bool> AttachStatusAsync(Role pSender, int nStatus, int nPower, int nSecs, int nTimes, byte pLevel, bool save = false)
+        {
+            if (Map == null)
+                return false;
+""", """        public virtual async Task<bool> AttachStatusAsync(Role pSender, int nStatus, int nPower, int nSecs, int nTimes, byte pLevel, bool save = false)
+        {
+            if (Map == null)
+                return false;
+
+            if (this is Character statusUser && nSecs > 0)
+                await statusUser.SendAsync(new MsgUserAttrib(Identity, (ClientUpdateType) 240, ((ulong) nStatus << 32) | (uint) (nSecs * Math.Max(1, nTimes))));
+"""),
+])
