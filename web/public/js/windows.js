@@ -100,6 +100,29 @@ const CSS = `
 #cw-opt .obtn.on { background: linear-gradient(#6b5420, #3a2c0e); }
 #cw-opt .ohelp { position: absolute; left: 24px; top: 186px; width: 322px; display: none; padding: 6px 8px; background: rgba(10,25,34,.95);
   border: 1px solid #c9a94a; color: #cfe6f5; font-size: 10px; line-height: 1.5; z-index: 2; }
+#cw-embed { left: 560px; top: 90px; width: 177px; height: 219px; background: url(/ui/DialogEmbed.webp) 0 -12px; }
+#cw-embed .big { position: absolute; left: 30px; top: 46px; width: 65px; height: 65px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+#cw-embed .big img { width: 52px; height: 52px; }
+#cw-embed .sock { position: absolute; left: 116px; width: 38px; height: 38px; box-sizing: border-box; border: 1px solid #c9a94a; background: #0d2633;
+  display: flex; align-items: center; justify-content: center; cursor: pointer; color: #6f8fa0; font-size: 9px; text-align: center; line-height: 10px; }
+#cw-embed .sock.on { box-shadow: 0 0 0 2px #ffe27a; } #cw-embed .sock.none { opacity: .35; cursor: default; }
+#cw-embed .sock img { width: 32px; height: 32px; } #cw-embed .sock.new img { opacity: .55; }
+#cw-embed .hint { position: absolute; left: 14px; right: 12px; top: 146px; font-size: 9.5px; color: #cfe6f5; line-height: 1.3; }
+#cw-embed .cw-btns { position: absolute; left: 10px; right: 10px; top: 182px; display: flex; gap: 6px; justify-content: center; }
+#cw-booth { left: 300px; top: 90px; width: 449px; height: 252px; background: url(/ui/DialogMpcBooth.webp) 0 -11px; }
+#cw-booth .bt { position: absolute; left: 18px; top: 216px; color: #ffe9a8; font-weight: bold; }
+#cw-booth .it { position: absolute; width: 39px; height: 39px; display: flex; align-items: center; justify-content: center; }
+#cw-booth .it img { width: 36px; height: 36px; }
+#cw-booth .pr { position: absolute; width: 86px; height: 16px; line-height: 16px; text-align: right; color: #ffe9a8; font-size: 11px; overflow: hidden; }
+#cw-booth .pr.cp { color: #8fd3ff; }
+#cw-booth .ac { position: absolute; width: 62px; height: 20px; padding: 0; font: 10px Verdana; letter-spacing: 0;
+  background: linear-gradient(#2f5a70, #183444); border: 1px solid #c9a94a; color: #f3e2a8; border-radius: 3px; cursor: pointer; }
+#cw-booth .pg { position: absolute; left: 418px; width: 20px; height: 18px; padding: 0; font: 10px Verdana; background: #183444; border: 1px solid #c9a94a; color: #f3e2a8; }
+#cw-booth .sell { position: absolute; left: 14px; right: 110px; top: 213px; display: flex; gap: 6px; align-items: center; font-size: 11px; color: #cfe6f5; }
+#cw-booth .sell input { width: 82px; background: #0d2633; color: #fff; border: 1px solid #6a8a99; font: 11px Arial; }
+#cw-booth .sell select { background: #0d2633; color: #fff; border: 1px solid #6a8a99; font: 11px Arial; }
+#cw-booth .sell button, #cw-booth .foot button { padding: 2px 8px; font: 10px Verdana; background: linear-gradient(#2f5a70, #183444); border: 1px solid #c9a94a; color: #f3e2a8; border-radius: 3px; cursor: pointer; }
+#cw-booth .foot { position: absolute; right: 40px; top: 214px; display: flex; gap: 6px; }
 #cside { position: fixed; right: 10px; display: none; flex-direction: column; gap: 4px; z-index: 30; }
 #cside.folded button:not(.fold) { display: none; }
 #cside .fold { opacity: .85; }
@@ -114,6 +137,8 @@ export class Windows {
     this.wh = { npc: 0, items: [], money: 0 };
     this.craft = { target: null, mats: [] };
     this.imp = { target: null };
+    this.embed = { target: null, gem: null, pos: 0 };
+    this.booth = { id: 0, mine: false, items: [], page: 0, pick: null };
     const style = document.createElement('style'); style.textContent = CSS; document.head.append(style);
     this.build();
     // Les clics dans l'inventaire sont redirigés vers la fenêtre ouverte qui en a besoin.
@@ -155,6 +180,11 @@ export class Windows {
     if (id === 'cw-wh') this.wh.npc = 0;
     if (id === 'cw-craft') this.craft = { target: null, mats: [] };
     if (id === 'cw-imp') this.imp.target = null;
+    if (id === 'cw-embed') this.embed = { target: null, gem: null, pos: 0 };
+    if (id === 'cw-booth') {
+      if (this.booth.mine) { this.send(this.P.msgAction({ id: this.getUser?.()?.id ?? 0, action: this.P.Action.BoothLeave })); this.chat('Étal fermé.', 'sys'); }
+      this.booth = { id: 0, mine: false, items: [], page: 0, pick: null };
+    }
     this.ui.renderInventory();
   }
 
@@ -247,6 +277,57 @@ export class Windows {
       this.send(this.P.msgItem({ id: t.uid, action: a === 'q' ? A.Improve : a === 'l' ? A.LevelUp : A.Repair }));
     };
 
+    // ---- sertissage des gemmes (DialogEmbed) : équipement, deux trous, Sertir / Retirer
+    const em = this.frame('cw-embed', `<div class="big" id="em-big" data-tip="Clic sur un équipement de ton inventaire"></div>
+      <div class="sock" id="em-s1" data-p="1" style="top:42px"></div><div class="sock" id="em-s2" data-p="2" style="top:90px"></div>
+      <div class="hint" id="em-hint"></div>
+      <div class="cw-btns"><button data-a="in">Sertir</button><button data-a="out">Retirer</button></div>`);
+    em.querySelectorAll('.sock').forEach((el) => { el.onclick = () => { const p = Number(el.dataset.p); this.embed.pos = this.embed.pos === p ? 0 : p; this.renderEmbed(); }; });
+    em.querySelector('#em-big').onclick = () => { this.embed = { target: null, gem: null, pos: 0 }; this.renderEmbed(); };
+    em.querySelector('.cw-btns').onclick = (e) => {
+      const a = e.target.closest('button')?.dataset.a; if (!a) return;
+      const t = this.embedTarget(); if (!t) return this.chat('Choisis d\'abord un équipement de ton inventaire.', 'err');
+      const user = this.getUser?.()?.id ?? 0;
+      if (a === 'in') {
+        if (!this.embed.gem) return this.chat('Clique sur une gemme de ton inventaire.', 'err');
+        const pos = this.embed.pos || (t.gem1 === 255 ? 1 : t.gem2 === 255 ? 2 : 0);
+        const g = pos === 1 ? t.gem1 : t.gem2;
+        if (!pos || g !== 255) return this.chat(!t.gem1 ? 'Cet objet n\'a pas de trou (ArtisanOu, Bird Island).' : 'Choisis un trou vide.', 'err');
+        this.send(this.P.msgGemEmbed({ user, item: t.uid, gem: this.embed.gem.uid, pos }));
+        this.embed.gem = null; this.embed.pos = 0;
+      } else {
+        const pos = this.embed.pos || (t.gem2 && t.gem2 !== 255 ? 2 : t.gem1 && t.gem1 !== 255 ? 1 : 0);
+        if (!pos) return this.chat('Aucune gemme à retirer.', 'err');
+        this.send(this.P.msgGemEmbed({ user, item: t.uid, gem: 0, pos, action: 1 }));
+        this.embed.pos = 0;
+      }
+      setTimeout(() => this.renderEmbed(), 500);
+    };
+
+    // ---- étal (DialogMpcBooth) : le sien (mise en vente) ou celui d'un autre joueur (achat)
+    const bo = this.frame('cw-booth', `<div class="bt" id="bo-title"></div><div id="bo-grid"></div>
+      <button class="pg" data-a="up" style="top:156px">▲</button><button class="pg" data-a="down" style="top:193px">▼</button>
+      <div class="sell" id="bo-sell"></div><div class="foot" id="bo-foot"></div>`);
+    bo.onclick = (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      const B = this.booth, A = this.P.ItemAction;
+      if (b.dataset.a === 'up') { B.page = Math.max(0, B.page - 1); this.renderBooth(); }
+      if (b.dataset.a === 'down') { if ((B.page + 1) * 6 < B.items.length) B.page++; this.renderBooth(); }
+      if (b.dataset.buy) this.send(this.P.msgItem({ id: Number(b.dataset.buy), command: B.id, action: A.BoothPurchase }));
+      if (b.dataset.back) this.send(this.P.msgItem({ id: Number(b.dataset.back), command: B.id, action: A.BoothRemove }));
+      if (b.dataset.a === 'put') {
+        const it = B.pick, price = Math.floor(Number(this.$('bo-price').value));
+        if (!it) return this.chat('Clique sur un objet de ton inventaire à mettre en vente.', 'err');
+        if (!(price > 0)) return this.chat('Indique un prix.', 'err');
+        const cps = this.$('bo-cur').value === 'cp';
+        this.booth.pending = { uid: it.uid, itemtype: it.itemtype, plus: it.plus, cps };
+        this.send(this.P.msgItem({ id: it.uid, command: price, action: cps ? A.BoothSellPoints : A.BoothSell }));
+        B.pick = null; this.renderBooth();
+      }
+      if (b.dataset.a === 'leave') this.close('cw-booth');
+      if (b.dataset.a === 'refresh') this.queryBooth();
+    };
+
     // ---- VIP
     const vip = document.createElement('div');
     vip.className = 'cw'; vip.id = 'cw-vip';
@@ -298,7 +379,7 @@ export class Windows {
     const side = document.createElement('div');
     side.id = 'cside';
     side.innerHTML = `<button data-w="fold" class="fold">☰ Menus</button><button data-w="mall">🛒 Boutique CPs</button><button data-w="vip">★ VIP</button>
-      <button data-w="craft">⚒ Forge</button><button data-w="imp">✦ Amélioration</button><button data-w="hunt">⚔ Chasse auto</button><button data-w="guild">🏰 Guilde</button><button data-w="guide">📜 Guide</button><button data-w="events">📅 Événements</button>`;
+      <button data-w="craft">⚒ Forge</button><button data-w="imp">✦ Amélioration</button><button data-w="embed">💎 Sertissage</button><button data-w="booth">🏪 Étal</button><button data-w="hunt">⚔ Chasse auto</button><button data-w="guild">🏰 Guilde</button><button data-w="guide">📜 Guide</button><button data-w="events">📅 Événements</button>`;
     side.onclick = (e) => {
       const w = e.target.closest('button')?.dataset.w;
       if (w === 'fold') { this.sideFolded = !side.classList.contains('folded'); side.classList.toggle('folded', this.sideFolded); return; }
@@ -306,6 +387,8 @@ export class Windows {
       if (w === 'vip') { this.renderVip(); this.open('cw-vip'); }
       if (w === 'craft') { this.open('cw-craft'); this.renderCraft(); this.ui.toggleInventory(true); }
       if (w === 'imp') { this.open('cw-imp'); this.renderImp(); this.ui.toggleInventory(true); }
+      if (w === 'embed') { this.open('cw-embed'); this.renderEmbed(); this.ui.toggleInventory(true); }
+      if (w === 'booth') this.onOpenBooth?.();
       if (w === 'guild') this.onGuild?.();
       if (w === 'guide') this.onGuide?.();
       if (w === 'events') this.onEvents?.();
@@ -606,6 +689,22 @@ export class Windows {
       setTimeout(() => this.queryWarehouse(), 400);
       return true;
     }
+    if (this.isOpen('cw-booth') && this.booth.mine) {
+      if (this.booth.items.some((x) => x.uid === it.uid)) return null;
+      if (peek) return 'mettre en vente sur l\'étal';
+      this.booth.pick = it; this.renderBooth(); setTimeout(() => this.$('bo-price')?.focus(), 0); return true;
+    }
+    if (this.isOpen('cw-embed')) {
+      const isGem = Math.floor(it.itemtype / 1000) === 700;
+      if (isGem) {
+        if (!this.embedTarget()) return null;
+        if (peek) return 'choisir cette gemme';
+        this.embed.gem = it; this.renderEmbed(); return true;
+      }
+      if (!equipable(it.itemtype)) return null;
+      if (peek) return 'choisir pour le sertissage';
+      this.embed = { target: it.uid, gem: null, pos: 0 }; this.renderEmbed(); return true;
+    }
     if (this.isOpen('cw-imp')) {
       if (!equipable(it.itemtype)) return null;
       if (peek) return 'choisir pour l\'amélioration';
@@ -625,6 +724,87 @@ export class Windows {
       this.renderCraft(); return true;
     }
     return null;
+  }
+
+  /* ---------------- sertissage */
+  embedTarget() { return this.embed.target ? this.ui.items.get(this.embed.target) : null; }
+
+  renderEmbed() {
+    if (!this.isOpen('cw-embed')) return;
+    const t = this.embedTarget(), E = this.embed;
+    this.$('em-big').innerHTML = t ? `<img src="/icon/${t.itemtype}.webp" alt="">` : '';
+    this.$('em-big').dataset.tip = t ? `${this.ui.itemName(t.itemtype)}${t.plus ? ' +' + t.plus : ''}\n(clic : changer)` : 'Clic sur un équipement de ton inventaire';
+    for (const p of [1, 2]) {
+      const el = this.$('em-s' + p), g = t ? (p === 1 ? t.gem1 : t.gem2) : 0;
+      el.className = 'sock' + (E.pos === p ? ' on' : '') + (t && !g ? ' none' : '');
+      const fill = g && g !== 255 ? `<img src="/icon/${700000 + g}.webp" alt="">`
+        : E.gem && g === 255 && (E.pos === p || (!E.pos && (p === 1 ? true : t.gem1 !== 255))) ? `<img src="/icon/${E.gem.itemtype}.webp" alt="">` : '';
+      el.innerHTML = fill || (!t ? '' : !g ? 'pas de trou' : 'vide');
+      if (E.gem && g === 255 && fill) el.classList.add('new');
+      el.dataset.tip = !t ? '' : !g ? 'Pas de trou (ArtisanOu, Bird Island)' : g === 255 ? 'Trou vide' : this.ui.itemName(700000 + g);
+    }
+    this.$('em-hint').textContent = !t ? '1) Clic sur un équipement de ton inventaire.'
+      : !E.gem ? '2) Clic sur une gemme de ton inventaire, ou sur un trou pour retirer sa gemme.' : `Gemme : ${this.ui.itemName(E.gem.itemtype)}`;
+    this.ui.renderInventory();
+  }
+
+  /* ---------------- étal */
+  /** Réponse du serveur à l'ouverture de son étal (MsgAction BoothSpawn). */
+  onBoothSpawn(id) {
+    this.booth = { id, mine: true, items: [], page: 0, pick: null };
+    this.open('cw-booth'); this.renderBooth(); this.ui.toggleInventory(true);
+    this.chat('Étal ouvert : clique sur un objet de ton inventaire, fixe son prix et mets-le en vente.', 'sys');
+  }
+
+  /** Clic sur l'étal d'un autre joueur. */
+  openBooth(npc) {
+    if (this.booth.mine) return this.chat('Ferme d\'abord ton propre étal.', 'err');
+    this.booth = { id: npc.id, mine: false, items: [], page: 0, pick: null, name: npc.name };
+    this.open('cw-booth'); this.queryBooth();
+  }
+
+  queryBooth() {
+    this.booth.items = []; this.renderBooth();
+    this.send(this.P.msgItem({ id: this.booth.id, action: this.P.ItemAction.BoothQuery }));
+  }
+
+  /** Objet d'un étal (MsgItemInfoEx), objet mis en vente ou retiré (MsgItem 22 / 23 / 29). */
+  onBoothItem(p) {
+    const B = this.booth;
+    if (!B.id || B.mine || p.booth !== B.id) return;
+    B.items = B.items.filter((x) => x.uid !== p.uid).concat([{ uid: p.uid, itemtype: p.itemtype, plus: p.plus, price: p.price, cps: p.mode === 3, gem1: p.gem1, gem2: p.gem2 }]);
+    this.renderBooth();
+  }
+
+  onBoothAction(p) {
+    const B = this.booth, A = this.P.ItemAction;
+    if (!B.id) return;
+    if ((p.action === A.BoothSell || p.action === A.BoothSellPoints) && B.mine) {
+      const it = this.ui.items.get(p.id) ?? B.pending;
+      B.items = B.items.filter((x) => x.uid !== p.id).concat([{ uid: p.id, itemtype: it?.itemtype, plus: it?.plus, price: p.command, cps: p.action === A.BoothSellPoints }]);
+      B.pending = null;
+    }
+    if (p.action === A.BoothRemove) B.items = B.items.filter((x) => x.uid !== p.id);
+    this.renderBooth();
+  }
+
+  renderBooth() {
+    if (!this.isOpen('cw-booth')) return;
+    const B = this.booth, pos = [[32, 43, 122, 41, 133, 62], [223, 43, 317, 41, 328, 62], [32, 100, 122, 99, 133, 118], [223, 99, 317, 99, 328, 118], [32, 157, 122, 157, 133, 174], [223, 155, 317, 155, 328, 174]];
+    this.$('bo-title').textContent = B.mine ? '' : `Étal de ${B.name ?? ''}`;
+    const page = B.items.slice(B.page * 6, B.page * 6 + 6);
+    this.$('bo-grid').innerHTML = page.map((x, i) => {
+      const [ix, iy, px, py, bx, by] = pos[i];
+      const name = this.ui.itemName(x.itemtype) + (x.plus ? ` +${x.plus}` : '');
+      return `<div class="it" style="left:${ix}px;top:${iy}px" data-tip="${name}"><img src="/icon/${x.itemtype}.webp" alt=""></div>
+        <div class="pr ${x.cps ? 'cp' : ''}" style="left:${px}px;top:${py}px">${x.price.toLocaleString('fr-FR')} ${x.cps ? 'CPs' : '💰'}</div>
+        <button class="ac" style="left:${bx}px;top:${by}px" ${B.mine ? `data-back="${x.uid}">Retirer` : `data-buy="${x.uid}">Acheter`}</button>`;
+    }).join('') + (!B.items.length ? `<div style="position:absolute;left:30px;top:100px;color:#9fb8c6">${B.mine ? 'Rien en vente pour l\'instant.' : 'Cet étal est vide.'}</div>` : '');
+    this.$('bo-sell').innerHTML = B.mine ? (B.pick
+      ? `<img src="/icon/${B.pick.itemtype}.webp" style="width:22px;height:22px" alt=""><span>${this.ui.itemName(B.pick.itemtype)}</span> Prix <input id="bo-price" type="number" min="1" inputmode="numeric">
+         <select id="bo-cur"><option value="silver">argent</option><option value="cp">CPs</option></select><button data-a="put">Mettre en vente</button>`
+      : '<span>Clique sur un objet de ton inventaire pour le mettre en vente.</span>') : '';
+    this.$('bo-foot').innerHTML = B.mine ? '<button data-a="leave">Fermer l\'étal</button>' : '<button data-a="refresh">Actualiser</button>';
   }
 
   /* ---------------- VIP / boutique */

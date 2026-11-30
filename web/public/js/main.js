@@ -286,10 +286,14 @@ async function onPacket(p) {
     case T.MsgItem:
       if (!state.ui) break;
       if (p.action === ItemAction.BankQuery) { state.windows?.onBank(p.command); break; }
+      if ([ItemAction.BoothSell, ItemAction.BoothSellPoints, ItemAction.BoothRemove].includes(p.action)) { state.windows?.onBoothAction(p); break; }
       if (p.action === ItemAction.EquipmentWear) state.ui.moveItem(p.id, p.command);
       else if (p.action === ItemAction.EquipmentRemove) state.ui.moveItem(p.id, 0);
       else if (p.action === ItemAction.InventoryRemove) state.ui.removeItem(p.id);
       syncEquipment();
+      break;
+    case T.MsgItemInfoEx:
+      state.windows?.onBoothItem(p);
       break;
     case T.MsgUserAttrib:
       onAttributes(p);
@@ -391,6 +395,9 @@ async function onPacket(p) {
 async function onAction(p) {
   const hero = state.hero, me = state.user?.id;
   switch (p.action) {
+    case Action.BoothSpawn:
+      if (p.id === me && p.command) state.windows?.onBoothSpawn(p.command);
+      break;
     case Action.PkMode:
       if (p.id === me) state.classic?.setPk(p.command);
       break;
@@ -707,6 +714,7 @@ function talkTo(npc) {
   approach(npc, 3, () => {
     faceTo(state.hero, npc.id);
     if (npc.npcType === 3) { state.conn.send(msgNpc(npc.id)); setTimeout(() => state.windows?.openWarehouse(npc), 300); return; }
+    if (npc.npcType === 14) return state.windows?.openBooth(npc);   // étal d'un joueur
     if (goods) return state.ui.openShop(npc, goods);
     state.conn.send(msgNpc(npc.id));
     // Certains PNJ (objets de quête, rosée, montures…) ne répondent rien hors contexte : on le dit.
@@ -736,6 +744,24 @@ function travel(cell) {
   chat(`En route vers (${cell[0]}, ${cell[1]}).`, 'sys');
 }
 function isFree([x, y]) { return mapView.walkable?.(x, y) ?? true; }
+
+/** Ouvre son étal au Marché : le serveur exige d'être 2 cases à droite d'un drapeau d'étal (ShopFlag) libre. */
+function openOwnBooth() {
+  if (state.windows?.booth?.mine) return state.windows.open('cw-booth');
+  if (state.mapId !== 1036) { chat('Les étals ne s\'ouvrent qu\'au Marché (Market), à côté d\'un drapeau d\'étal.', 'err'); return; }
+  const ents = [...state.entities.values()];
+  const busy = (f) => ents.some((e) => e.kind === 'npc' && e.npcType === 14 && e.cell[0] === f.cell[0] + 3 && e.cell[1] === f.cell[1])
+    || ents.some((e) => e.kind === 'player' && e !== state.hero && e.cell[0] === f.cell[0] + 2 && e.cell[1] === f.cell[1]);
+  const h = state.hero.cell;
+  const flag = ents.filter((e) => e.kind === 'npc' && e.npcType === 16 && !busy(e))
+    .sort((a, b) => Math.hypot(a.cell[0] - h[0], a.cell[1] - h[1]) - Math.hypot(b.cell[0] - h[0], b.cell[1] - h[1]))[0];
+  if (!flag) { chat('Aucun drapeau d\'étal libre à proximité : approche-toi des allées du Marché.', 'err'); return; }
+  const spot = [flag.cell[0] + 2, flag.cell[1]];
+  approach({ cell: spot }, 0, () => {
+    state.conn.send(msgAction({ id: state.user.id, action: Action.BoothSpawn, x: spot[0], y: spot[1] }));
+    setTimeout(() => { if (!state.windows?.booth?.mine) chat('L\'étal n\'a pas pu s\'ouvrir ici (emplacement occupé ou non autorisé).', 'err'); }, 1500);
+  });
+}
 
 function walkTo(cell) {
   const hero = state.hero;
@@ -928,6 +954,7 @@ async function enterWorld(mapId, x, y, direction) {
       state.events = new Events({ travel: (where) => state.guide.go({ where }), announce });
       state.bossbar ??= new BossBar(state);
       state.windows.onEvents = () => state.events.toggle();
+      state.windows.onOpenBooth = openOwnBooth;
       buffs();
       addEventListener('keydown', (e) => { if ((e.key === 'g' || e.key === 'G') && document.activeElement?.tagName !== 'INPUT') guild().toggle(); });
       const renderSkills = ui.renderSkills.bind(ui);

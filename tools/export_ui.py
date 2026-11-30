@@ -44,7 +44,7 @@ for sec in sections:
         n += save(vpath, os.path.splitext(os.path.basename(vpath))[0])
 
 for name in ('DialogMpcGoods', 'DialogQuery', 'DialogFuse', 'DialogImprove', 'DialogQuery_Role', 'DialogQuery_Mission', 'DialogSetup', 'DialogTask',
-             'DialogQuery_Weapon', 'DialogQuery_Role_More'):
+             'DialogQuery_Weapon', 'DialogQuery_Role_More', 'DialogEmbed', 'DialogMpcBooth'):
     n += save(f'data/main/{name}.dds', name)
 # Fiche du personnage : orbes d'onglets (statut, équipement, armes, compétences), filtres et flèches des listes.
 for sec in ('Check61', 'Check63', 'Check64', 'Check65', 'Button200', 'Button201', 'Button202', 'Button203', 'Button204', 'Button41'):

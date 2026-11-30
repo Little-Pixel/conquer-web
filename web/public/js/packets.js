@@ -5,18 +5,20 @@ export const T = {
   MsgAction: 10010, MsgPlayer: 10014, MsgUserAttrib: 10017,
   MsgFriend: 1019, MsgTeam: 1023, MsgTeamMember: 1026, MsgTrade: 1056,
   MsgName: 1015, MsgSynAttr: 1106, MsgSyndicate: 1107, MsgSynMemberList: 2102, MsgQuiz: 2068,
-  MsgWeaponSkill: 1025, MsgFlushExp: 1104,
+  MsgWeaponSkill: 1025, MsgFlushExp: 1104, MsgItemInfoEx: 1108,
 };
 
 export const Action = {
   LoginSpawn: 74, LoginInventory: 75, LoginRelationships: 76, LoginProficiencies: 77,
   LoginSpells: 78, LoginGuild: 97, LoginComplete: 132,
   PkMode: 96, MapPortal: 85, MapTeleport: 86, CharacterRevive: 94, Kickback: 108, RemoveEntity: 135, MapJump: 137, CharacterDead: 145,
+  BoothSpawn: 111, BoothLeave: 114,
 };
 
 export const Interact = { Attack: 2, Kill: 14, MagicAttack: 24, Shoot: 28 };
 export const ItemAction = { ShopPurchase: 1, ShopSell: 2, InventoryRemove: 3, InventoryEquip: 4, EquipmentWear: 5, EquipmentRemove: 6,
-  BankQuery: 9, BankDeposit: 10, BankWithdraw: 11, Repair: 14, RepairAll: 15, Improve: 19, LevelUp: 20 };
+  BankQuery: 9, BankDeposit: 10, BankWithdraw: 11, Repair: 14, RepairAll: 15, Improve: 19, LevelUp: 20,
+  BoothQuery: 21, BoothSell: 22, BoothRemove: 23, BoothPurchase: 24, BoothSellPoints: 29 };
 export const Dialog = { Dialog: 1, Option: 2, Input: 3, Avatar: 4, Finish: 100, Answer: 101 };
 export const Attr = { Hp: 0, MaxHp: 1, Mp: 2, MaxMp: 3, Money: 4, Exp: 5, PkPoints: 6, Stamina: 8, Points: 10, Level: 12, Spirit: 13, Vitality: 14, Strength: 15, Agility: 16, HeavensBlessing: 17, Mesh: 11, StatusFlag: 25, XpCircle: 27, Cps: 29, VipLevel: 39 };
 
@@ -358,6 +360,10 @@ export function parse(buf) {
         amountLimit: v.getUint16(14, true), mode: v.getUint16(16, true), position: v.getUint16(18, true), plus: u8[28],
         gem1: u8[24], gem2: u8[25], color: u8.length >= 44 ? v.getInt32(40, true) : 0,
         bless: u8[29], bound: u8[30], enchant: u8[31], compose: u8.length >= 48 ? v.getUint32(44, true) : 0 };
+    case T.MsgItemInfoEx:   // objet d'un étal de joueur
+      return { type, uid: v.getUint32(4, true), booth: v.getUint32(8, true), price: v.getUint32(12, true), itemtype: v.getUint32(16, true),
+        amount: v.getUint16(20, true), amountLimit: v.getUint16(22, true), mode: v.getUint16(24, true), gem1: u8[32], gem2: u8[33],
+        plus: u8[36], bless: u8[37], enchant: u8[38] };
     case T.MsgPackage: {
       const items = [];
       if (u8.length >= 16 && u8[8] === 0) {
