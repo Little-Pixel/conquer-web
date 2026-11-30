@@ -77,8 +77,8 @@ const CSS = `
 `;
 
 export class ClassicBar {
-  constructor({ ui, data, onPk, onWalk, onToggleMap, onSound, chat, onChar, onXpSkill, onHotSkill, onOptions }) {
-    Object.assign(this, { ui, data, onPk, onWalk, onToggleMap, onSound, chat, onChar, onXpSkill, onHotSkill, onOptions });
+  constructor({ ui, data, onPk, onWalk, onToggleMap, onSound, chat, onChar, onXpSkill, onHotSkill, onOptions, onEmotes }) {
+    Object.assign(this, { ui, data, onPk, onWalk, onToggleMap, onSound, chat, onChar, onXpSkill, onHotSkill, onOptions, onEmotes });
     this.kills = new Map();     // nom du monstre → nombre tué
     this.pk = 3;
     this.walk = false;
@@ -96,6 +96,8 @@ export class ClassicBar {
       `<div class="orb" id="corb-mp" style="left:52px;top:54px;width:40px;height:86px;background-image:url(${U('ProgressMP')})"></div>`,
       `<div class="orb" id="corb-hp2" style="left:52px;top:54px;width:40px;height:86px;background-image:url(${U('ProgressHP')});transform:scaleX(-1);transform-origin:18px 0;display:none"></div>`,
       `<div class="orb" id="csta" style="left:44px;top:62px;width:8px;height:72px;background-image:url(${U('ProgressForce')})" title="Endurance"></div>`,
+      // Bénédiction : endurance jusqu'à 150, les 50 points en plus en jaune par-dessus la barre bleue.
+      `<div class="orb" id="csta2" style="left:44px;top:62px;width:8px;height:72px;background-image:url(${U('ProgressForce')});filter:sepia(1) saturate(6) hue-rotate(5deg) brightness(1.15);pointer-events:none"></div>`,
       `<div class="xpring" id="cxpr" style="background-image:url(${U('ProgressPower')})"></div>`,
       `<div class="orb-hit" id="corb-hit"></div>`,
       `<div class="xp" id="cxp"><div></div></div>`,
@@ -232,6 +234,7 @@ export class ClassicBar {
     if (key === 'items') return this.ui.toggleInventory();
     if (key === 'status') return this.onChar(0);
     if (key === 'options') return this.onOptions ? this.onOptions() : this.toggle(key);
+    if (key === 'action') return this.onEmotes?.();
     if (key === 'pk') { this.pk = (this.pk + 1) % PK.length; this.onPk(this.pk); this.setPk(this.pk); return; }
     this.chat('Cette fenêtre n\'est pas encore disponible.', 'sys');
   }
@@ -255,9 +258,12 @@ export class ClassicBar {
     hp2.style.display = noMana ? '' : 'none';
     hp2.style.clipPath = `inset(${(1 - hp) * 100}% 0 0 0)`;
     this.el.querySelector('#corb-mp').style.clipPath = `inset(${(1 - mp) * 100}% 0 0 0)`;
-    const sta = Math.max(0, Math.min(1, (u.stamina ?? 100) / 100));
+    const blessed = (u.blessUntil ?? 0) > Date.now(), maxSta = blessed ? 150 : 100, st = u.stamina ?? 100;
+    const sta = Math.max(0, Math.min(1, st / 100)), extra = Math.max(0, Math.min(1, (st - 100) / 50));
     this.el.querySelector('#csta').style.clipPath = `inset(${(1 - sta) * 100}% 0 0 0)`;
-    this.el.querySelector('#csta').title = `Endurance ${u.stamina ?? 100} / 100`;
+    this.el.querySelector('#csta2').style.clipPath = `inset(${(1 - extra) * 100}% 0 0 0)`;
+    this.el.querySelector('#csta2').style.display = extra > 0 ? '' : 'none';
+    this.el.querySelector('#csta').title = `Endurance ${st} / ${maxSta}${blessed ? ' (béni)' : ''}`;
     this.el.querySelector('#corb-hit').title = noMana ? `PV ${u.hp} / ${u.maxHp}` : `PV ${u.hp} / ${u.maxHp}\nPM ${u.mp} / ${u.maxMp}`;
     const need = this.data.levexp[u.level] ?? 0;
     const xp = need ? Math.min(1, u.exp / need) : 0;

@@ -424,9 +424,33 @@ async function onPacket(p) {
   }
 }
 
+// Émotes (bouton « Actions ») : assis recharge la stamina plus vite (géré par le serveur), allongé encore plus.
+const EMOTES = [[250, 'Assis'], [270, 'Allongé'], [190, 'Saluer'], [200, 'S\'incliner'], [210, 'À genoux'], [150, 'Joie'], [160, 'Colère'],
+  [170, 'Tristesse'], [230, 'Cool'], ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => [n, `Danse ${n}`])];
+function doEmote(cmd) {
+  if (!state.hero || state.hero.dead) return;
+  state.hero.steps.length = 0;
+  state.hero.emote(cmd);
+  state.conn.send(msgAction({ id: state.user.id, action: 81, command: cmd, x: state.hero.cell[0], y: state.hero.cell[1], direction: state.hero.direction }));
+}
+function toggleEmotes() {
+  let el = $('emotes');
+  if (!el) {
+    el = Object.assign(document.createElement('div'), { id: 'emotes' });
+    el.innerHTML = EMOTES.map(([c, n]) => `<button data-e="${c}">${n}</button>`).join('');
+    el.onclick = (e) => { const c = e.target.closest('[data-e]')?.dataset.e; if (c) { doEmote(Number(c)); el.style.display = 'none'; } };
+    document.body.append(el);
+  }
+  el.style.display = el.style.display === 'grid' ? 'none' : 'grid';
+}
+
 async function onAction(p) {
   const hero = state.hero, me = state.user?.id;
   switch (p.action) {
+    case 81: {   // émote d'un autre joueur
+      if (p.id !== me) actorById(p.id)?.emote(p.command & 0xffff);
+      break;
+    }
     case Action.BoothSpawn:
       if (p.id === me && p.command) state.windows?.onBoothSpawn(p.command);
       break;
@@ -956,6 +980,7 @@ async function enterWorld(mapId, x, y, direction) {
         // Compétence XP : sur soi (Superman, Cyclone…) elle part tout de suite ; sinon elle devient la compétence active.
         // Compétence d'un raccourci F1–F10 : sur soi elle part tout de suite, sinon elle devient la compétence active.
         onOptions: () => state.windows.toggleOptions(),
+        onEmotes: () => toggleEmotes(),
         onHotSkill: (type) => {
           const m = state.data.magic[type];
           if (m?.target === 2 && m.xp !== 1) castSkill(type, state.hero);

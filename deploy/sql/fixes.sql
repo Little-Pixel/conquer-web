@@ -177,3 +177,12 @@ UPDATE cq_action SET param = 'e_money += 215' WHERE id = 5056124;
 UPDATE cq_action SET param = 'Congratulations! You have got 215 CPs in your inventory. Have a check.' WHERE id = 5056125;
 UPDATE cq_action SET param = '%user_name exchanged a DB for 215 CPs.' WHERE id = 5056126;
 UPDATE cq_action SET param = '~the~Lottery~Center~and~try~your~luck~at~most~20~times~every~12~hours.~And~I~charge~you~only~27~CPs~or~a~Lottery~Ticket~for~each~admission.' WHERE id = 5050003;
+
+-- Maîtres de classe du Moine et du Pirate au Job Center (1004), comme dans les clients récents : Head Abbot (36,33)
+-- et Pirate Lord (58,32), qui reprennent le script de promotion de l'ancien ClassMaster du marché.
+UPDATE cq_npc SET name = 'HeadAbbot', mapid = 1004, cellx = 36, celly = 33 WHERE id = 300502;
+DROP TEMPORARY TABLE IF EXISTS tmp_npc;
+CREATE TEMPORARY TABLE tmp_npc AS SELECT * FROM cq_npc WHERE id = 300502;
+UPDATE tmp_npc SET id = 300503, name = 'PirateLord', cellx = 58, celly = 32, lookface = 7770;
+INSERT IGNORE INTO cq_npc SELECT * FROM tmp_npc;
+DROP TEMPORARY TABLE tmp_npc;

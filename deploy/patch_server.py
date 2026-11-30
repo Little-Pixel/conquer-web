@@ -660,3 +660,21 @@ patch("States/Monster.cs", [
             }
 """),
 ])
+# Bénédiction : plus offerte à la création du personnage (seule la Praying Stone la donne) ; les points d'entraînement
+# en ligne du joueur béni (toutes les 10 min) donnent directement l'expérience au lieu de s'accumuler sans fenêtre pour la réclamer.
+patch("Packets/MsgRegister.cs", [
+    ("                HeavenBlessing = DateTime.Now.AddDays(30),\n", "                HeavenBlessing = null,\n"),
+])
+patch("States/Character.cs", [
+    ("""                    if (m_blessPoints >= 10)
+                    {
+                        GodTimeExp += 60;
+""", """                    if (m_blessPoints >= 10)
+                    {
+                        await AwardExperienceAsync(CalculateExpBall(60), true);
+                        await SendAsync("Bénédiction : tu reçois de l'expérience d'entraînement en ligne.");
+"""),
+])
+patch("Program.cs", [
+    ("                                HeavenBlessing = DateTime.Now.AddDays(30),\n", "                                HeavenBlessing = null,\n"),
+])

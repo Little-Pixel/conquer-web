@@ -413,6 +413,14 @@ export class Actor {
     if (!this.motions.has(action)) this.ensureMotion(action);
   }
 
+  /** Émote (MsgAction 81) : assis (250) et allongé (270) restent en place jusqu'au prochain déplacement, les autres se jouent une fois. */
+  emote(cmd) {
+    if (this.dead) return;
+    if (cmd === 250 || cmd === 270) { this.posture = { action: cmd, start: performance.now() }; this.oneShot = null; if (!this.motions.has(cmd)) this.ensureMotion(cmd); }
+    else if (cmd === 100) this.posture = null;
+    else { this.posture = null; this.playOnce(cmd); }
+  }
+
   die() {
     if (this.dead) return;
     this.dead = true;
@@ -446,6 +454,7 @@ export class Actor {
     const from = this.steps.length ? this.steps[this.steps.length - 1].to : this.cell;
     const dist = Math.max(Math.abs(to[0] - from[0]), Math.abs(to[1] - from[1]));
     // En vol (Fly) : pas de course ni de saut, le personnage plane, un peu plus vite qu'un saut (~ 45 ms par case).
+    this.posture = null;
     const glide = this.flying && !silent;
     if (glide) jump = false;
     const dur = glide ? 45 * Math.max(1, dist) : jump ? 450 + dist * 25 : (run ? (this.cyclone ? 170 : 260) : 480) * Math.max(1, dist);
@@ -518,6 +527,7 @@ export class Actor {
     this.screen = [ox, oy - this.height];
     let action = this.action, start = this.actionStart, hold = false;
     if (this.dead) { action = ACT.die; start = this.deadAt; hold = true; }
+    else if (this.posture && !this.step && !this.oneShot) { action = this.posture.action; start = this.posture.start; hold = true; }
     else if (this.oneShot && !this.step) {
       const os = this.oneShot, om = this.motions.get(os.action);
       const len = om ? Math.max(1, om.tracks[0]?.frames ?? 1) * om.interval : 0;
