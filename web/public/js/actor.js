@@ -436,8 +436,11 @@ export class Actor {
     if (this.ghost) run = false;   // un fantôme marche, comme dans le jeu d'origine
     const from = this.steps.length ? this.steps[this.steps.length - 1].to : this.cell;
     const dist = Math.max(Math.abs(to[0] - from[0]), Math.abs(to[1] - from[1]));
-    const dur = jump ? 450 + dist * 25 : (run ? 260 : 480) * Math.max(1, dist);
-    this.steps.push({ to: [...to], dur, run, jump, silent });   // silent : déplacement fait par le serveur (ruée), rien à lui envoyer
+    // En vol (Fly) : pas de course ni de saut, le personnage plane, un peu plus vite qu'un saut (~ 45 ms par case).
+    const glide = this.flying && !silent;
+    if (glide) jump = false;
+    const dur = glide ? 45 * Math.max(1, dist) : jump ? 450 + dist * 25 : (run ? 260 : 480) * Math.max(1, dist);
+    this.steps.push({ to: [...to], dur, run, jump, silent, glide });   // silent : déplacement fait par le serveur (ruée), rien à lui envoyer
   }
 
   teleport(x, y) {
@@ -458,7 +461,7 @@ export class Actor {
       const dx = s.to[0] - s.from[0], dy = s.to[1] - s.from[1];
       if (dx || dy) this.direction = Math.max(Math.abs(dx), Math.abs(dy)) === 1 ? dirTo(dx, dy) : dirToward(0, 0, dx, dy);
       this.rightFoot = !this.rightFoot;
-      this.play(s.jump ? ACT.jump : s.run ? (this.rightFoot ? ACT.runR : ACT.runL) : (this.rightFoot ? ACT.walkR : ACT.walkL));
+      if (s.glide) { if (this.action !== ACT.idle) this.play(ACT.idle); } else this.play(s.jump ? ACT.jump : s.run ? (this.rightFoot ? ACT.runR : ACT.runL) : (this.rightFoot ? ACT.walkR : ACT.walkL));
       s.action = this.action;
       Actor.ground?.(this, s.action, s.to, 0);
       this.onStep?.(s);
@@ -486,7 +489,7 @@ export class Actor {
     if (!this.ready) return;
     const [ox, oyGround] = project(this.pos[0], this.pos[1]);
     // Fly (état 28 du serveur) : le personnage s'élève et flotte doucement, comme dans le client d'origine.
-    const flyTarget = this.flying ? 70 + Math.sin(now / 420) * 5 : 0;
+    const flyTarget = this.flying ? 115 + Math.sin(now / 420) * 6 : 0;
     this.flyLift = (this.flyLift ?? 0) + (flyTarget - (this.flyLift ?? 0)) * 0.08;
     if (Math.abs(this.flyLift) < 0.2) this.flyLift = 0;
     const oy = oyGround - (this.lift ?? 0) - this.flyLift;

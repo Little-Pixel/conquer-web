@@ -326,18 +326,26 @@ async function onPacket(p) {
       // Ruée (Blade Tempest, sort 61) : le lanceur glisse jusqu'au bout de la ligne (position finale donnée par le serveur).
       if (att && state.data.magic[p.magic]?.sort === 61 && (p.x || p.y) && (p.x !== att.cell[0] || p.y !== att.cell[1])) {
         att.steps.length = 0; att.step = null;
+        const from = [...att.pos], n = Math.max(Math.abs(p.x - from[0]), Math.abs(p.y - from[1]));
         att.queueMove([p.x, p.y], { run: true, silent: true });
-        att.steps[0].dur = 120 + 25 * Math.max(Math.abs(p.x - att.pos[0]), Math.abs(p.y - att.pos[1]));
+        const dur = att.steps[0].dur = 120 + 25 * n;
+        if (p.magic === 11110) bladeTempest(att, from, [p.x, p.y], dur);
       }
       if (att) { att.playOnce(fx?.[0] > 100 ? fx[0] : ACT.attack + ((Math.random() * 3) | 0)); if (p.targets[0]) faceTo(att, p.targets[0].id); }
       // Compétences d'arc (RapidFire, Scatter…) : une flèche part de l'archer vers chaque cible.
       const bow = att && hasBow(att) && [1, 4].includes(state.data.magic[p.magic]?.sort);
-      if (bow) p.targets.forEach((t, i) => { const a = actorById(t.id); if (a) effects.arrow(anchorOf(att), anchorOf(a), 120 + i * 35); });
+      // Scatter (8001) : flèches tendues, petit impact d'arc à l'arrivée (pas l'explosion « fire-bomb » de MagicType.dat).
+      const scatter = p.magic === 8001;
+      if (bow) p.targets.forEach((t, i) => {
+        const a = actorById(t.id); if (!a) return;
+        const fl = effects.arrow(anchorOf(att), anchorOf(a), 120 + i * 35, { straight: scatter });
+        if (scatter) setTimeout(() => effects.play(effects.cat?.hit?.['500'] ?? 'm-b01', anchorOf(a)), 120 + i * 35 + fl.flightTime());
+      });
       if (fx) {
-        if (att) { effects.play(fx[2], anchorOf(att)); effects.play(fx[3], anchorOf(att)); }
+        if (att && p.magic !== 11110) { effects.play(fx[2], anchorOf(att)); effects.play(fx[3], anchorOf(att)); }
         let shown = 0;
         // Scatter : « fire-bomb » (MagicType.dat) sur chaque cible, mais à taille réduite.
-        const tfx = fx[4], topt = p.magic === 8001 ? { scale: 0.35 } : {};
+        const tfx = scatter ? '' : fx[4], topt = {};
         for (const t of p.targets) { const a = actorById(t.id); if (a && effects.play(tfx, anchorOf(a), topt)) shown++; }
         if (!shown && tfx && (p.x || p.y)) effects.play(tfx, anchorAt(p.x, p.y), topt);
         if (fx[5] && (att === state.hero || p.targets.some((t) => t.id === state.user?.id))) sound.play(fx[5], 0.5);
@@ -499,6 +507,20 @@ function killOrb(mob) {
     if (state.mapId === mapId && !hero.dead) effects.play('getxp1', anchorOf(hero), { scale: 0.7 });   // anneaux d'absorption
     state.classic?.kill(name);
   }, dur);
+}
+
+// Blade Tempest (pirate, 5611+) : effets « Rab_Est » du client récent — entaille au départ, images rémanentes et
+// tourbillons de lames semés le long de la ruée (app/cyc 0 à 9), impact « Rab_Est_acc » sur les cibles.
+function bladeTempest(att, from, to, dur) {
+  const dir = att.direction, mapId = state.mapId;
+  const at = (cx, cy) => () => { if (state.mapId !== mapId) return null; const [x, y] = project(cx, cy); return [x, y, (cx + cy) * 10 + 9, dir]; };
+  effects.play('rab_est_att', at(from[0], from[1]));
+  const n = Math.max(Math.abs(to[0] - from[0]), Math.abs(to[1] - from[1]));
+  const k = Math.min(10, Math.max(1, Math.ceil(n / 2)));
+  for (let i = 0; i < k; i++) {
+    const t = (i + 0.5) / k, cx = from[0] + (to[0] - from[0]) * t, cy = from[1] + (to[1] - from[1]) * t;
+    setTimeout(() => { effects.play(`rab_est_app${i}`, at(cx, cy)); effects.play(`rab_est_cyc${i}`, at(cx, cy)); }, dur * t);
+  }
 }
 
 function hasBow(a) { return Math.floor(((a === state.hero ? state.equip?.[4] : a.lookArgs?.right) ?? 0) / 1000) === 500; }
@@ -1090,7 +1112,7 @@ canvas.addEventListener('mousedown', (e) => {
   if (!mapView.walkable(...target)) return;
   hero.steps.length = 0;                           // drop queued steps, finish the current one
   const start = hero.step ? hero.step.to : hero.cell;
-  if ((e.ctrlKey || e.shiftKey) && !hero.ghost) {   // un fantôme ne saute pas (le serveur le refuse)
+  if ((e.ctrlKey || e.shiftKey) && !hero.ghost && !hero.flying) {   // un fantôme ne saute pas (le serveur le refuse), en vol on plane
     const dist = Math.max(Math.abs(target[0] - start[0]), Math.abs(target[1] - start[1]));
     if (dist === 0 || dist > 16) return;
     state.conn.send(msgAction({ id: state.user.id, action: Action.MapJump, command: (target[1] << 16) | target[0], x: start[0], y: start[1], direction: hero.direction }));
@@ -1100,7 +1122,7 @@ canvas.addEventListener('mousedown', (e) => {
   }
   const path = findPath(mapView, start, target, 80);
   if (!path) return;
-  const run = !state.walkMode && path.length > 2;
+  const run = !state.walkMode && path.length > 2 && !hero.flying;
   for (const c of path) hero.queueMove(c, { run });
 });
 

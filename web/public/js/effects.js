@@ -362,8 +362,8 @@ export class EffInstance {
 // Flèche d'arc (modèle 1050000 du client, MagicEffectArrow) : vole de l'archer vers la cible, orientée à l'écran.
 let arrowDoc = null;
 class ArrowFx {
-  constructor(from, to, delay = 0) {
-    Object.assign(this, { from, to });
+  constructor(from, to, delay = 0, opts = {}) {
+    Object.assign(this, { from, to, opts });
     this.group = new THREE.Group();
     this.start = performance.now() + delay;
     this.ready = (arrowDoc ??= getJson('/c3/obj/1050000.json')).then((doc) => {
@@ -380,6 +380,12 @@ class ArrowFx {
     }).catch(() => {});
   }
 
+  /** Durée du vol (ms), pour caler l'impact sur l'arrivée. */
+  flightTime() {
+    const a = this.from(), b = this.to();
+    return a && b ? Math.max(110, (Math.hypot(b[0] - a[0], b[1] - 12 - a[1]) / 1100) * 1000) : 150;
+  }
+
   update(now) {
     if (!this.mesh) return now - this.start < 2000;
     const a = this.from(), b = this.to();
@@ -392,7 +398,7 @@ class ArrowFx {
     if (t >= 1) return false;
     this.group.visible = true;
     const ux = (tx - sx) / (dist || 1), uy = (ty - sy) / (dist || 1);
-    const px = sx + (tx - sx) * t, py = sy + (ty - sy) * t - Math.sin(t * Math.PI) * dist * 0.06;   // légère courbe
+    const px = sx + (tx - sx) * t, py = sy + (ty - sy) * t - (this.opts.straight ? 0 : Math.sin(t * Math.PI) * dist * 0.06);   // légère courbe
     const k = 0.5;   // taille à l'écran
     for (let v = 0; v < this.out.length / 3; v++) {
       const x = this.pos[v * 3], y = this.pos[v * 3 + 1];
@@ -440,7 +446,7 @@ export class Effects {
   }
 
   /** Flèche de l'archer vers une cible (anchor → [x, y, ordre, dir]). */
-  arrow(from, to, delay = 0) { return this.add(new ArrowFx(from, to, delay)); }
+  arrow(from, to, delay = 0, opts = {}) { return this.add(new ArrowFx(from, to, delay, opts)); }
 
   add(inst) {
     this.scene.add(inst.group);
