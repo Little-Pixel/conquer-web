@@ -313,7 +313,9 @@ def effects_catalog(client):
                 continue
             pick = lambda v: v.lower() if v not in ('NULL', '0', '') and (v.lower() in effects or v.lower() in tme) else ''
             magic.setdefault(f[0], {})[f[7]] = [num(f[33]), pick(f[36]), pick(f[37]), pick(f[38]), pick(f[41]),
-                                               f[42].replace('\\', '/') if f[42] != 'NULL' else '']
+                                               f[42].replace('\\', '/') if f[42] != 'NULL' else '',
+                                               # Effet composé tracé devant le lanceur (FastBlade « windblade4.tme », ScentSword…).
+                                               pick(f[43][:-4] if f[43].lower().endswith('.tme') else f[43]) if len(f) > 43 else '']
     # Client récent (_overlay) : effets des compétences Moine/Pirate (ini/MagicEffect.ini) et effets 3D qui
     # manquent au 5187 ; leurs modèles et textures prennent des identifiants décalés (OVERLAY_ID).
     ov = client.overlay
@@ -332,7 +334,8 @@ def effects_catalog(client):
             g = lambda k: d.get(k) or base.get(k) or ''
             pick = lambda v: v.lower() if v and v.lower() in effects or v.lower() in tme else ''
             magic.setdefault(t, {})[lv] = [num(g('actofattacker')), pick(g('intoneeffect')), pick(g('role3deffectofattaker')),
-                                           '', pick(g('role3deffectoftarget')), g('soundoftarget').replace('\\', '/').lower()]
+                                           '', pick(g('role3deffectoftarget')), g('soundoftarget').replace('\\', '/').lower(),
+                                           pick(re.sub(r'(?i)\.tme$', '', g('role3deffectofaffecttarget')))]
     weapon = parse_ini(client.read('ini/WeaponEffect.ini') or b'')
     hit = {k: v.get('hiteffect', '').lower() for k, v in weapon.items() if v.get('hiteffect', '').lower() in effects}
     aura, flash = {}, {}

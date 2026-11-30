@@ -67,12 +67,17 @@ MAGICS = {
     11140: PASSIVE,                   # Windstorm
     11050: SELF_BOMB,                 # CannonBarrage (XP)
     11060: FAN,                       # Blackbeard'sRage (XP)
+    # Compétences de lance/baguette ajoutées chez Pedlar (livres 721157/721158), en ligne comme FastBlade.
+    11000: LINE,                      # DragonTail (baguette 561)
+    11005: LINE,                      # ViperFang (lance 560)
 }
+# Livres de compétences du client récent vendus par Pedlar (Twin City) : (livre, sort, arme, nom affiché).
+BOOKS = [(721157, 11000, 561, 'Dragon Tail'), (721158, 11005, 560, 'Viper Fang')]
 
 NEWBIE = {
     # profession : (main gauche, main droite, armure, objets d'inventaire [(type, nombre)])
-    60: (0, 610003, 0, [(1000000, 3), (136003, 1), (143003, 1)]),
-    70: (612003, 611003, 0, [(1000000, 3), (139003, 1), (144003, 1)]),
+    60: (0, 610003, 0, [(1000000, 3), (136003, 1), (143003, 1), (723753, 1)]),
+    70: (612003, 611003, 0, [(1000000, 3), (139003, 1), (144003, 1), (723753, 1)]),
 }
 
 
@@ -111,7 +116,7 @@ def main():
         sys.exit('pas de client _overlay')
     out = ['-- Généré par tools/export_classes.py (classes Moine et Pirate).']
 
-    items = [r for r in rows(ov, 'itemtype.dat') if r[0].isdigit() and int(r[0]) // 1000 in ITEM_TYPES]
+    items = [r for r in rows(ov, 'itemtype.dat') if r[0].isdigit() and (int(r[0]) // 1000 in ITEM_TYPES or int(r[0]) in {b[0] for b in BOOKS})]
     vals = []
     for r in items:
         src = r[:11] + r[12:12 + len(ITEM_COLS) - 11]
@@ -144,6 +149,20 @@ def main():
             vals += [t, n]
         out.append(f'INSERT INTO cq_newbie_info ({",".join(cols)}) VALUES ({",".join(map(str, vals))});')
     out.append(GOODS_SQL)
+    # Livres : maîtrise de l'arme 5 requise, apprentissage, livre consommé ; vendus par Pedlar (423).
+    for i, (book, magic, weapon, name) in enumerate(BOOKS):
+        a = 9901000 + i * 10
+        out.append(f'REPLACE INTO cq_action (id, id_next, id_nextfail, type, data, param) VALUES '
+                   f"({a}, {a + 1}, {a + 5}, 1021, 0, 'check {weapon} 5'), "
+                   f"({a + 1}, {a + 6}, {a + 2}, 1020, 0, 'check {magic}'), "
+                   f"({a + 2}, {a + 3}, 0, 1020, 0, 'learn {magic}'), "
+                   f"({a + 3}, {a + 4}, 0, 502, {book}, ''), "
+                   f"({a + 4}, 0, 0, 1010, 2005, 'Tu as appris {name}.'), "
+                   f"({a + 5}, 0, 0, 1010, 2005, '{name} : maitrise de l''arme niveau 5 requise.'), "
+                   f"({a + 6}, 0, 0, 1010, 2005, 'Tu connais deja {name}.');")
+        out.append(f'UPDATE cq_itemtype SET id_action = {a}, price = 5000 WHERE id = {book};')
+        out.append(f'INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly) SELECT 423, {book}, 0, 0 FROM DUAL '
+                   f'WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 423 AND itemtype = {book});')
     # Bonus des « + » (cq_itemaddition) des objets du client récent (ini/itemadd.ini) : Moine, Pirate, cravache.
     text = (ov.read('ini/itemadd.ini') or b'').decode('latin1')
     adds = [l.split() for l in text.splitlines() if l.strip() and l.split()[0].isdigit()]

@@ -272,12 +272,19 @@ export class Windows {
     // ---- amélioration (qualité / niveau / réparation)
     const im = this.frame('cw-imp', `<div class="big" id="imp-big" data-tip="Clic sur un équipement de ton inventaire"></div>
       <div class="small" id="imp-small"></div>
-      <div class="cw-btns" style="top:128px;padding:0 10px"><button data-a="q" data-tip="Consomme des DragonBalls">Qualité</button><button data-a="l" data-tip="Consomme un Météore (peut échouer et abîmer l'objet) ; sans Météore, une DragonBall">Niveau</button><button data-a="ld" data-tip="Consomme une DragonBall : réussite garantie">Niveau (DB)</button><button data-a="r">Réparer</button><button data-a="g" data-tip="Sertit la première gemme de ton sac dans un trou libre">Sertir</button></div>
-      <div class="cw-hint" style="top:186px;left:14px;right:14px">Qualité : DragonBall · Niveau : Météore (risqué) ou DragonBall (garanti)</div>`);
+      <div class="cw-btns imp-btns" style="top:124px;padding:0 6px;gap:3px"><button data-a="q" data-tip="Consomme des DragonBalls">Qualité</button><button data-a="l" data-tip="Consomme un Météore (peut échouer et abîmer l'objet) ; sans Météore, une DragonBall">Niveau</button><button data-a="ld" data-tip="Consomme une DragonBall : réussite garantie">Niv. (DB)</button><button data-a="r">Réparer</button><button data-a="g" data-tip="Sertit la première gemme de ton sac dans un trou libre">Sertir</button><button data-a="e" data-tip="Consomme la première gemme de ton sac : +1 à +255 PV selon sa qualité (garde le meilleur)">Enchanter</button></div>
+`);
     im.querySelector('.cw-btns').onclick = (e) => {
       const a = e.target.closest('button')?.dataset.a; if (!a) return;
       const t = this.imp.target; if (!t) return this.chat('Clique d\'abord sur un équipement de ton inventaire.', 'err');
       const A = this.P.ItemAction;
+      if (a === 'e') {
+        const gem = [...this.ui.items.values()].find((i) => i.position === 0 && Math.floor(i.itemtype / 1000) === 700);
+        if (!gem) return this.chat('Aucune gemme dans ton sac pour l\'enchantement.', 'err');
+        this.send(this.P.msgItem({ id: t.uid, command: gem.uid, action: 28 }));
+        this.chat(`Enchantement avec ${this.ui.itemName(gem.itemtype)}…`, 'sys');
+        return;
+      }
       if (a === 'g') {
         const gem = [...this.ui.items.values()].find((i) => i.position === 0 && Math.floor(i.itemtype / 1000) === 700);
         if (!gem) return this.chat('Aucune gemme dans ton sac.', 'err');

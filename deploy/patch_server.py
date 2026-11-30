@@ -745,3 +745,20 @@ patch("Packets/MsgTalk.cs", [
                 case "/clearinventory":
                     {"""),
 ])
+
+# Ambidextrie : katana (601) et chapelet (610) dans la main gauche quand la main droite tient le même type ;
+# Trojan (1x) et Moine (6x) ne tiennent une arme dans la main gauche qu'après leur première promotion (niveau 15).
+patch("States/Items/UserPackage.cs", [
+    ("                if (item.GetItemSubType() == 612 && this[Item.ItemPosition.RightHand]?.GetItemSubType() == 611)\n"
+     "                    position = Item.ItemPosition.LeftHand;\n",
+     "                if (item.GetItemSubType() == 612 && this[Item.ItemPosition.RightHand]?.GetItemSubType() == 611)\n"
+     "                    position = Item.ItemPosition.LeftHand;\n"
+     "                if (item.IsWeaponProBased() && this[Item.ItemPosition.LeftHand] == null\n"
+     "                    && this[Item.ItemPosition.RightHand]?.GetItemSubType() == item.GetItemSubType())\n"
+     "                    position = Item.ItemPosition.LeftHand;\n"),
+    ("            switch (position)\n            {\n                case Item.ItemPosition.RightHand:\n                    if (!item.IsHoldEnable())\n",
+     "            if (position == Item.ItemPosition.LeftHand && !item.IsShield() && !item.IsArrowSort()\n"
+     "                && (m_user.ProfessionSort == 1 || m_user.ProfessionSort == 6) && m_user.ProfessionLevel < 1 && m_user.Metempsychosis == 0)\n"
+     "            {\n                await m_user.SendAsync(\"Ambidextrie : disponible après ta première promotion (niveau 15).\");\n                return false;\n            }\n\n"
+     "            switch (position)\n            {\n                case Item.ItemPosition.RightHand:\n                    if (!item.IsHoldEnable())\n"),
+])

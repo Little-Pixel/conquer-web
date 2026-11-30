@@ -136,7 +136,7 @@ REPLACE INTO cq_action (id, id_next, id_nextfail, type, data, param) VALUES
  (9900461, 9900480, 0, 101, 0, 'Felicitations~!~Te~voila~promu.'),
  (9900480, 610067, 0, 102, 0, 'Merci. 0'),
  (9900490, 9900480, 0, 101, 0, 'Je~ne~forme~que~les~Moines~et~les~Pirates.'),
- (9900492, 9900480, 0, 101, 0, 'Tu~as~déjà~atteint~le~sommet~de~ta~classe.');
+ (9900492, 9900480, 0, 101, 0, 'Tu~as~deja~atteint~le~sommet~de~ta~classe.');
 DROP TEMPORARY TABLE IF EXISTS tmp_task;
 CREATE TEMPORARY TABLE tmp_task AS SELECT * FROM cq_task WHERE id = 6046000;
 UPDATE tmp_task SET id = 9900400, id_next = 9900400;
@@ -293,16 +293,16 @@ UPDATE cq_itemtype SET name = 'CPBagT10', type_desc = 'CPBag', item_desc = 'Cont
 
 -- Maîtres de classe séparés, sur le côté droit du Job Center : Head Abbot (76,44) ne promeut que les Moines,
 -- Pirate Lord (76,63) que les Pirates.
-UPDATE cq_npc SET cellx = 76, celly = 44, task0 = 9900600 WHERE id = 300502;
-UPDATE cq_npc SET cellx = 76, celly = 63, task0 = 9900700 WHERE id = 300503;
+UPDATE cq_npc SET cellx = 76, celly = 44, task0 = 9900600, lookface = 1310 WHERE id = 300502;
+UPDATE cq_npc SET cellx = 76, celly = 63, task0 = 9900700, lookface = 110 WHERE id = 300503;
 REPLACE INTO cq_action (id, id_next, id_nextfail, type, data, param) VALUES
  (9900600, 9900601, 9900690, 1001, 0, 'profession >= 60'),
  (9900601, 9900400, 9900690, 1001, 0, 'profession <= 65'),
- (9900690, 9900691, 0, 101, 0, 'Je~ne~forme~que~les~Moines.~Les~Pirates~trouveront~le~Pirate~Lord~de~l''autre~côté~du~temple.'),
+ (9900690, 9900691, 0, 101, 0, 'Je~ne~forme~que~les~Moines.~Les~Pirates~trouveront~le~Pirate~Lord~de~l''autre~cote~du~temple.'),
  (9900691, 610067, 0, 102, 0, 'Au~revoir. 0'),
  (9900700, 9900701, 9900790, 1001, 0, 'profession >= 70'),
  (9900701, 9900400, 9900790, 1001, 0, 'profession <= 75'),
- (9900790, 9900791, 0, 101, 0, 'Je~ne~forme~que~les~Pirates.~Les~Moines~trouveront~le~Head~Abbot~de~l''autre~côté~du~temple.'),
+ (9900790, 9900791, 0, 101, 0, 'Je~ne~forme~que~les~Pirates.~Les~Moines~trouveront~le~Head~Abbot~de~l''autre~cote~du~temple.'),
  (9900791, 610067, 0, 102, 0, 'Au~revoir. 0');
 DROP TEMPORARY TABLE IF EXISTS tmp_task;
 CREATE TEMPORARY TABLE tmp_task AS SELECT * FROM cq_task WHERE id = 9900400;

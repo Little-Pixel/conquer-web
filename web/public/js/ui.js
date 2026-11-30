@@ -42,6 +42,31 @@ export const SLOT_NAMES = { 1: 'Casque', 2: 'Collier', 3: 'Armure', 4: 'Main dro
   10: 'Éventail', 11: 'Tour', 12: 'Monture', 18: 'Cravache' };
 
 /** Equipment slot for an item type (0 = consumable / not equippable). */
+// Livres de compétences (Pedlar, Twin City) : ce qu'apprend le livre et ce qu'il demande.
+const PASSIVE_BOOK = (w) => `Compétence d'arme (${w}) : se déclenche parfois toute seule quand tu frappes avec cette arme. Plus tu l'utilises, plus elle devient puissante.`;
+const BOOK_DESC = {
+  725005: "FastBlade : frappe tous les ennemis alignés devant toi (une traînée de lames). Maîtrise Lame niveau 5 requise. Progresse à partir du niveau 40.",
+  725010: "ScentSword : frappe tous les ennemis alignés devant toi (pluie d'épées). Maîtrise Épée niveau 5 requise. Progresse à partir du niveau 40.",
+  721157: "Dragon Tail : frappe les ennemis alignés devant toi (4 à 8 pas selon le niveau, 95 à 115 % des dégâts). Baguette équipée, maîtrise Baguette niveau 5 requise. Coûte 20 d'endurance.",
+  721158: "Viper Fang : frappe les ennemis alignés devant toi (4 à 8 pas selon le niveau, 95 à 115 % des dégâts). Lance équipée, maîtrise Lance niveau 5 requise. Coûte 20 d'endurance.",
+  725029: PASSIVE_BOOK('épée'), 725042: PASSIVE_BOOK('massue'), 725030: PASSIVE_BOOK('marteau'), 725040: PASSIVE_BOOK('crochet'),
+  725041: PASSIVE_BOOK('hache'), 725043: PASSIVE_BOOK('sceptre'), 725013: PASSIVE_BOOK('dague'), 725026: PASSIVE_BOOK('baguette'),
+  725044: "Roamer : coup de fouet en éventail devant toi. " + PASSIVE_BOOK('fouet'),
+  725012: "SpeedGun : coup de lance en ligne devant toi. " + PASSIVE_BOOK('lance'),
+  725011: "WideStrike : balayage en éventail devant toi. " + PASSIVE_BOOK('glaive'),
+  725027: "StrandedMonster : balayage en éventail devant toi. " + PASSIVE_BOOK('hallebarde'),
+  725014: "Halt : balayage en éventail devant toi. " + PASSIVE_BOOK('grand marteau'),
+  725031: "Boreas : balayage en éventail devant toi. " + PASSIVE_BOOK('hache d\'armes'),
+  725000: "Thunder : sort de foudre sur une cible. Esprit 20 requis.",
+  725004: "Lightning : éclair sur une cible. Esprit 25 requis.",
+  725003: "Cure : soigne la cible. Esprit 30 requis.",
+  725001: "Fire : boule de feu sur une cible. Esprit 80 et Thunder niveau 4 requis.",
+  725002: "Tornado : puissant sort de vent sur une cible. Esprit 160 et Fire niveau 3 requis.",
+  725015: "DivineHare : invoque un lièvre divin qui soigne. Taoïste d'eau niveau 54 minimum.",
+  725028: "SpeedLightning : éclair rapide. Taoïste d'eau ou de feu niveau 70 minimum.",
+  725025: "FlyingMoon : attaque spéciale. Niveau 40 requis.",
+};
+
 export function slotFor(type) {
   const t = Math.floor(type / 1000);
   if ((t >= 111 && t <= 118) || t === 123 || (t >= 141 && t <= 145)) return 1;
@@ -161,7 +186,7 @@ export class UI {
     const t = it.itemtype, d = this.data.items[t] ?? {}, u = this.u ?? {}, L = [];
     const req = (ok, text) => L.push((ok ? '' : '§r') + text);
     const sub = Math.floor(t / 1000), quality = t % 10, equip = isEquip(t);
-    L.push(`§y${this.itemName(t)}${it.plus ? `(+${it.plus})` : ''}${it.bound ? '(Lié)' : ''}`);
+    L.push(`§y${this.itemName(t)}${it.plus ? `(+${it.plus})` : ''}`);
     if (equip) {
       L.push(`Type : ${typeName(t)}`);
       if (d.prof) req(profOk(u.profession, d.prof), `Classe : ${profName(d.prof)}`);
@@ -170,6 +195,7 @@ export class UI {
         req(w >= d.ws, `Maîtrise : ${WEAPON_NAMES[sub % 1000] ?? 'arme'} niveau ${d.ws}${w < d.ws ? ` (toi : ${w})` : ''}`);
       }
     }
+    if (BOOK_DESC[t]) L.push(`§g${BOOK_DESC[t]}`, 'Double-clic : apprendre');
     if (t >= 729000 && t <= 729009) L.push(`§gContient ${[10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000][t - 729000].toLocaleString('fr-FR')} CPs`, 'Double-clic : ouvrir le sac');
     if (d.lv) req((u.level ?? 0) >= d.lv, `Niveau : ${d.lv}`);
     if (d.sex) req(true, d.sex === 2 ? 'Réservé aux femmes' : 'Réservé aux hommes');
@@ -216,7 +242,7 @@ export class UI {
       if (it.compose || it.plus) L.push(`Progression : ${it.compose ?? 0}/${need}`);
     }
     if (quality >= 6 && equip) L.push(`§s${['', '', '', '', '', '', 'Raffiné', 'Unique', 'Élite', 'Super'][quality]}`);
-    if (it.bound) L.push('§mObjet lié : impossible à échanger, disparaît si on le jette.');
+    if (it.bound) L.push('§gObjet gratuit (lié) : ni vente ni échange, disparaît si on le jette.');
     return L.join('\n');
   }
 
@@ -336,6 +362,7 @@ export class UI {
       if (!classOk) cell.classList.add('notmine');
       cell.title = `§y${this.itemName(type)}\nPrix : ${price}` + (d.prof ? `\n${classOk ? '' : '§r'}Classe : ${profName(d.prof)}` : '')
         + (d.lv ? `\n${(this.u?.level ?? 0) >= d.lv ? '' : '§r'}Niveau requis : ${d.lv}` : '')
+        + (BOOK_DESC[type] ? `\n§g${BOOK_DESC[type]}` : '')
         + (('ontouchstart' in window) ? '\n\nToucher : acheter · appui long : en lot' : '\n\nClic : acheter · clic droit : en lot');
       let longPress = 0, held = false;
       cell.onclick = () => { if (held) { held = false; return; } this.onBuy(npc.id, type, 1); };

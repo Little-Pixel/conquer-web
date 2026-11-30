@@ -186,7 +186,9 @@ export class Actor {
     // Un costume (garment) masque le casque : on affiche alors la coiffure.
     let head = helmet && !garment ? C.armet[body * 1e6 + Math.floor(helmet / 10) * 10] : null;
     if (head && helmetColor) head = [head[0], tint(head[1], helmetColor)];
-    await attach(head ?? C.armet[body * 1e6 + 119000 + hair], trackOf('v_armet'));
+    // Costumes à capuche (DarkWizard 181x5x) : la capuche couvre la tête, on n'affiche pas la coiffure.
+    const hood = Math.floor(garment / 1000) === 181 && Math.floor((garment % 100) / 10) === 5;
+    if (head || !hood) await attach(head ?? C.armet[body * 1e6 + 119000 + hair], trackOf('v_armet'));
     // L'arc se tient dans la main gauche (le serveur le range pourtant dans l'emplacement « main droite »).
     const bow = Math.floor(right / 1000) === 500;
     await attach(C.weapon[right] ?? C.weapon[Math.floor(right / 10) * 10], right ? trackOf(bow ? 'v_l_weapon' : 'v_r_weapon') : -1);

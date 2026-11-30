@@ -19,7 +19,7 @@ import { Buffs, parsePeerage, nobleTitle, flowerTitle } from './buffs.js';
 import * as P from './packets.js';
 import { Sound } from './sound.js';
 import { MapView } from './mapview.js';
-import { Actor, ACT, DX, DY, dirTo, makeLabel } from './actor.js';
+import { Actor, ACT, DX, DY, dirTo, dirToward, makeLabel } from './actor.js';
 import { findPath } from './path.js';
 import { BossBar } from './bossbar.js';
 
@@ -342,6 +342,12 @@ async function onPacket(p) {
         if (p.magic === 11110) bladeTempest(att, from, [p.x, p.y], dur);
       }
       if (att) { att.playOnce(fx?.[0] > 100 ? fx[0] : ACT.attack + ((Math.random() * 3) | 0)); if (p.targets[0]) faceTo(att, p.targets[0].id); }
+      // Effet tracé devant le lanceur (MagicType.dat, colonne TME) : lames de FastBlade, épées de ScentSword…
+      if (att && fx?.[6]) {
+        if ((p.x || p.y) && (p.x !== att.cell[0] || p.y !== att.cell[1])) att.direction = dirToward(att.cell[0], att.cell[1], p.x, p.y);
+        const at = anchorOf(att), dir = att.direction;
+        effects.play(fx[6], () => { const r = at(); if (r) r[3] = dir; return r; });
+      }
       // Compétences d'arc (RapidFire, Scatter…) : une flèche part de l'archer vers chaque cible.
       const bow = att && hasBow(att) && [1, 4].includes(state.data.magic[p.magic]?.sort);
       // Scatter (8001) : flèches tendues, petit impact d'arc à l'arrivée (pas l'explosion « fire-bomb » de MagicType.dat).
@@ -461,6 +467,11 @@ function toggleEmotes() {
 async function onAction(p) {
   const hero = state.hero, me = state.user?.id;
   switch (p.action) {
+    case 79: {   // un autre joueur se tourne (Maj + clic)
+      const a = p.id !== me && actorById(p.id);
+      if (a) a.direction = p.direction % 8;
+      break;
+    }
     case 81: {   // émote d'un autre joueur
       if (p.id !== me) actorById(p.id)?.emote(p.command & 0xffff);
       break;
@@ -969,7 +980,7 @@ async function enterWorld(mapId, x, y, direction) {
         if (!cpShop && state.user.silver < (d.p ?? 0) * n) { chat(`Il faut ${(d.p ?? 0) * n} argent pour ${n} × ${d.n}.`, 'err'); return; }
         state.conn.send(msgItemEx({ id: npc, command: type, action: ItemAction.ShopPurchase, argument: n }));
       },
-      onSell: (npc, it) => state.conn.send(msgItemEx({ id: npc, command: it.uid, action: ItemAction.ShopSell })),
+      onSell: (npc, it) => { if (it.bound) { chat('Objet gratuit (lié) : il ne peut pas être vendu.', 'err'); return; } state.conn.send(msgItemEx({ id: npc, command: it.uid, action: ItemAction.ShopSell })); },
       onDrop: (it) => state.conn.send(msgItem({ id: it.uid, action: 37 })),
     });
     if (!state.classic) {
@@ -1144,6 +1155,14 @@ canvas.addEventListener('mousedown', (e) => {
   if (state.ui?.shopNpc) state.ui.closeShop();
   const target = cellAt(e.clientX, e.clientY);
   if (hero.dead) return;
+  // Maj + clic : le personnage se tourne vers le point cliqué, sans bouger (comme le client d'origine).
+  if (e.shiftKey && !e.ctrlKey) {
+    const c = hero.step ? hero.step.to : hero.cell;
+    if (target[0] === c[0] && target[1] === c[1]) return;
+    hero.direction = dirToward(c[0], c[1], target[0], target[1]);
+    state.conn.send(msgAction({ id: state.user.id, action: 79, x: c[0], y: c[1], direction: hero.direction }));
+    return;
+  }
   const ent = pickScreen(e.clientX, e.clientY) ?? pickEntity(target);
   const near = (g, r) => Math.abs(g.x - target[0]) <= r && Math.abs(g.y - target[1]) <= r;
   const loot = [...state.ground.values()].find((g) => near(g, 0)) ?? (!ent && [...state.ground.values()].find((g) => near(g, 1)));
@@ -1158,7 +1177,7 @@ canvas.addEventListener('mousedown', (e) => {
   if (!mapView.walkable(...target)) return;
   hero.steps.length = 0;                           // drop queued steps, finish the current one
   const start = hero.step ? hero.step.to : hero.cell;
-  if ((e.ctrlKey || e.shiftKey) && !hero.ghost && !hero.flying) {   // un fantôme ne saute pas (le serveur le refuse), en vol on plane
+  if (e.ctrlKey && !hero.ghost && !hero.flying) {   // Ctrl + clic : saut ; un fantôme ne saute pas (le serveur le refuse), en vol on plane
     const dist = Math.max(Math.abs(target[0] - start[0]), Math.abs(target[1] - start[1]));
     if (dist === 0 || dist > 16) return;
     state.conn.send(msgAction({ id: state.user.id, action: Action.MapJump, command: (target[1] << 16) | target[0], x: start[0], y: start[1], direction: hero.direction }));
