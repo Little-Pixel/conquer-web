@@ -77,8 +77,8 @@ const CSS = `
 `;
 
 export class ClassicBar {
-  constructor({ ui, data, onPk, onWalk, onToggleMap, onSound, chat, onChar, onXpSkill, onHotSkill, onOptions, onEmotes }) {
-    Object.assign(this, { ui, data, onPk, onWalk, onToggleMap, onSound, chat, onChar, onXpSkill, onHotSkill, onOptions, onEmotes });
+  constructor({ ui, data, onPk, onWalk, onToggleMap, onSound, chat, onChar, onXpSkill, onHotSkill, onOptions, onEmotes, onEmote }) {
+    Object.assign(this, { ui, data, onPk, onWalk, onToggleMap, onSound, chat, onChar, onXpSkill, onHotSkill, onOptions, onEmotes, onEmote });
     this.kills = new Map();     // nom du monstre → nombre tué
     this.pk = 3;
     this.walk = false;
@@ -333,6 +333,7 @@ export class ClassicBar {
     const e = this.hotList()[i];
     if (!e) return;
     if (e.k === 's') return this.onHotSkill ? this.onHotSkill(e.t) : this.ui.selectSkill(e.t);
+    if (e.k === 'e') return this.onEmote?.(e.t);   // action (assis, danse…) glissée depuis le menu Actions
     const it = [...this.ui.items.values()].find((x) => x.position === 0 && x.itemtype === e.t);
     if (!it) return this.chat(`Plus de ${this.ui.itemName(e.t)} dans l'inventaire.`, 'sys');
     this.ui.onUse(it, 0);
@@ -345,8 +346,8 @@ export class ClassicBar {
     const move = (ev) => {
       if (!ghost && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 6) return;
       if (!ghost) {
-        ghost = document.createElement('img');
-        ghost.src = entry.k === 's' ? U('skill/' + entry.t) : `/icon/${entry.t}.webp`;
+        if (entry.k === 'e') { ghost = document.createElement('div'); ghost.className = 'emo-ghost'; ghost.textContent = entry.n ?? 'Action'; }
+        else { ghost = document.createElement('img'); ghost.src = entry.k === 's' ? U('skill/' + entry.t) : `/icon/${entry.t}.webp`; }
         ghost.style.cssText = 'position:fixed;width:36px;height:36px;pointer-events:none;z-index:200;opacity:.85';
         document.body.append(ghost);
       }
@@ -381,6 +382,11 @@ export class ClassicBar {
       s.classList.toggle('on', e?.k === 's' && this.ui.activeSkill === e.t);
       s.classList.remove('empty');
       if (!e) { s.innerHTML = ''; s.title = `F${i + 1} : vide · glisser ici une compétence (fenêtre K) ou un objet de l'inventaire`; return; }
+      if (e.k === 'e') {
+        s.title = `F${i + 1} : ${e.n ?? 'Action'}\nClic : jouer l'action · clic droit sur la case : vider`;
+        s.innerHTML = `<span class="emo">${(e.n ?? 'Action').replace(/[<&]/g, '')}</span>`;
+        return;
+      }
       if (e.k === 's') {
         const name = this.data.magic[e.t]?.n ?? `Compétence ${e.t}`;
         s.title = `F${i + 1} · ${this.ui.skillInfo(e.t).text}\nClic : sélectionner · clic droit sur la case : vider`;

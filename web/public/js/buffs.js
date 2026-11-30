@@ -7,6 +7,8 @@ const T_PEERAGE = 2064;
 const STATUS_ICONS = [[9, 1020, 'Défense augmentée (bouclier / potion de défense)'], [10, 1095, 'Attaque augmentée (Stigma / potion d\'attaque)'],
   [8, 1015, 'Précision accrue'], [19, 1025, 'Superman'], [24, 1110, 'Cyclone'], [28, 8002, 'Vol'], [27, 3080, 'Esquive'], [29, 9000, 'Intensification'],
   [2, 6001, 'Empoisonné']];
+// Corps 2001/2002 = femme (1003/1004 = homme) ; le visage et la transformation sont au-dessus des 4 derniers chiffres.
+const isFemale = (look) => Math.floor(((look ?? 0) % 10000) / 1000) === 2;
 const MEDAL = { 12: ['infante', 'infanta'], 9: ['father', 'father'], 7: ['marquis', 'marquis'], 5: ['uncle', 'uncle'], 3: ['nobility', 'nobility'], 1: ['guard', 'guard'] };
 const NOBLE = { 12: ['Roi', 'Reine'], 9: ['Prince', 'Princesse'], 7: ['Duc', 'Duchesse'], 5: ['Comte', 'Comtesse'], 3: ['Baron', 'Baronne'], 1: ['Chevalier', 'Dame'] };
 const FLOWERS = { 1: 'Rose rouge', 2: 'Rose blanche', 3: 'Orchidée', 4: 'Tulipe' };
@@ -14,7 +16,7 @@ const TIERS = { 1: 'n°1', 2: 'top 3', 4: 'top 10', 11: 'top 100' };
 
 export const nobleTitle = (rank, lookface) => {
   const t = NOBLE[rank]; if (!t) return '';
-  return t[(lookface % 10) >= 3 ? 1 : 0];
+  return t[isFemale(lookface) ? 1 : 0];
 };
 /** FlowerRanking du serveur : 30 TT FF 0P (TT palier, FF fleur, P 1 = du jour, 2 = à vie). */
 export const flowerTitle = (code) => {
@@ -28,7 +30,7 @@ const CSS = `
 #buffs { align-items: flex-start; }
 #buffs .ic { position: relative; width: 36px; text-align: center; cursor: default; }
 /* Toutes les icônes dans la même case de 34 px (cadre doré), sur une seule ligne. */
-#buffs .ic img { width: 34px; height: 34px; box-sizing: border-box; display: block; margin: 0 auto; padding: 3px; object-fit: contain;
+#buffs .ic img { width: 34px; height: 34px; box-sizing: border-box; display: block; margin: 0 auto; padding: 1px; object-fit: contain;
   background: radial-gradient(#24495a, #0e2430); border: 1px solid #b8933f; border-radius: 4px; box-shadow: 0 1px 3px #000; }
 #buffs .ic img.full { padding: 0; border: 0; background: none; }
 #buffs .ic small { display: block; font-size: 10px; line-height: 12px; color: #fff3c4; text-shadow: 1px 1px 0 #000, -1px 0 0 #000; white-space: nowrap; }
@@ -135,7 +137,7 @@ export class Buffs {
       parts.push(ic(`/ui/skill/${magic}.webp`, end && end > now ? this.fmtLeft(end - now) : '', name));
     }
     if (this.doubleUntil > now) parts.push(ic('exp', this.fmtLeft(this.doubleUntil - now), 'Expérience doublée'));
-    const female = ((u?.mesh ?? 0) % 10) >= 3;
+    const female = isFemale(u?.mesh);
     // Fleurs (client récent) : ouvre la fenêtre des fleurs et du classement.
     parts.unshift(ic(female ? 'rose' : 'rose_boy', '', female ? 'Fleurs reçues et classement' : 'Fleurs : classement (clic sur une joueuse pour en offrir)', 'click', 'rose'));
     const rank = this.noble?.rank ?? 0;
@@ -154,11 +156,11 @@ export class Buffs {
 
   renderWin() {
     if (this.win.style.display !== 'block') return;
-    const n = this.noble, me = this.api.state.user, female = ((me?.mesh ?? 0) % 10) >= 3;
+    const n = this.noble, me = this.api.state.user, female = isFemale(me?.mesh);
     // Médaille + nom du rang (images du client), ou « Serf » sans rang.
     const FONT = { 12: ['infante', 'infante'], 9: ['father', 'princess'], 7: ['marquis', 'duchess'], 5: ['uncle', 'countess'], 3: ['nobility', 'baroness'], 1: ['guard', 'lady'] };
     const badge = (rank, look) => {
-      const fem = (look % 10) >= 3, m = MEDAL[rank], f = FONT[rank];
+      const fem = isFemale(look), m = MEDAL[rank], f = FONT[rank];
       return m ? `<img src="/ui/buff/n16/${m[fem ? 1 : 0]}.webp" alt=""><img class="f" src="/ui/buff/n16/${f[fem && rank !== 12 ? 1 : 0]}_f.webp" alt="" title="${nobleTitle(rank, look % 10000)}">`
         : '<img class="f" src="/ui/buff/n16/white_f.webp" alt="" title="Serf">';
     };

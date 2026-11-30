@@ -91,12 +91,12 @@ for d in range(10):
     n += save(f'data/pic/Num/{d}.dds', f'num/{d}')
 n += save('data/pic/ko/ko.dds', 'ko')
 # Icônes d'état en haut à gauche (comme le client) : bénédiction, double expérience, noblesse (médaille + nom du rang).
-n += save('data/main/bless.dds', 'buff/bless')
-n += save('data/interface/flower/girlflower1.dds', 'buff/rose')        # fleurs (client récent)
-n += save('data/interface/flower/boyflower1.dds', 'buff/rose_boy')
+n += save('data/main/bless.dds', 'buff/bless', crop=True)
+n += save('data/interface/flower/girlflower1.dds', 'buff/rose', crop=True)        # fleurs (client récent)
+n += save('data/interface/flower/boyflower1.dds', 'buff/rose_boy', crop=True)
 n += save('data/main/Relive01.dds', 'buff/relive')
 n += save('data/main/Relive02.dds', 'buff/relive_on')
-n += save('data/interface/Competition/Big/ExpBall.dds', 'buff/exp')
+n += save('data/interface/Competition/Big/ExpBall.dds', 'buff/exp', crop=True)
 # Classement des dons : petites médailles et noms de rangs (16 px), y compris les titres féminins.
 os.makedirs(os.path.join(out, 'buff', 'n16'), exist_ok=True)
 for rank in ('nobility', 'uncle', 'marquis', 'infante', 'infanta', 'father', 'guard', 'white'):

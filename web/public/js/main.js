@@ -443,6 +443,9 @@ function toggleEmotes() {
     el = Object.assign(document.createElement('div'), { id: 'emotes' });
     el.innerHTML = EMOTES.map(([c, n]) => `<button data-e="${c}">${n}</button>`).join('');
     el.onclick = (e) => { const c = e.target.closest('[data-e]')?.dataset.e; if (c) { doEmote(Number(c)); el.style.display = 'none'; } };
+    // Glisser une action vers F1–F10 : raccourci (s'asseoir pour récupérer l'endurance, etc.).
+    el.onmousedown = (e) => { const b = e.target.closest('[data-e]'); if (b && e.button === 0) state.classic?.startHotDrag(e, { k: 'e', t: Number(b.dataset.e), n: b.textContent }); };
+    el.title = 'Clic : jouer l\'action · glisser vers F1–F10 : raccourci';
     document.body.append(el);
   }
   el.style.display = el.style.display === 'grid' ? 'none' : 'grid';
@@ -986,6 +989,7 @@ async function enterWorld(mapId, x, y, direction) {
         // Compétence d'un raccourci F1–F10 : sur soi elle part tout de suite, sinon elle devient la compétence active.
         onOptions: () => state.windows.toggleOptions(),
         onEmotes: () => toggleEmotes(),
+        onEmote: (cmd) => doEmote(cmd),
         onHotSkill: (type) => {
           const m = state.data.magic[type];
           if (m?.target === 2 && m.xp !== 1) castSkill(type, state.hero);
