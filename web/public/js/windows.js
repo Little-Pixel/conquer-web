@@ -98,6 +98,12 @@ const CSS = `
 #cw-opt .obtn { position: absolute; width: 62px; height: 20px; padding: 0; margin: 0; font: 10px Verdana; letter-spacing: 0;
   background: linear-gradient(#2f5a70, #183444); border: 1px solid #c9a94a; color: #f3e2a8; border-radius: 3px; cursor: pointer; }
 #cw-opt .obtn.on { background: linear-gradient(#6b5420, #3a2c0e); }
+#del-dlg { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; }
+#del-dlg .dd-box { width: min(340px, 92vw); padding: 14px 16px; background: #1a2a33; border: 1px solid #7a6440; border-radius: 6px; color: #e8dcc0; font-size: 13px; }
+#del-dlg p { margin: 8px 0 4px; } #del-dlg .dd-small { font-size: 11px; color: #9fb3bf; }
+#del-dlg input { width: 100%; box-sizing: border-box; padding: 4px 6px; background: #0d171d; color: #fff; border: 1px solid #4c5d66; }
+#del-dlg .dd-row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+#del-dlg button { padding: 4px 12px; } #del-dlg [data-d=ok]:not(:disabled) { background: #7a2a20; color: #fff; }
 #cw-opt .ohelp { position: absolute; left: 24px; top: 186px; width: 322px; display: none; padding: 6px 8px; background: rgba(10,25,34,.95);
   border: 1px solid #c9a94a; color: #cfe6f5; font-size: 10px; line-height: 1.5; z-index: 2; }
 #cw-embed { left: 560px; top: 90px; width: 177px; height: 219px; background: url(/ui/DialogEmbed.webp) 0 -12px; }
@@ -353,6 +359,7 @@ export class Windows {
       <button class="obtn" data-a="keys" style="left:119px;top:200px">Raccourcis</button>
       <button class="obtn" data-a="quit" style="left:267px;top:200px">Quitter</button>
       <button class="obtn" data-a="close" style="left:244px;top:261px">Fermer</button>
+      <button class="obtn" data-a="delete" style="left:62px;top:261px;color:#ff9a8a" data-tip="Supprimer définitivement ce personnage">Supprimer</button>
       <div class="ohelp" id="opt-keys">I : inventaire · S : statut · K : compétences · M : grande carte · F1–F10 : raccourcis (glisser une compétence ou un objet sur la barre)<br>
         Clic : marcher / attaquer / parler · Ctrl + clic : sauter · clic droit : compétence active · Entrée : discussion · molette : zoom</div>`);
     opt.querySelector('.cw-lab').remove();
@@ -371,6 +378,7 @@ export class Windows {
       if (a === 'close') this.close('cw-opt');
       if (a === 'keys') { const k = this.$('opt-keys'); k.style.display = k.style.display === 'block' ? 'none' : 'block'; }
       if (a === 'quit' && confirmQuit()) location.reload();
+      if (a === 'delete') this.askDelete();
     });
     this.syncOptions = sync;
     this.reloadOptions = () => { Object.assign(o, loadOptions()); sync(); };
@@ -419,6 +427,34 @@ export class Windows {
       if (document.activeElement?.tagName === 'INPUT' || document.activeElement?.tagName === 'SELECT') return;
       if (e.key === 'h' || e.key === 'H') hunt.toggle();
     });
+  }
+
+  /** Suppression du personnage (MsgAction 95) : il faut taper DELETE ; le mot de passe secondaire n'est demandé que s'il existe. */
+  askDelete() {
+    document.getElementById('del-dlg')?.remove();
+    const u = this.getUser?.() ?? {};
+    const d = document.createElement('div');
+    d.id = 'del-dlg';
+    d.innerHTML = `<div class="dd-box"><b>Supprimer ${u.name ?? 'ce personnage'} ?</b>
+      <p>Le personnage, ses objets, son argent et ses relations seront effacés <b>définitivement</b>. Si tu diriges une guilde, elle sera dissoute.</p>
+      <p>Tape <b>DELETE</b> pour confirmer :</p><input id="dd-word" autocomplete="off" spellcheck="false">
+      <p class="dd-small">Mot de passe secondaire (seulement si tu en as défini un) :</p><input id="dd-pass" inputmode="numeric" autocomplete="off">
+      <div class="dd-row"><button data-d="ok" disabled>Supprimer</button><button data-d="no">Annuler</button></div></div>`;
+    document.body.append(d);
+    const word = d.querySelector('#dd-word'), ok = d.querySelector('[data-d=ok]');
+    d.addEventListener('keydown', (e) => e.stopPropagation());
+    word.addEventListener('input', () => { ok.disabled = word.value.trim() !== 'DELETE'; });
+    d.addEventListener('click', (e) => {
+      const k = e.target.closest('[data-d]')?.dataset.d;
+      if (k === 'no' || e.target === d) d.remove();
+      if (k === 'ok' && word.value.trim() === 'DELETE') {
+        const pass = Number(d.querySelector('#dd-pass').value.replace(/\D/g, '') || 0);
+        this.send(this.P.msgAction({ id: u.id, action: 95, command: pass }));
+        d.querySelector('.dd-box').innerHTML = '<b>Suppression en cours…</b>';
+        setTimeout(() => location.reload(), 2500);   // si le mot de passe est faux, le serveur ignore la demande
+      }
+    });
+    word.focus();
   }
 
   toggleOptions() {

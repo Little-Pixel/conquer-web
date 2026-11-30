@@ -76,7 +76,7 @@ function addGroundItem(p) {
   const name = state.data?.items[p.itemtype]?.n;
   const label = name ? makeLabel(name, '#ffe9a8') : null;
   if (label) { label.position.set(x, -y + 22, 0); label.scale.set(0.85, 0.85, 1); scene.add(label); }
-  state.ground.set(p.id, { ...p, mesh, label });
+  state.ground.set(p.id, { ...p, mesh, label, born: performance.now() });
 }
 function removeGroundItem(id) {
   const g = state.ground.get(id);
@@ -84,6 +84,13 @@ function removeGroundItem(id) {
   scene.remove(g.mesh); g.mesh.material.dispose();
   if (g.label) { scene.remove(g.label); g.label.material.map?.dispose(); g.label.material.dispose(); }
   state.ground.delete(id);
+}
+/** Le serveur n'envoie la disparition d'un objet qu'aux joueurs à portée d'écran : on oublie ceux qui sont hors de vue
+ *  (il les renverra si on revient) et ceux posés depuis plus longtemps que leur durée de vie maximale. */
+function pruneGround(now) {
+  const h = state.hero?.cell; if (!h) return;
+  for (const [id, g] of state.ground)
+    if (Math.max(Math.abs(g.x - h[0]), Math.abs(g.y - h[1])) > 18 || now - g.born > 100000) removeGroundItem(id);
 }
 function clearGround() { for (const id of [...state.ground.keys()]) removeGroundItem(id); }
 
@@ -486,7 +493,7 @@ function killOrb(mob) {
     // Monte en arc puis vient se fondre au niveau du buste.
     return [ax + (bx - ax) * e, ay + (by - ay) * e - 40 - Math.sin(k * Math.PI) * 50, 1e7, 0];
   };
-  const orb = effects.play('expball', at, { forever: true });
+  const orb = effects.play('expball', at, { forever: true, scale: 1.5 });
   setTimeout(() => {
     if (orb) orb.loops = 0;
     if (state.mapId === mapId && !hero.dead) effects.play('getxp1', anchorOf(hero), { scale: 0.7 });   // anneaux d'absorption
@@ -1203,6 +1210,7 @@ function frame(now) {
       if (a.label && a.kind === 'monster')   // monster names only on hover, like the original client
         a.label.visible = !!hoverCell && Math.abs(a.cell[0] - hoverCell[0]) <= 1 && Math.abs(a.cell[1] - hoverCell[1]) <= 1;
     }
+    if (now - (state.groundPruned ?? 0) > 1000) { state.groundPruned = now; pruneGround(now); }
     drawMinimap();
     sound.updateMusic(state.mapId, hero.cell[0], hero.cell[1]);
     $('hud-pos').textContent = `Carte ${state.mapId} · (${hero.cell[0]}, ${hero.cell[1]}) · ${state.entities.size} entités`;

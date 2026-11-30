@@ -356,6 +356,11 @@ def mount_path(client, kind, key):
     elif kind == 'mot' and 1001000000 <= key < 1005000000:
         b, w, a = key // 1000000, key // 1000 % 1000, key % 1000
         cands = [f'c3/{b}/{w:03d}/{a}.C3', f'c3/{b}/{w:03d}/{a}.c3']
+    elif kind == 'mot' and key // 1000000 in (98, 99):
+        # Fantômes (transformation 98/99 à la mort) : seulement attente (100) et marche (110) dans c3/ghost/0xx/.
+        a = key % 1000
+        a = 110 if a in (110, 111, 120, 121) else 100
+        cands = [f'c3/ghost/{key // 1000000:03d}/{a}.c3', f'c3/ghost/{key // 1000000:03d}/{a}.C3']
     for c in cands:
         data = client.read(c)
         if data:

@@ -589,3 +589,9 @@ patch("Packets/MsgRank.cs", [
                 case RequestType.QueryInfo:
 """),
 ])
+# Objets au sol : réservés au tueur (et à son équipe) 60 s, disparaissent au bout de 90 s.
+patch("States/Items/MapItem.cs", [
+    ("        private const int _DISAPPEAR_TIME = 60;", "        private const int _DISAPPEAR_TIME = 90;"),
+    ("        private const int _MAPITEM_MONSTER_ALIVESECS = 60;", "        private const int _MAPITEM_MONSTER_ALIVESECS = 90;"),
+    ("        private const int _MAPITEM_PRIV_SECS = 30;", "        private const int _MAPITEM_PRIV_SECS = 60;"),
+])
