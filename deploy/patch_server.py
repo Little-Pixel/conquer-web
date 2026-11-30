@@ -762,3 +762,11 @@ patch("States/Items/UserPackage.cs", [
      "            {\n                await m_user.SendAsync(\"Ambidextrie : disponible après ta première promotion (niveau 15).\");\n                return false;\n            }\n\n"
      "            switch (position)\n            {\n                case Item.ItemPosition.RightHand:\n                    if (!item.IsHoldEnable())\n"),
 ])
+
+# Objets sans empilement (accumulate_limit 0 dans cq_itemtype, cas de tous nos objets) mais accumulate_num = 1
+# (valeur par défaut de la colonne) : AddItemAsync recréait sans fin un « reste » de pile → personnage figé
+# (ex. remplacer l'arme de la main gauche, déséquiper). On ne découpe que les objets réellement empilables.
+patch("States/Items/UserPackage.cs", [
+    ("            if (item.AccumulateNum > item.MaxAccumulateNum)\n",
+     "            if (item.MaxAccumulateNum > 1 && item.AccumulateNum > item.MaxAccumulateNum)\n"),
+])
