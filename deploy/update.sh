@@ -101,7 +101,7 @@ if [ "$(cat "$APP/web/public/icon/.version" 2>/dev/null)" != "$ICON_V" ]; then
   echo "$ICON_V" > "$APP/web/public/icon/.version"
 fi
 # Modèles d'effets convertis à la demande : on vide le cache quand leur format change (particules…).
-EFF_V=4
+EFF_V=5
 if [ "$(cat "$APP/web/public/c3/eff/.version" 2>/dev/null)" != "$EFF_V" ]; then
   rm -rf "$APP/web/public/c3/eff"; mkdir -p "$APP/web/public/c3/eff"; echo "$EFF_V" > "$APP/web/public/c3/eff/.version"
 fi

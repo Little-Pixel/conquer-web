@@ -164,6 +164,34 @@ def parse_ptcl(b):
     return dict(max=maxn, grid=max(1, min(16, grid)), frames=out)
 
 
+def parse_ptc3(b):
+    """Particules du client récent (PTC3) : comme PTCL, avec un en-tête de 62 octets (u32 découpage de la texture,
+    réglages, u32 max, u32 images) et, dans chaque image, l'identifiant u16 de chaque particule avant ses positions."""
+    o = 0
+    for _ in range(2):
+        (n,) = struct.unpack_from('<I', b, o); o += 4 + n
+    (grid,) = struct.unpack_from('<I', b, o)
+    maxn, frames = struct.unpack_from('<II', b, o + 54); o += 62
+    out = []
+    for _ in range(frames):
+        if o + 4 > len(b):
+            break
+        (n,) = struct.unpack_from('<I', b, o); o += 4
+        if n == 0:
+            out.append(dict(n=0, pos='', age='', size='', m=[]))
+            continue
+        if n > maxn or o + n * 22 + 64 > len(b):
+            break
+        o += 2 * n
+        pos = struct.unpack_from(f'<{n * 3}f', b, o); o += n * 12
+        age = struct.unpack_from(f'<{n}f', b, o); o += n * 4
+        size = struct.unpack_from(f'<{n}f', b, o); o += n * 4
+        size = [v * 2 for v in size]   # PTC3 : demi-taille (rayon), contre une taille pleine dans PTCL
+        m = struct.unpack_from('<16f', b, o); o += 64
+        out.append(dict(n=n, pos=b64('f', pos), age=b64('f', age), size=b64('f', size), m=[round(x, 4) for x in m]))
+    return dict(max=maxn, grid=max(1, min(16, grid)), frames=out)
+
+
 def parse_shap(b):
     """Traînée (SHAP) : une ligne de points (souvent 2 : base et pointe de la lame) dont le moteur garde les
     dernières positions (segment) pour dessiner un ruban derrière l'arme."""
@@ -199,6 +227,11 @@ def parse_c3(b, particles=None, shapes=None):
         elif tag == b'PTCL' and particles is not None:
             try:
                 particles.append(parse_ptcl(chunk))
+            except struct.error:
+                pass
+        elif tag == b'PTC3' and particles is not None:
+            try:
+                particles.append(parse_ptc3(chunk))
             except struct.error:
                 pass
         elif tag == b'SHAP' and shapes is not None:
