@@ -20,6 +20,7 @@ import { Sound } from './sound.js';
 import { MapView } from './mapview.js';
 import { Actor, ACT, DX, DY, dirTo, makeLabel } from './actor.js';
 import { findPath } from './path.js';
+import { BossBar } from './bossbar.js';
 
 const $ = (id) => document.getElementById(id);
 const wsUrl = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`;
@@ -448,6 +449,7 @@ function hit(id, damage) {
   state.ui?.damage(sx, sy, damage, id === state.user.id);
   if (damage > 0) t.playOnce(ACT.hurt);
   if (t !== state.hero && t.hp != null) t.setHp(t.hp - damage);
+  state.bossbar?.onHit(t);
 }
 
 // Ancrage d'un effet sur un acteur (suit ses déplacements) ou sur une cellule du sol.
@@ -645,6 +647,7 @@ function approach(target, range, then) {
 function attack(target) {
   if (state.hero?.ghost) return;
   state.attackTarget = target.id;
+  state.bossbar?.focus(target);
   // Poteau et portes occupent plusieurs cases : on frappe depuis le bord (le serveur ajoute leur taille à la portée).
   approach(target, target.attackable ? Math.max(3, attackRange()) : attackRange(), () => {
     const bow = attackRange() > 1;
@@ -656,6 +659,7 @@ function attack(target) {
 function castSkill(type, target, cell) {
   if (state.hero?.ghost) return;
   const m = state.data.magic[type];
+  if (target && target !== state.hero) state.bossbar?.focus(target);
   const range = Math.max(1, m?.range ?? 8);
   const go = () => {
     const [x, y] = target ? target.cell : cell;
@@ -846,11 +850,11 @@ async function enterWorld(mapId, x, y, direction) {
       onSkill: (type) => castSkill(type, state.hero),
       onAnswer: (option, text) => state.conn.send(msgDialogAnswer({ option, text })),
       onRevive: (here) => state.conn.send(msgAction({ id: state.user.id, action: Action.CharacterRevive, command: here ? 1 : 0 })),
-      onBuy: (npc, type) => {
+      onBuy: (npc, type, n = 1) => {
         const d = state.data.items[type] ?? {}, cpShop = (state.data.shops[npc] ?? []).some(([g, m]) => g === type && m === 1);
-        if (cpShop && (state.user.cps ?? 0) < (d.cp ?? 0)) { chat(`Il faut ${d.cp} CPs pour ${d.n} (tu en as ${state.user.cps ?? 0}).`, 'err'); return; }
-        if (!cpShop && state.user.silver < (d.p ?? 0)) { chat(`Il faut ${d.p} argent pour ${d.n}.`, 'err'); return; }
-        state.conn.send(msgItemEx({ id: npc, command: type, action: ItemAction.ShopPurchase, argument: 1 }));
+        if (cpShop && (state.user.cps ?? 0) < (d.cp ?? 0) * n) { chat(`Il faut ${(d.cp ?? 0) * n} CPs pour ${n} × ${d.n} (tu en as ${state.user.cps ?? 0}).`, 'err'); return; }
+        if (!cpShop && state.user.silver < (d.p ?? 0) * n) { chat(`Il faut ${(d.p ?? 0) * n} argent pour ${n} × ${d.n}.`, 'err'); return; }
+        state.conn.send(msgItemEx({ id: npc, command: type, action: ItemAction.ShopPurchase, argument: n }));
       },
       onSell: (npc, it) => state.conn.send(msgItemEx({ id: npc, command: it.uid, action: ItemAction.ShopSell })),
       onDrop: (it) => state.conn.send(msgItem({ id: it.uid, action: 37 })),
@@ -922,6 +926,7 @@ async function enterWorld(mapId, x, y, direction) {
       });
       state.windows.onGuide = () => state.guide.toggle();
       state.events = new Events({ travel: (where) => state.guide.go({ where }), announce });
+      state.bossbar ??= new BossBar(state);
       state.windows.onEvents = () => state.events.toggle();
       buffs();
       addEventListener('keydown', (e) => { if ((e.key === 'g' || e.key === 'G') && document.activeElement?.tagName !== 'INPUT') guild().toggle(); });

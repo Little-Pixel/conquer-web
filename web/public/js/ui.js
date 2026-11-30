@@ -310,8 +310,14 @@ export class UI {
       cell.className = 'slot';
       cell.innerHTML = `<img src="/icon/${type}.webp" alt="">`;
       const price = money === 1 ? `${(d.cp ?? 0).toLocaleString('fr-FR')} CPs` : `${(d.p ?? 0).toLocaleString('fr-FR')} argent`;
-      cell.title = `${this.itemName(type)}\nPrix : ${price}` + (d.lv ? `\nNiveau requis : ${d.lv}` : '') + '\n\nClic : acheter';
-      cell.onclick = () => this.onBuy(npc.id, type);
+      cell.title = `${this.itemName(type)}\nPrix : ${price}` + (d.lv ? `\nNiveau requis : ${d.lv}` : '')
+        + (('ontouchstart' in window) ? '\n\nToucher : acheter · appui long : en lot' : '\n\nClic : acheter · clic droit : en lot');
+      let longPress = 0, held = false;
+      cell.onclick = () => { if (held) { held = false; return; } this.onBuy(npc.id, type, 1); };
+      cell.oncontextmenu = (e) => { e.preventDefault(); this.openBatch(npc.id, type, money === 1); };
+      cell.addEventListener('touchstart', () => { held = false; longPress = setTimeout(() => { held = true; this.openBatch(npc.id, type, money === 1); }, 550); }, { passive: true });
+      cell.addEventListener('touchend', () => clearTimeout(longPress));
+      cell.addEventListener('touchmove', () => clearTimeout(longPress), { passive: true });
       grid.appendChild(cell);
     }
     $('shop').style.display = 'block';
@@ -319,6 +325,57 @@ export class UI {
   }
 
   closeShop() { this.shopNpc = 0; $('shop').style.display = 'none'; this.renderInventory(); }
+
+  /** Achat en lot (fenêtre du client 5611) : quantité au choix, raccourcis 2 / 5 / 10 / Max. */
+  openBatch(npc, type, cps) {
+    const d = this.data.items[type] ?? {};
+    const unit = cps ? (d.cp ?? 0) : (d.p ?? 0);
+    const purse = cps ? (this.u?.cps ?? 0) : (this.u?.silver ?? 0);
+    const free = 40 - [...this.items.values()].filter((i) => i.position === 0).length;
+    const max = Math.max(0, Math.min(free, unit ? Math.floor(purse / unit) : free));
+    let el = document.getElementById('batchbuy');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'batchbuy';
+      el.innerHTML = `<img class="bb-icon" alt=""><div class="bb-info"><b class="bb-n"></b><div class="bb-price"></div>
+        <label>Quantité <input class="bb-q" type="number" min="1" inputmode="numeric"></label><div class="bb-total"></div></div>
+        <div class="bb-quick"><button data-n="2" class="x" style="background-image:url(/ui/x/batchbuy02.webp)"></button><button data-n="5" class="x" style="background-image:url(/ui/x/batchbuy05.webp)"></button><button data-n="10" class="x" style="background-image:url(/ui/x/batchbuy10.webp)"></button><button data-n="max" class="x wide" style="background-image:url(/ui/x/batchbuymax.webp)"></button></div>
+        <div class="bb-act"><button class="x ok" style="background-image:url(/ui/x/batchbuy_racepoint.webp)" title="Confirmer"></button><button class="x ko" style="background-image:url(/ui/x/batchbuy_cancel.webp)" title="Annuler"></button></div>`;
+      document.body.appendChild(el);
+      const css = document.createElement('style');
+      css.textContent = `
+#batchbuy { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); width: 329px; height: 199px; z-index: 40;
+  background: url(/ui/x/batchbuybg.webp) 0 0 / 100% 100%; font: 12px Arial, sans-serif; color: #e8e2c8; }
+#batchbuy .bb-icon { position: absolute; left: 30px; top: 30px; width: 80px; height: 80px; object-fit: contain; }
+#batchbuy .bb-info { position: absolute; left: 136px; top: 20px; right: 16px; line-height: 19px; }
+#batchbuy .bb-n { color: #ffe9a8; }
+#batchbuy .bb-q { width: 64px; margin-left: 6px; background: #0d2633; color: #fff; border: 1px solid #6a8a99; font: 12px Arial; }
+#batchbuy .bb-total { color: #9fe39f; }
+#batchbuy button.x { border: 0; padding: 0; cursor: pointer; background: center / 100% 100% no-repeat transparent; }
+#batchbuy .bb-quick { position: absolute; left: 136px; top: 104px; display: flex; gap: 6px; }
+#batchbuy .bb-quick button { width: 28px; height: 28px; }
+#batchbuy .bb-quick button.wide { width: 46px; }
+#batchbuy .bb-act { position: absolute; left: 0; right: 0; bottom: 14px; display: flex; justify-content: center; gap: 18px; }
+#batchbuy .bb-act button { width: 104px; height: 26px; }`;
+      document.head.appendChild(css);
+    }
+    const q = el.querySelector('.bb-q');
+    const fmt = (n) => n.toLocaleString('fr-FR') + (cps ? ' CPs' : ' argent');
+    const refresh = () => {
+      const n = Math.max(1, Math.min(max || 1, Number(q.value) || 1));
+      el.querySelector('.bb-total').textContent = `Total : ${fmt(n * unit)}`;
+      return n;
+    };
+    el.querySelector('.bb-icon').src = `/icon/${type}.webp`;
+    el.querySelector('.bb-n').textContent = this.itemName(type);
+    el.querySelector('.bb-price').textContent = `Prix : ${fmt(unit)} · max ${max}`;
+    q.max = Math.max(1, max); q.value = Math.min(1, max) || 1; q.oninput = refresh; refresh();
+    el.querySelectorAll('.bb-quick button').forEach((b) => { b.onclick = () => { q.value = b.dataset.n === 'max' ? max : Math.min(max, Number(b.dataset.n)); refresh(); }; });
+    el.querySelector('.ok').onclick = () => { const n = refresh(); el.style.display = 'none'; if (max > 0) this.onBuy(npc, type, n); };
+    el.querySelector('.ko').onclick = () => { el.style.display = 'none'; };
+    el.style.display = 'block';
+    q.focus(); q.select();
+  }
 
   /* ---------------------------------------------------------------- skills */
   setSkill(type, level, exp) {

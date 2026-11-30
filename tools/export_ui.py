@@ -52,6 +52,26 @@ for sec in ('Check61', 'Check63', 'Check64', 'Check65', 'Button200', 'Button201'
         n += save(vpath, os.path.splitext(os.path.basename(vpath))[0])
 # Icônes des types d'armes (maîtrise) : ui/weapon/<sous-type>.webp
 os.makedirs(os.path.join(out, 'weapon'), exist_ok=True)
+# Client récent (_overlay) : éléments d'interface du 5611 repris tels quels dans ui/x/<section>.webp
+# (barre de vie des boss, achat en lot…), recadrés sur leur partie visible.
+X_SECTIONS = ('boss_showbossbbg', 'boss_bossbloodbg', 'boss_bossbloodpic', 'boss_bossbloodsbg', 'boss_bossbloodspic',
+              'boss_bloodlightpic', 'batchbuybg', 'batchbuy02', 'batchbuy05', 'batchbuy10', 'batchbuymax',
+              'batchbuy_racepoint', 'batchbuy_cancel', 'batchbuy1')
+if client.overlay:
+    xctl = parse_ini(client.overlay.read('ani/Control.Ani') or b'')
+    os.makedirs(os.path.join(out, 'x'), exist_ok=True)
+    for sec in X_SECTIONS:
+        for i, vpath in enumerate(ani_frames(xctl, sec)[:2]):
+            data = client.overlay.read(vpath)
+            if not data:
+                continue
+            im = Image.open(io.BytesIO(data)).convert('RGBA')
+            box = im.split()[-1].getbbox()
+            if box:
+                im = im.crop(box)
+            im.save(os.path.join(out, 'x', sec + ('' if i == 0 else '_on') + '.webp'), lossless=True)
+            n += 1
+
 # Client récent (_overlay) : armes du Moine et du Pirate (610, 611, 612) absentes du 5187.
 over_control = parse_ini(client.overlay.read('ani/Control.Ani') or b'') if client.overlay else {}
 for ani in (control, {k: v for k, v in over_control.items() if k not in control}):
