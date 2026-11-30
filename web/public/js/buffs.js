@@ -26,11 +26,25 @@ const CSS = `
 #buffs .ic small { display: block; font-size: 10px; line-height: 12px; color: #fff3c4; text-shadow: 1px 1px 0 #000, -1px 0 0 #000; white-space: nowrap; }
 #buffs .ic.click { cursor: pointer; }
 #buffs .ic.off img { filter: grayscale(1) opacity(.55); }
-#noble { left: 50%; top: 80px; transform: translateX(-50%); width: min(400px, 96vw); display: none; max-height: 75vh; overflow-y: auto; }
-#noble .note { padding: 8px 12px; line-height: 1.5; color: #cdbb95; }
-#noble table { width: calc(100% - 24px); margin: 0 12px 8px; border-collapse: collapse; font-size: 12px; }
-#noble td { padding: 2px 4px; border-bottom: 1px solid #3a2e1c; }
-#noble input { width: 130px; }
+#noble { position: fixed; left: 50%; top: 70px; transform: translateX(-50%); width: min(440px, 96vw); display: none; max-height: 82vh; overflow-y: auto; z-index: 40;
+  background: linear-gradient(#ecd9ae, #d9bd86); color: #3b2410; border: 3px solid #8a5a22; border-radius: 6px; box-shadow: 0 0 0 2px #e8c272, 0 6px 18px rgba(0,0,0,.6);
+  font: 12px Verdana, sans-serif; padding-bottom: 8px; }
+#noble h4 { margin: 0; padding: 7px 10px; text-align: center; font: bold 15px Georgia, serif; letter-spacing: 1px; color: #fff1c8;
+  background: linear-gradient(#2c4a63, #16283a); border-bottom: 2px solid #c79b45; text-shadow: 0 0 4px #000; }
+#noble h4 span { float: right; cursor: pointer; }
+#noble table { width: calc(100% - 20px); margin: 6px 10px; border-collapse: collapse; }
+#noble th { font-weight: normal; color: #6b4513; border-bottom: 1px solid #b08a4f; padding: 3px 4px; text-align: left; }
+#noble td { padding: 2px 4px; height: 22px; }
+#noble tr.me td { background: rgba(160,110,40,.22); }
+#noble td.n { white-space: nowrap; } #noble td.n img { vertical-align: middle; height: 18px; } #noble td.n img.f { height: 24px; margin-left: 2px; }
+#noble td.d { text-align: right; font-family: Consolas, monospace; }
+#noble .pg { text-align: center; color: #6b4513; } #noble .pg button { padding: 0 6px; }
+#noble .row { display: flex; gap: 6px; align-items: center; margin: 6px 10px; }
+#noble input { flex: 1; min-width: 0; padding: 3px 5px; background: #5a3517; color: #ffe9b0; border: 1px solid #2b170a; }
+#noble button { background: linear-gradient(#e56a2c, #a8321a); color: #fff3d6; border: 1px solid #5e1a0c; border-radius: 3px; padding: 3px 10px; cursor: pointer; }
+#noble .min { margin: 6px 10px; padding: 4px 6px; background: rgba(90,53,23,.12); border-radius: 3px; }
+#noble .min button { padding: 1px 6px; font-size: 11px; background: linear-gradient(#d9a441, #9c6b1c); }
+#noble .note { margin: 4px 10px; color: #6b4513; font-size: 11px; }
 `;
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -69,7 +83,10 @@ export class Buffs {
     this.win = Object.assign(document.createElement('div'), { id: 'noble', className: 'soc' });
     this.win.addEventListener('keydown', (e) => e.stopPropagation());
     document.body.append(this.bar, this.win);
-    this.bar.onclick = (e) => { if (e.target.closest('[data-k=noble]')) this.toggle(); };
+    this.bar.onclick = (e) => {
+      if (e.target.closest('[data-k=noble]')) this.toggle();
+      if (e.target.closest('[data-k=rose]')) this.api.onFlowers?.();
+    };
     setInterval(() => this.render(), 1000);
   }
 
@@ -83,8 +100,8 @@ export class Buffs {
       if (id === me?.id) { this.noble = { donation, rank, pos }; this.api.state.hero?.setBadge(nobleTitle(rank, me.mesh % 10000)); }
       else this.api.state.entities.get(id)?.setBadge(nobleTitle(rank, this.api.state.entities.get(id)?.lookArgs?.lookface ?? 0));
       this.render(); this.renderWin();
-    } else if (p.action === 2) { this.list = p.list; this.renderWin(); }
-    else if (p.action === 4) { this.next = { silver: p.data, pos: p.d3 }; this.renderWin(); }
+    } else if (p.action === 2) { this.list = p.list; this.pages = Math.max(1, (p.data >>> 16) & 0xffff || 1); this.renderWin(); }
+    else if (p.action === 4) { this.next = { silver: p.data, pos: p.d3, rank: this.asked }; this.renderWin(); }
   }
 
   fmtLeft(ms) {
@@ -102,6 +119,8 @@ export class Buffs {
     if (this.blessUntil > now) parts.push(ic('bless', this.fmtLeft(this.blessUntil - now), 'Bénédiction des cieux : bonus d\'entraînement hors ligne, résurrection sur place'));
     if (this.doubleUntil > now) parts.push(ic('exp', this.fmtLeft(this.doubleUntil - now), 'Expérience doublée'));
     const female = ((u?.mesh ?? 0) % 10) >= 3;
+    // Fleurs (client récent) : ouvre la fenêtre des fleurs et du classement.
+    parts.unshift(ic(female ? 'rose' : 'rose_boy', '', female ? 'Fleurs reçues et classement' : 'Fleurs : classement (clic sur une joueuse pour en offrir)', 'click', 'rose'));
     const rank = this.noble?.rank ?? 0;
     const medal = MEDAL[rank];
     parts.push(ic(medal ? `nob_${medal[female ? 1 : 0]}` : 'nob_white', medal ? nobleTitle(rank, (u?.mesh ?? 0) % 10000) : '', 'Noblesse : dons et classement', `click ${medal ? '' : 'off'}`, 'noble'));
@@ -112,28 +131,44 @@ export class Buffs {
   toggle() {
     const open = this.win.style.display !== 'block';
     this.win.style.display = open ? 'block' : 'none';
-    if (open) { this.api.send(msgPeerage(2, 0n, 0)); }
+    if (open) { this.page = 0; this.api.send(msgPeerage(2, 0n, 0)); }
     this.renderWin();
   }
 
   renderWin() {
     if (this.win.style.display !== 'block') return;
-    const n = this.noble, me = this.api.state.user;
-    this.win.innerHTML = `<h4>Noblesse <span data-a="close" style="cursor:pointer">✕</span></h4>
-      <div class="note">Rang : <b>${n ? nobleTitle(n.rank, (me?.mesh ?? 0) % 10000) || 'aucun' : '…'}</b>${n?.pos > 0 ? ` (n°${n.pos})` : ''} · Dons : ${(n?.donation ?? 0).toLocaleString('fr-FR')} argent<br>
-      Don minimum 3 000 000 d'argent, niveau 70 requis. Au-delà de ton argent, le serveur prend des CPs (1 CP = 50 000).<br>
-      Paliers : Chevalier, Baron, Comte, puis Duc, Prince et Roi selon le classement des donateurs.</div>
-      <div class="row">Don <input id="nb-don" type="number" min="3000000" step="1000000" placeholder="3000000"><button data-a="don">Donner</button></div>
-      <table>${this.list.map((r) => `<tr><td>${r.pos + 1}</td><td>${esc(r.name)}</td><td>${nobleTitle(r.rank, r.look % 10000)}</td><td style="text-align:right">${r.donation.toLocaleString('fr-FR')}</td></tr>`).join('') || '<tr><td>Aucun donateur pour l\'instant.</td></tr>'}</table>`;
+    const n = this.noble, me = this.api.state.user, female = ((me?.mesh ?? 0) % 10) >= 3;
+    // Médaille + nom du rang (images du client), ou « Serf » sans rang.
+    const FONT = { 12: ['infante', 'infante'], 9: ['father', 'princess'], 7: ['marquis', 'duchess'], 5: ['uncle', 'countess'], 3: ['nobility', 'baroness'], 1: ['guard', 'lady'] };
+    const badge = (rank, look) => {
+      const fem = (look % 10) >= 3, m = MEDAL[rank], f = FONT[rank];
+      return m ? `<img src="/ui/buff/n16/${m[fem ? 1 : 0]}.webp" alt=""><img class="f" src="/ui/buff/n16/${f[fem && rank !== 12 ? 1 : 0]}_f.webp" alt="" title="${nobleTitle(rank, look % 10000)}">`
+        : '<img class="f" src="/ui/buff/n16/white_f.webp" alt="" title="Serf">';
+    };
+    const fmt = (v) => Number(v ?? 0).toLocaleString('fr-FR');
+    const mine = this.list.some((r) => r.id === me?.id);
+    const rows = this.list.map((r) => `<tr class="${r.id === me?.id ? 'me' : ''}"><td>${r.pos + 1}</td><td class="n">${badge(r.rank, r.look)}</td><td>${esc(r.name)}</td><td class="d">${fmt(r.donation)}</td></tr>`).join('')
+      || '<tr><td colspan="4">Aucun donateur pour l\'instant.</td></tr>';
+    const self = mine ? '' : `<tr class="me"><td colspan="1" style="font-size:10px">${n?.pos > 0 ? n.pos : 'Hors classement'}</td><td class="n">${badge(n?.rank ?? 0, me?.mesh ?? 0)}</td><td>${esc(me?.name ?? '')}</td><td class="d">${fmt(n?.donation)}</td></tr>`;
+    const RANKS = [[12, female ? 'Reine' : 'Roi'], [9, 'Prince'], [7, 'Duc'], [5, 'Comte'], [3, 'Baron'], [1, 'Chevalier']];
+    const nx = this.next && this.next.rank ? `<div class="note">${this.next.silver > 0 ? `Il te manque <b>${fmt(this.next.silver)}</b> d'argent pour devenir ${RANKS.find(([r]) => r === this.next.rank)?.[1] ?? ''}.` : `Tu as déjà ce rang ou mieux.`}</div>` : '';
+    this.win.innerHTML = `<h4>CLASSEMENT DES DONS <span data-a="close">✕</span></h4>
+      <table><tr><th>Rang</th><th>Noblesse</th><th>Nom</th><th style="text-align:right">Dons</th></tr>${rows}${self}</table>
+      <div class="pg"><button data-a="prev" ${this.page > 0 ? '' : 'disabled'}>◀</button> ${(this.page ?? 0) + 1}/${this.pages ?? 1} <button data-a="next" ${(this.page ?? 0) + 1 < (this.pages ?? 1) ? '' : 'disabled'}>▶</button> · 1 argent = 1 point</div>
+      <div class="row"><input id="nb-don" type="number" min="3000000" step="1000000" placeholder="Argent à donner (3 000 000 minimum)"><button data-a="don">Donner</button></div>
+      <div class="min">Don minimum pour : ${RANKS.map(([r, t]) => `<button data-r="${r}">${t}</button>`).join(' ')}</div>${nx}
+      <div class="note">Niveau 70 requis. Au-delà de ton argent, le serveur prend des CPs (1 CP = 50 000).</div>`;
     this.win.onclick = (e) => {
-      const a = e.target.closest('[data-a]')?.dataset.a;
+      const a = e.target.closest('[data-a]')?.dataset.a, r = e.target.closest('[data-r]')?.dataset.r;
+      if (r) { this.asked = Number(r); this.api.send(msgPeerage(4, 0n, this.asked)); }
       if (a === 'close') this.toggle();
+      if (a === 'prev' || a === 'next') { this.page = Math.max(0, (this.page ?? 0) + (a === 'next' ? 1 : -1)); this.api.send(msgPeerage(2, 0n, this.page)); }
       if (a === 'don') {
         const v = Math.floor(Number(this.win.querySelector('#nb-don').value) || 0);
         if (v < 3000000) return this.api.chat('Don minimum : 3 000 000 d\'argent.', 'err');
         if ((me?.level ?? 0) < 70) return this.api.chat('Il faut être niveau 70 pour faire un don.', 'err');
         this.api.send(msgPeerage(1, BigInt(v)));
-        setTimeout(() => this.api.send(msgPeerage(2, 0n, 0)), 800);
+        setTimeout(() => this.api.send(msgPeerage(2, 0n, this.page ?? 0)), 800);
       }
     };
   }

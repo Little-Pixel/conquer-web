@@ -119,7 +119,7 @@ function social() {
   });
 }
 
-function buffs() { return state.buffs ??= new Buffs({ state, chat, send: (b) => state.conn.send(b) }); }
+function buffs() { return state.buffs ??= new Buffs({ state, chat, send: (b) => state.conn.send(b), onFlowers: () => relations().toggle('flower') }); }
 
 function guild() {
   return state.guild ??= new Guild({

@@ -92,9 +92,17 @@ for d in range(10):
 n += save('data/pic/ko/ko.dds', 'ko')
 # Icônes d'état en haut à gauche (comme le client) : bénédiction, double expérience, noblesse (médaille + nom du rang).
 n += save('data/main/bless.dds', 'buff/bless')
+n += save('data/interface/flower/girlflower1.dds', 'buff/rose')        # fleurs (client récent)
+n += save('data/interface/flower/boyflower1.dds', 'buff/rose_boy')
 n += save('data/main/Relive01.dds', 'buff/relive')
 n += save('data/main/Relive02.dds', 'buff/relive_on')
 n += save('data/interface/Competition/Big/ExpBall.dds', 'buff/exp')
+# Classement des dons : petites médailles et noms de rangs (16 px), y compris les titres féminins.
+os.makedirs(os.path.join(out, 'buff', 'n16'), exist_ok=True)
+for rank in ('nobility', 'uncle', 'marquis', 'infante', 'infanta', 'father', 'guard', 'white'):
+    n += save(f'data/interface/Style01/nobility/nob_{rank}16.dds', f'buff/n16/{rank}')
+for title in ('Infante', 'Queen', 'Father', 'Princess', 'Marquis', 'Duchess', 'Uncle', 'Countess', 'Nobility', 'Baroness', 'Guard', 'Lady', 'White'):
+    n += save(f'data/interface/Style01/nobility/nob_{title}Font32.dds', f'buff/n16/{title.lower()}_f', crop=True)
 for rank in ('nobility', 'uncle', 'marquis', 'infante', 'infanta', 'father', 'guard', 'white'):
     n += save(f'data/interface/Style01/nobility/nob_{rank}32.dds', f'buff/nob_{rank}')
     n += save(f'data/interface/Style01/nobility/nob_{rank[0].upper() + rank[1:]}Font32.dds', f'buff/nobf_{rank}')
@@ -107,6 +115,17 @@ for folder, tag in (('CountB', 'b'), ('CountP', 'p'), ('CountR', 'r')):
         if data:
             Image.open(io.BytesIO(data)).convert('RGBA').save(os.path.join(out, 'count', f'{tag}{d.lower()}.webp'), lossless=True)
             n += 1
+# Série jaune (dégâts subis, clients récents) : la série bleue teintée en jaune (même cœur blanc, halo doré).
+for d in [str(i) for i in range(10)]:
+    src = os.path.join(out, 'count', f'b{d}.webp')
+    if os.path.exists(src):
+        im = Image.open(src).convert('RGBA')
+        h, sat, v = im.convert('RGB').convert('HSV').split()
+        h = h.point(lambda _: 32)   # ~45° : jaune doré
+        y = Image.merge('HSV', (h, sat, v)).convert('RGB')
+        y.putalpha(im.split()[-1])
+        y.save(os.path.join(out, 'count', f'y{d}.webp'), lossless=True)
+        n += 1
 
 # Chiffres de dégâts d'origine (3DEffect.ini « upnumeber » rouges = subis, « downnumber » bleus = infligés),
 # recadrés sur le chiffre : ui/dmg/r<n>.webp et ui/dmg/b<n>.webp.

@@ -33,6 +33,7 @@ const CSS = `
 #cw-char .tab:hover { filter: brightness(1.2); }
 #cw-char .bp { position: absolute; left: 6px; top: 23px; width: 50px; line-height: 20px; text-align: center; color: #f4fbff; font: italic bold 17px/20px Georgia, serif;
   text-shadow: 0 0 2px #0b3c66, 1px 1px 0 #0b3c66, -1px -1px 0 #0b3c66, 1px -1px 0 #0b3c66, -1px 1px 0 #0b3c66, 0 0 6px #5ec8ff; pointer-events: none; }
+#cw-char .bp img { height: 30px; margin: -5px -8px 0 -8px; vertical-align: middle; filter: drop-shadow(0 0 1px #0b3c66); }
 #cw-char .bphit { position: absolute; left: 0; top: 0; width: 150px; height: 52px; }
 #cw-char .body.t2, #cw-char .body.t3 { left: 40px; top: 55px; width: 206px; height: 332px; background-image: url(/ui/DialogQuery_Weapon.webp); }
 #cw-char .lrow { position: absolute; left: 17px; width: 165px; height: 37px; cursor: pointer; }
@@ -521,7 +522,8 @@ export class Windows {
     const u = this.ui.u ?? {}, body = this.$('cw-body');
     this.listFilter ??= {}; this.listPage ??= {};
     const bp = this.battlePower();
-    this.$('cw-bp').textContent = bp;
+    // Puissance de combat avec la police du compteur Ko, comme les clients récents.
+    this.$('cw-bp').innerHTML = String(bp).split('').map((d) => `<img src="/ui/count/b${d}.webp" alt="">`).join('');
     this.$('cw-bphit').title = `Puissance de combat : ${bp}\nNiveau, renaissances, noblesse et équipement (qualité, +, trous, gemmes)`;
     body.className = `body t${this.tab}`;
     if (this.tab !== 1) this.preview?.stop();

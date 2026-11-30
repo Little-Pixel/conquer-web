@@ -488,10 +488,11 @@ export class UI {
   // (×0,4 → ×1) en glissant un peu à droite, reste affiché, puis s'efface en descendant (bleu) ou en montant (rouge).
   damage(screenX, screenY, value, received) {
     const el = document.createElement('div');
-    el.className = `dmg ${received ? 'up' : 'down'}`;
+    el.className = `dmg cnt ${received ? 'up' : 'down'}`;
     if (value > 0) {
-      const tag = received ? 'r' : 'b';
-      el.innerHTML = String(value).split('').map((d) => `<img src="/ui/dmg/${tag}${d}.webp" alt="">`).join('');
+      // Police du compteur Ko (clients récents) : bleue pour les dégâts infligés, jaune pour les dégâts subis.
+      const tag = received ? 'y' : 'b';
+      el.innerHTML = String(value).split('').map((d) => `<img src="/ui/count/${tag}${d}.webp" alt="">`).join('');
     } else { el.textContent = 'Miss'; el.classList.add('miss'); }
     const n = (this.dmgSeq = ((this.dmgSeq ?? 0) + 1) % 4);
     el.style.left = `${screenX + (n - 1.5) * 5}px`; el.style.top = `${screenY - 6 - n * 5}px`;

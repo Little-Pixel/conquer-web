@@ -102,17 +102,23 @@ function weaponAction(right, left) {
 }
 
 export function makeLabel(text, color = '#fff') {
+  // Noms fins et nets comme dans le client d'origine : police étroite, contour d'un pixel (ombre portée),
+  // texture dessinée en double résolution pour rester nette au zoom.
+  const k = 2, font = `bold ${12 * k}px Tahoma, "DejaVu Sans", Arial, sans-serif`;
   const c = document.createElement('canvas');
   const ctx = c.getContext('2d');
-  ctx.font = 'bold 13px Verdana';
-  const w = Math.ceil(ctx.measureText(text).width) + 8;
-  c.width = w; c.height = 18;
-  ctx.font = 'bold 13px Verdana';
-  ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.fillStyle = color;
-  ctx.strokeText(text, 4, 14); ctx.fillText(text, 4, 14);
+  ctx.font = font;
+  const w = Math.ceil(ctx.measureText(text).width / k) + 6;
+  c.width = w * k; c.height = 16 * k;
+  ctx.font = font; ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = 'rgba(0,0,0,.9)';
+  for (const [dx, dy] of [[1, 1], [-1, 0], [1, 0], [0, -1], [0, 1]]) ctx.fillText(text, (3 + dx * 0.6) * k, (12 + dy * 0.6) * k);
+  ctx.fillStyle = color;
+  ctx.fillText(text, 3 * k, 12 * k);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, 18), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false }));
+  tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, 16), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false }));
   m.renderOrder = 1e9;
   return m;
 }
