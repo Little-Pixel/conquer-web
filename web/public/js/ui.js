@@ -313,12 +313,18 @@ export class UI {
   }
 
   /* ---------------------------------------------------------------- shop */
-  openShop(npc, goods) {
+  openShop(npc, goods, page = 0) {
     this.shopNpc = npc.id;
     $('shop-name').textContent = npc.name;
     const grid = $('shop-grid');
     grid.innerHTML = '';
-    for (const [type, money] of goods) {
+    // 40 objets par page, alignés sur les 40 cases dessinées du fond.
+    const pages = Math.max(1, Math.ceil(goods.length / 40));
+    page = Math.max(0, Math.min(pages - 1, page));
+    $('shop-page').textContent = `${page + 1}/${pages}`;
+    $('shop-pager').style.visibility = pages > 1 ? 'visible' : 'hidden';
+    $('shop-pager').onclick = (e) => { const d = Number(e.target.closest('[data-p]')?.dataset.p); if (d) this.openShop(npc, goods, page + d); };
+    for (const [type, money] of goods.slice(page * 40, page * 40 + 40)) {
       const d = this.data.items[type] ?? {};
       const cell = document.createElement('div');
       cell.className = 'slot';

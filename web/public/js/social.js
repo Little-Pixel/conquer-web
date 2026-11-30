@@ -158,8 +158,8 @@ export class Social {
         this.api.ui?.toggleInventory(true);
         this.renderTrade();
         break;
-      case Trade.ShowMoney: if (tr) { tr.theirMoney = p.data; tr.theyAccepted = false; this.renderTrade(); } break;
-      case Trade.ShowCps: if (tr) { tr.theirCps = p.data; this.renderTrade(); } break;
+      case Trade.ShowMoney: if (tr) { tr.theirMoney = p.data; tr.theyAccepted = false; tr.confirm = false; this.renderTrade(); } break;
+      case Trade.ShowCps: if (tr) { tr.theirCps = p.data; tr.confirm = false; this.renderTrade(); } break;
       case Trade.AddItemFail: if (tr) { tr.mine.delete(p.data); this.renderTrade(); this.api.chat('Cet objet ne peut pas être échangé.', 'err'); } break;
       case Trade.Accept: if (tr) { tr.theyAccepted = true; this.renderTrade(); } break;
       // Le serveur ferme toujours l'échange par « Fail » (réussi ou non) puis annonce le résultat dans le chat.
@@ -169,7 +169,7 @@ export class Social {
   }
 
   /** Objet du partenaire (MsgItemInfo, mode 2). */
-  theirItem(it) { if (this.trade) { this.trade.theirs.set(it.uid, it); this.trade.theyAccepted = false; this.renderTrade(); } }
+  theirItem(it) { if (this.trade) { this.trade.theirs.set(it.uid, it); this.trade.theyAccepted = false; this.trade.confirm = false; this.renderTrade(); } }
 
   /** Clic sur un objet de l'inventaire pendant un échange : on le propose. */
   offer(it) {
@@ -191,21 +191,37 @@ export class Social {
     el.innerHTML = `<h4>Échange avec ${esc(tr.name)} <span data-a="quit">✕</span></h4>
       <div class="cols">
         <div class="col"><h5>Ton offre</h5>${[...tr.mine.values()].map((i) => this.itemLine(i)).join('') || '<small>Clique sur un objet de ton inventaire pour l\'ajouter.</small>'}
-          <div class="row" style="padding:6px 0 0">Argent <input id="soc-money" type="number" min="0" value="${tr.myMoney || ''}"><button data-a="money">OK</button></div></div>
+          <div class="row" style="padding:6px 0 0">Argent <input id="soc-money" type="number" min="0" value="${tr.myMoney || ''}"><button data-a="money">OK</button></div>
+          <div class="row" style="padding:4px 0 0">CPs <input id="soc-cps" type="number" min="0" value="${tr.myCps || ''}"><button data-a="cps">OK</button></div></div>
         <div class="col"><h5>Son offre ${tr.theyAccepted ? '<span class="ok">· a accepté</span>' : ''}</h5>${[...tr.theirs.values()].map((i) => this.itemLine(i)).join('') || '<small>Rien pour l\'instant.</small>'}
           ${tr.theirMoney ? `<div>Argent : ${tr.theirMoney.toLocaleString('fr-FR')}</div>` : ''}${tr.theirCps ? `<div>CPs : ${tr.theirCps}</div>` : ''}</div>
       </div>
+      ${tr.confirm && !tr.iAccepted ? `<div class="row" style="padding:0 10px 6px;color:#ffd27a;flex-direction:column;align-items:flex-start">
+        <b>Vérifie avant de valider :</b>
+        <span>Tu donnes : ${[...tr.mine.values()].length} objet(s), ${(tr.myMoney || 0).toLocaleString('fr-FR')} argent, ${(tr.myCps || 0).toLocaleString('fr-FR')} CPs</span>
+        <span>Tu reçois : ${[...tr.theirs.values()].length} objet(s), ${(tr.theirMoney || 0).toLocaleString('fr-FR')} argent, ${(tr.theirCps || 0).toLocaleString('fr-FR')} CPs</span></div>` : ''}
       <div class="row" style="justify-content:flex-end;padding-bottom:8px">
-        <button data-a="accept" ${tr.iAccepted ? 'disabled' : ''}>${tr.iAccepted ? 'Accepté, en attente…' : 'Accepter'}</button><button data-a="quit">Annuler</button></div>`;
+        ${tr.iAccepted ? '<button disabled>Validé, en attente…</button>'
+          : tr.confirm ? '<button data-a="validate" style="background:#2f6b2a">Valider l\'échange</button><button data-a="back">Modifier</button>'
+          : '<button data-a="accept">Confirmer</button>'}<button data-a="quit">Annuler</button></div>`;
     el.onclick = (e) => {
       const a = e.target.closest('[data-a]')?.dataset.a;
       if (a === 'quit') this.send(msgTrade({ action: Trade.Quit, data: tr.partner }));
       if (a === 'money') {
         const v = Math.max(0, Math.floor(Number(el.querySelector('#soc-money').value) || 0));
         if (v > (this.me.silver ?? 0)) return this.api.chat('Tu n\'as pas autant d\'argent.', 'err');
-        tr.myMoney = v; this.send(msgTrade({ action: Trade.AddMoney, data: v })); this.api.chat(`Argent proposé : ${v.toLocaleString('fr-FR')}.`, 'sys');
+        tr.myMoney = v; tr.confirm = false; this.send(msgTrade({ action: Trade.AddMoney, data: v })); this.api.chat(`Argent proposé : ${v.toLocaleString('fr-FR')}.`, 'sys');
       }
-      if (a === 'accept') { tr.iAccepted = true; this.send(msgTrade({ action: Trade.Accept, data: tr.partner })); this.renderTrade(); }
+      if (a === 'cps') {
+        const v = Math.max(0, Math.floor(Number(el.querySelector('#soc-cps').value) || 0));
+        if (v > (this.me.cps ?? 0)) return this.api.chat('Tu n\'as pas autant de CPs.', 'err');
+        tr.myCps = v; tr.confirm = false; this.send(msgTrade({ action: Trade.AddCps, data: v })); this.api.chat(`CPs proposés : ${v.toLocaleString('fr-FR')}.`, 'sys');
+        this.renderTrade();
+      }
+      // Deux étapes pour éviter les fausses manipulations : « Confirmer » affiche le récapitulatif, « Valider » accepte.
+      if (a === 'accept') { tr.confirm = true; this.renderTrade(); }
+      if (a === 'back') { tr.confirm = false; this.renderTrade(); }
+      if (a === 'validate') { tr.iAccepted = true; this.send(msgTrade({ action: Trade.Accept, data: tr.partner })); this.renderTrade(); }
     };
   }
 

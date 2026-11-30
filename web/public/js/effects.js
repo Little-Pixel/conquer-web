@@ -383,7 +383,8 @@ class ArrowFx {
   /** Durée du vol (ms), pour caler l'impact sur l'arrivée. */
   flightTime() {
     const a = this.from(), b = this.to();
-    return a && b ? Math.max(110, (Math.hypot(b[0] - a[0], b[1] - 12 - a[1]) / 1100) * 1000) : 150;
+    const v = this.opts.speed ?? 1100, lo = this.opts.speed ? 50 : 110;
+    return a && b ? Math.max(lo, (Math.hypot(b[0] - a[0], b[1] - 12 - a[1]) / v) * 1000) : 150;
   }
 
   update(now) {
@@ -392,7 +393,7 @@ class ArrowFx {
     if (!a || !b) return false;
     // Départ : arc à hauteur de poitrine ; arrivée : buste de la cible. ~1 100 px/s.
     const sx = a[0], sy = a[1] - 52, tx = b[0], ty = b[1] - 40;
-    const dist = Math.hypot(tx - sx, ty - sy), dur = Math.max(110, (dist / 1100) * 1000);
+    const dist = Math.hypot(tx - sx, ty - sy), dur = Math.max(this.opts.speed ? 50 : 110, (dist / (this.opts.speed ?? 1100)) * 1000);
     const t = (now - this.start) / dur;
     if (t < 0) { this.group.visible = false; return true; }
     if (t >= 1) return false;

@@ -678,3 +678,14 @@ patch("States/Character.cs", [
 patch("Program.cs", [
     ("                                HeavenBlessing = DateTime.Now.AddDays(30),\n", "                                HeavenBlessing = null,\n"),
 ])
+# Sacs de CPs : au lieu des 3 petits sacs d'origine (1, 3 ou 6 CPs), 10 paliers de 10 à 10 000 CPs (729000-729009),
+# du sac au cadeau puis au coffre ; même fréquence (≈ 1 monstre sur 330, taux SACS_CPS), les gros paliers très rares
+# (5 000 CPs ≈ 1 sur 1 million de monstres, 10 000 CPs ≈ 1 sur 3 millions).
+patch("States/Monster.cs", [
+    ("""                uint cpsBagType = (uint)await Kernel.NextAsync(729910, 729912);
+""", """                int[] weights = { 4000, 2500, 1500, 900, 500, 300, 150, 60, 3, 1 };
+                int roll = await Kernel.NextAsync(weights.Sum()), tier = 0;
+                while (tier < weights.Length - 1 && roll >= weights[tier]) roll -= weights[tier++];
+                uint cpsBagType = (uint) (729000 + tier);
+"""),
+])

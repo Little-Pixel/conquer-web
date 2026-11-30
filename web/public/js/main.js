@@ -335,12 +335,13 @@ async function onPacket(p) {
       // Compétences d'arc (RapidFire, Scatter…) : une flèche part de l'archer vers chaque cible.
       const bow = att && hasBow(att) && [1, 4].includes(state.data.magic[p.magic]?.sort);
       // Scatter (8001) : flèches tendues, petit impact d'arc à l'arrivée (pas l'explosion « fire-bomb » de MagicType.dat).
-      const scatter = p.magic === 8001;
+      const scatter = p.magic === 8001, scatterHit = new Map();
       if (bow) p.targets.forEach((t, i) => {
         const a = actorById(t.id); if (!a) return;
-        const delay = scatter ? 120 : 120 + i * 35;   // Scatter : toutes les flèches partent ensemble
-        const fl = effects.arrow(anchorOf(att), anchorOf(a), delay, { straight: scatter });
-        if (scatter) setTimeout(() => effects.play(effects.cat?.hit?.['500'] ?? 'm-b01', anchorOf(a)), delay + fl.flightTime());
+        // Scatter : toutes les flèches partent ensemble, très vite, et les dégâts s'affichent à leur arrivée.
+        const delay = scatter ? 0 : 120 + i * 35;
+        const fl = effects.arrow(anchorOf(att), anchorOf(a), delay, scatter ? { straight: true, speed: 2600 } : {});
+        if (scatter) { const at = fl.flightTime(); scatterHit.set(t.id, at); setTimeout(() => effects.play(effects.cat?.hit?.['500'] ?? 'm-b01', anchorOf(a)), at); }
       });
       if (fx) {
         if (att && p.magic !== 11110) { effects.play(fx[2], anchorOf(att)); effects.play(fx[3], anchorOf(att)); }
@@ -351,7 +352,7 @@ async function onPacket(p) {
         if (!shown && tfx && (p.x || p.y)) effects.play(tfx, anchorAt(p.x, p.y), topt);
         if (fx[5] && (att === state.hero || p.targets.some((t) => t.id === state.user?.id))) sound.play(fx[5], 0.5);
       }
-      for (const t of p.targets) hit(t.id, t.damage);
+      for (const t of p.targets) { const d = scatterHit.get(t.id); if (d) setTimeout(() => hit(t.id, t.damage), d); else hit(t.id, t.damage); }
       // Whirlwind Kick : les cibles décollent (plus haut et plus longtemps selon le niveau), immobiles côté serveur.
       if (p.magic === 10415) for (const t of p.targets) { const a = actorById(t.id); if (a && a !== att) a.knock = { t0: performance.now(), dur: 1000 + 250 * p.level, h: 35 + 18 * p.level }; }
       break;

@@ -403,6 +403,8 @@ def mount_path(client, kind, key):
 
 # Classes Moine/Pirate : objets et animations pris dans le client _overlay (5611), absents du 5187.
 OVERLAY_ITEMS = {'armor': (136, 139), 'armet': (143, 144, 145), 'weapon': (610, 611, 612)}
+# Objets propres au serveur dont l'icône reprend celle d'un objet existant : sacs de CPs (729000-729009).
+ICON_ALIAS = dict(zip(range(729000, 729010), (721016, 721017, 721018, 720372, 720295, 720374, 720160, 711582, 720575, 720955)))
 OVERLAY_MOTION_WEAPONS = (610, 674, 675)   # dossiers c3/<corps>/<arme>/ propres au client récent (prioritaires)
 # Gestes de compétences du client récent rangés avec les anciens (mains nues : 918-922 du Moine).
 OVERLAY_MOTION_FILL = {0: range(900, 1000)}
@@ -525,6 +527,7 @@ def main():
         os.replace(dst + '.tmp.webp', dst)
     elif kind == 'icon':
         data = None
+        out_key, key = key, ICON_ALIAS.get(key, key)
         # Objets des classes du client récent : ses icônes d'abord (le 5187 a parfois un fichier homonyme sans rapport).
         if client.overlay and key // 1000 in sum(OVERLAY_ITEMS.values(), ()):
             client = client.overlay
@@ -554,7 +557,7 @@ def main():
         if not data:
             sys.exit(f'icône {key} introuvable')
         im = Image.open(io.BytesIO(data)).convert('RGBA')
-        dst = os.path.join(out, 'icon', f'{key}.webp')
+        dst = os.path.join(out, 'icon', f'{out_key}.webp')
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         im.save(dst + '.tmp.webp', 'WEBP', quality=90)
         os.replace(dst + '.tmp.webp', dst)
