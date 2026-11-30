@@ -203,6 +203,7 @@ async function placeTerrainNpc(a, p) {
 
 const PET_NAMES = /^(Iron|Copper|Silver|Gold)Escort$|^(Ghost|Fast|Swift|Magic)Bat(Boss)?$|^EvilBat[A-D]$|^FireRat[A-D]$|^Skeleton[A-D]$/;
 
+const playerLook = (p) => ({ lookface: p.mesh % 10000, hair: p.hair, helmet: p.helmet, armor: p.armor, garment: p.garment, right: p.right, left: p.left, armorColor: p.armorColor, helmetColor: p.helmetColor });
 async function spawn(p, kind) {
   let a = state.entities.get(p.id);
   if (a) {                                     // already known: resync position
@@ -210,7 +211,13 @@ async function spawn(p, kind) {
     if (d > 2) a.teleport(p.x, p.y);
     if (kind === 'monster') { a.setHp(p.monsterLife); if (a.dead && p.monsterLife > 0) a.revive(); }
     if (p.status != null) a.setStatus(p.status);
-    if (kind === 'player') { a.setTransform(Math.floor((p.mesh ?? 0) / 1e7)); a.synRank = p.synRank; guild().tag(a, p.synId); a.setBadge(badgeOf(p)); }
+    if (kind === 'player') {
+      a.synRank = p.synRank; guild().tag(a, p.synId); a.setBadge(badgeOf(p));
+      // Le serveur renvoie MsgPlayer quand un joueur (dés)équipe un objet : sans cette mise à jour il restait affiché nu.
+      const look = playerLook(p), old = a.lookArgs;
+      if (!old || Object.keys(look).some((k) => (look[k] ?? 0) !== (old[k] ?? 0))) await a.setPlayerLook(look).catch(() => {});
+      a.setTransform(Math.floor((p.mesh ?? 0) / 1e7));
+    }
     if (kind === 'npc' && p.maxLife) a.setHp(p.life, p.maxLife);
     if (kind === 'npc' && p.npcType === 10 && p.name != null) a.setName(p.name);   // poteau : guilde propriétaire
     if (kind === 'npc' && p.lookface !== a.lookface) {   // porte ouverte / fermée
@@ -235,7 +242,7 @@ async function spawn(p, kind) {
   scene.add(a.group);
   try {
     if (kind === 'player') {
-      await a.setPlayerLook({ lookface: p.mesh % 10000, hair: p.hair, helmet: p.helmet, armor: p.armor, garment: p.garment, right: p.right, left: p.left, armorColor: p.armorColor, helmetColor: p.helmetColor });
+      await a.setPlayerLook(playerLook(p));
       if (p.mesh >= 1e7) await a.setTransform(Math.floor(p.mesh / 1e7));
     }
     else if (kind === 'monster') {
