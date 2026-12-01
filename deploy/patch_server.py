@@ -559,7 +559,7 @@ patch("States/Magics/MagicProcessing.cs", [
             return true;
         }
 
-        // Gale Bomb (sort 60)"""),
+        // Gale Bomb (sort 60)""", "ClassSkills.StartOblivionAsync(monk);"),
 ])
 # Compétences du Moine apprises par niveau (en plus des précédentes).
 patch("States/Character.cs", [
@@ -743,7 +743,7 @@ patch("Packets/MsgTalk.cs", [
                     }
 
                 case "/clearinventory":
-                    {"""),
+                    {""", 'case "/resetstats":'),
 ])
 
 # Ambidextrie : katana (601) et chapelet (610) dans la main gauche quand la main droite tient le même type ;
@@ -769,4 +769,125 @@ patch("States/Items/UserPackage.cs", [
 patch("States/Items/UserPackage.cs", [
     ("            if (item.AccumulateNum > item.MaxAccumulateNum)\n",
      "            if (item.MaxAccumulateNum > 1 && item.AccumulateNum > item.MaxAccumulateNum)\n"),
+])
+
+# --- Lot H (01/12) ----------------------------------------------------------------------------------------------
+# Moine : Oblivion avec minuterie, orbes et récupération d'endurance ; auras signalées au client web (effet permanent).
+patch("States/Magics/MagicProcessing.cs", [
+    ("                    ClassSkills.StartOblivion(monk);\n",
+     "                    await ClassSkills.StartOblivionAsync(monk);\n"),
+    ("                    bool on = ClassSkills.ToggleAura(monk, magic);\n",
+     "                    bool on = ClassSkills.ToggleAura(monk, magic);\n"
+     "                    await ClassSkills.SendClientInfoAsync(monk, 2, on ? magic.Type : 0u);\n"),
+])
+patch("States/Character.cs", [
+    ("                    QueueAction(() => AddAttributesAsync(ClientUpdateType.Stamina, energyAmount));\n",
+     "                    energyAmount = (byte) Math.Min(255, energyAmount + Magics.ClassSkills.StaminaBonus(this));\n"
+     "                    QueueAction(() => AddAttributesAsync(ClientUpdateType.Stamina, energyAmount));\n"),
+    ("                if (m_xpPoints.ToNextTime())\n                {\n                    await ProcXpValAsync();\n",
+     "                await Magics.ClassSkills.OnTimerAsync(this);\n\n"
+     "                if (m_xpPoints.ToNextTime())\n                {\n                    await ProcXpValAsync();\n"),
+])
+# Pirate : Cannon Barrage et Blackbeard's Rage, une fois lancés avec l'XP pleine, se relancent sans XP ni coût
+# pendant 30 s (+5 s par niveau).
+patch("States/Magics/MagicProcessing.cs", [
+    ("                IStatus pStatus = m_pOwner.QueryStatus(StatusSet.START_XP);\n"
+     "                if (pStatus == null && magic.Status != StatusSet.VORTEX)\n                    return (false, x, y);\n",
+     "                IStatus pStatus = m_pOwner.QueryStatus(StatusSet.START_XP);\n"
+     "                if (pStatus == null && magic.Status != StatusSet.VORTEX && !ClassSkills.InXpWindow(m_pOwner, magic.Type))\n"
+     "                    return (false, x, y);\n"),
+    ("                if (magic.Status == StatusSet.VORTEX && m_pOwner.QueryStatus(StatusSet.VORTEX) != null)\n                {\n\n                }\n",
+     "                if (magic.Status == StatusSet.VORTEX && m_pOwner.QueryStatus(StatusSet.VORTEX) != null\n"
+     "                    || ClassSkills.InXpWindow(m_pOwner, magic.Type))\n                {\n\n                }\n"),
+    ("                    await user.DetachStatusAsync(StatusSet.START_XP);\n                    await user.ClsXpValAsync();\n",
+     "                    await user.DetachStatusAsync(StatusSet.START_XP);\n                    await user.ClsXpValAsync();\n"
+     "                    if (ClassSkills.IsRepeatableXp(magic.Type))\n                        await ClassSkills.OpenXpWindowAsync(user, magic);\n"),
+])
+# Sorts en ligne : toutes les cibles d'une case ; Blade Tempest (ruée) touche aussi les cases voisines de son trajet
+# (3 cases de large) et une case au-delà du point d'arrivée.
+patch("States/Magics/MagicProcessing.cs", [
+    ("            Tile userTile = m_pOwner.Map[m_pOwner.MapX, m_pOwner.MapY];\n            foreach (var point in setPoint)\n            {\n",
+     "            Tile userTile = m_pOwner.Map[m_pOwner.MapX, m_pOwner.MapY];\n"
+     "            var hitPoints = new List<Point>(setPoint);\n"
+     "            if (dash && setPoint.Count > 0)\n            {\n"
+     "                var seen = new HashSet<Point>(setPoint);\n"
+     "                Point last = setPoint[^1];\n"
+     "                var ext = new Point(last.X + Math.Sign(last.X - pos.X), last.Y + Math.Sign(last.Y - pos.Y));\n"
+     "                foreach (var p in setPoint.Append(ext).ToList())\n"
+     "                    for (int ox = -1; ox <= 1; ox++)\n                        for (int oy = -1; oy <= 1; oy++)\n"
+     "                        {\n                            var q = new Point(p.X + ox, p.Y + oy);\n"
+     "                            if (q != pos && seen.Add(q))\n                                hitPoints.Add(q);\n                        }\n"
+     "            }\n"
+     "            var hitIds = new HashSet<uint>();\n"
+     "            foreach (var point in hitPoints)\n            {\n"
+     "                if (point.X < 0 || point.Y < 0 || point.X >= m_pOwner.Map.Width || point.Y >= m_pOwner.Map.Height)\n                    continue;\n"),
+    ("                Role target = allTargets.FirstOrDefault(x => x.MapX == point.X && x.MapY == point.Y);\n"
+     "                if (target == null || target.Identity == m_pOwner.Identity)\n                    continue;\n",
+     "                Role target = allTargets.FirstOrDefault(x => x.MapX == point.X && x.MapY == point.Y && !hitIds.Contains(x.Identity));\n"
+     "                if (target == null || target.Identity == m_pOwner.Identity || !hitIds.Add(target.Identity))\n                    continue;\n"),
+])
+# Taille de pile envoyée au client web (octets 48-49 de MsgItemInfo, inutilisés) pour les objets empilables.
+patch("Packets/MsgItemInfo.cs", [
+    ("            Itemtype = item.Type;\n            Amount = item.Durability;\n",
+     "            Itemtype = item.Type;\n            StackAmount = (ushort) (item.IsCountable() ? System.Math.Min(item.AccumulateNum, ushort.MaxValue) : 0);\n"
+     "            Amount = item.Durability;\n"),
+    ("            writer.Write(CompositionProgress); // 44\n            writer.BaseStream.Seek(2, SeekOrigin.Current);\n",
+     "            writer.Write(CompositionProgress); // 44\n            writer.Write(StackAmount); // 48\n"),
+    ("        public override byte[] Encode()\n",
+     "        public ushort StackAmount { get; set; }\n\n        public override byte[] Encode()\n"),
+])
+# Usure de l'équipement : chaque coup reçu ou donné n'abîme plus l'équipement à coup sûr, mais avec 15 % de chances
+# (× USURE dans rates.conf) — l'usure était beaucoup trop rapide.
+patch("States/Character.cs", [
+    ("        public async Task<bool> DecEquipmentDurabilityAsync(bool bAttack, int hitByMagic, ushort useItemNum)\n        {\n",
+     "        public async Task<bool> DecEquipmentDurabilityAsync(bool bAttack, int hitByMagic, ushort useItemNum)\n        {\n"
+     "            if (!await Kernel.ChanceCalcAsync(Math.Clamp(15d * Rates.Get(\"USURE\"), 0d, 100d)))\n                return true;\n"),
+])
+# Menu rapide « Trous » (Options) : /trou <emplacement> perce le prochain trou de l'objet équipé.
+# Arme : 1 puis 5 DragonBalls (comme ArtisanOu). Autres équipements : 1 Tough Drill (ou 12 DragonBalls) pour le
+# premier trou, 7 Star Drills (ou 25 DragonBalls) pour le second.
+patch("Packets/MsgTalk.cs", [
+    ("""                case "/clearinventory":
+                    {
+                        await user.UserPackage.ClearInventoryAsync();""", """                case "/trou":
+                    {
+                        if (!int.TryParse(param, out int slot))
+                            return true;
+                        var pos = (Comet.Game.States.Items.Item.ItemPosition) slot;
+                        Comet.Game.States.Items.Item it = user.UserPackage[pos];
+                        if (it == null || !it.IsEquipment())
+                        {
+                            await user.SendAsync("Aucun équipement à cet emplacement.");
+                            return true;
+                        }
+                        int which = it.SocketOne == Comet.Game.States.Items.Item.SocketGem.NoSocket ? 1 : it.SocketTwo == Comet.Game.States.Items.Item.SocketGem.NoSocket ? 2 : 0;
+                        if (which == 0)
+                        {
+                            await user.SendAsync($"{it.Itemtype.Name} a déjà deux trous.");
+                            return true;
+                        }
+                        bool weapon = it.IsWeapon();
+                        uint drill = which == 1 ? 1200005u : 1200006u;
+                        int drills = which == 1 ? 1 : 7, dbs = weapon ? (which == 1 ? 1 : 5) : (which == 1 ? 12 : 25);
+                        bool paid = false;
+                        if (!weapon && user.UserPackage.MultiCheckItem(drill, drill, drills))
+                            paid = await user.UserPackage.MultiSpendItemAsync(drill, drill, drills);
+                        else if (user.UserPackage.MultiCheckItem(1088000, 1088000, dbs))
+                            paid = await user.UserPackage.MultiSpendItemAsync(1088000, 1088000, dbs);
+                        if (!paid)
+                        {
+                            await user.SendAsync($"Trou n°{which} : il faut {dbs} DragonBall{(dbs > 1 ? "s" : "")}"
+                                + (weapon ? "." : $" ou {drills} {(which == 1 ? "Tough Drill" : "Star Drills")}."));
+                            return true;
+                        }
+                        if (which == 1) it.SocketOne = Comet.Game.States.Items.Item.SocketGem.EmptySocket; else it.SocketTwo = Comet.Game.States.Items.Item.SocketGem.EmptySocket;
+                        await it.SaveAsync();
+                        await user.SendAsync(new MsgItemInfo(it, MsgItemInfo.ItemMode.Update));
+                        await user.SendAsync($"{it.Itemtype.Name} : trou n°{which} percé.");
+                        return true;
+                    }
+
+                case "/clearinventory":
+                    {
+                        await user.UserPackage.ClearInventoryAsync();"""),
 ])

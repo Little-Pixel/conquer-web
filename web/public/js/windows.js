@@ -2,7 +2,7 @@ import { prefs } from './prefs.js';
 // Fenêtres classiques avec les images d'origine du client 5187 :
 // fiche du personnage (DialogQuery), entrepôt (DialogMpcGoods), forge (DialogFuse), amélioration (DialogImprove),
 // plus VIP et boutique en CPs (Shopping Mall = PNJ virtuel 2888).
-import { slotFor } from './ui.js';
+import { slotFor, SLOT_NAMES } from './ui.js';
 import { CharPreview } from './preview.js';
 
 const MALL_NPC = 2888;
@@ -120,6 +120,14 @@ const CSS = `
 #cw-embed .sock.on { box-shadow: 0 0 0 2px #ffe27a; } #cw-embed .sock.none { opacity: .35; cursor: default; }
 #cw-embed .sock img { width: 32px; height: 32px; } #cw-embed .sock.new img { opacity: .55; }
 #cw-embed .hint { position: absolute; left: 14px; right: 12px; top: 146px; font-size: 9.5px; color: #cfe6f5; line-height: 1.3; }
+#cw-sock { left: 50%; top: 110px; transform: translateX(-50%); width: 360px; padding: 34px 12px 12px; background: rgba(12,28,38,.96);
+  border: 1px solid #c9a94a; border-radius: 6px; box-shadow: 0 6px 24px rgba(0,0,0,.6); }
+#cw-sock .cw-title { left: 0; right: 0; text-align: center; }
+#cw-sock .row { display: flex; align-items: center; gap: 8px; padding: 4px 2px; border-bottom: 1px solid rgba(201,169,74,.18); font-size: 10.5px; color: #e8dcb5; }
+#cw-sock .row img { width: 32px; height: 32px; }
+#cw-sock .row .nm { flex: 1; line-height: 1.3; } #cw-sock .row .nm small { color: #9fc0d3; }
+#cw-sock .row button { padding: 3px 8px; font: 10px Verdana; }
+#cw-sock .stock { margin-top: 6px; font-size: 10px; color: #cfe6f5; text-align: center; }
 #cw-embed .cw-btns { position: absolute; left: 10px; right: 10px; top: 182px; display: flex; gap: 6px; justify-content: center; }
 #cw-booth { left: 300px; top: 90px; width: 449px; height: 252px; background: url(/ui/DialogMpcBooth.webp) 0 -11px; }
 #cw-booth .bt { position: absolute; left: 18px; top: 216px; color: #ffe9a8; font-weight: bold; }
@@ -396,11 +404,18 @@ export class Windows {
     this.syncOptions = sync;
     this.reloadOptions = () => { Object.assign(o, loadOptions()); sync(); };
 
+    // ---- Trous (menu rapide) : perce le prochain trou d'un équipement porté, avec DragonBalls ou foreuses.
+    const sock = this.frame('cw-sock', '<div id="sock-list"></div><div class="stock" id="sock-stock"></div>', 'Percer des trous');
+    sock.addEventListener('click', (e) => {
+      const pos = e.target.closest('[data-sock]')?.dataset.sock;
+      if (pos) { this.gm(`/trou ${pos}`); setTimeout(() => this.renderSock(), 600); }
+    });
+
     // ---- boutons latéraux (sous la minimap)
     const side = document.createElement('div');
     side.id = 'cside';
     side.innerHTML = `<button data-w="fold" class="fold">☰ Menus</button><button data-w="mall">🛒 Boutique CPs</button><button data-w="vip">★ VIP</button>
-      <button data-w="craft">⚒ Forge</button><button data-w="imp">✦ Amélioration</button><button data-w="embed">💎 Sertissage</button><button data-w="booth">🏪 Étal</button><button data-w="hunt">⚔ Chasse auto</button><button data-w="guild">🏰 Guilde</button><button data-w="clan">🏯 Clan</button><button data-w="flower">💐 Fleurs</button><button data-w="mentor">🎓 Maître</button><button data-w="guide">📜 Guide</button><button data-w="events">📅 Événements</button>`;
+      <button data-w="craft">⚒ Forge</button><button data-w="imp">✦ Amélioration</button><button data-w="embed">💎 Sertissage</button><button data-w="sock">🔩 Trous</button><button data-w="booth">🏪 Étal</button><button data-w="hunt">⚔ Chasse auto</button><button data-w="guild">🏰 Guilde</button><button data-w="clan">🏯 Clan</button><button data-w="flower">💐 Fleurs</button><button data-w="mentor">🎓 Maître</button><button data-w="guide">📜 Guide</button><button data-w="events">📅 Événements</button>`;
     side.onclick = (e) => {
       const w = e.target.closest('button')?.dataset.w;
       if (w === 'fold') { this.sideFolded = !side.classList.contains('folded'); side.classList.toggle('folded', this.sideFolded); return; }
@@ -409,6 +424,7 @@ export class Windows {
       if (w === 'craft') { this.open('cw-craft'); this.renderCraft(); this.ui.toggleInventory(true); }
       if (w === 'imp') { this.open('cw-imp'); this.renderImp(); this.ui.toggleInventory(true); }
       if (w === 'embed') { this.open('cw-embed'); this.renderEmbed(); this.ui.toggleInventory(true); }
+      if (w === 'sock') { this.open('cw-sock'); this.renderSock(); }
       if (w === 'booth') this.onOpenBooth?.();
       if (w === 'guild') this.onGuild?.();
       if (w === 'clan' || w === 'flower' || w === 'mentor') this.onRelation?.(w);
@@ -801,6 +817,26 @@ export class Windows {
     this.$('em-hint').textContent = !t ? '1) Clic sur un équipement de ton inventaire.'
       : !E.gem ? '2) Clic sur une gemme de ton inventaire, ou sur un trou pour retirer sa gemme.' : `Gemme : ${this.ui.itemName(E.gem.itemtype)}`;
     this.ui.renderInventory();
+  }
+
+  /** Liste des équipements portés avec leurs trous et le coût du prochain (règles de la commande serveur /trou). */
+  renderSock() {
+    if (!this.isOpen('cw-sock')) return;
+    const bag = [...this.ui.items.values()].filter((i) => i.position === 0);
+    const count = (t) => bag.filter((i) => i.itemtype === t).reduce((n, i) => n + Math.max(1, i.stack || 1), 0);
+    const db = count(1088000), tough = count(1200005), star = count(1200006);
+    const rows = [];
+    for (const [pos, name] of Object.entries(SLOT_NAMES)) {
+      const it = this.ui.equipped(Number(pos));
+      if (!it || Number(pos) > 9) continue;
+      const which = !it.gem1 ? 1 : !it.gem2 ? 2 : 0, weapon = Number(pos) === 4 || (Number(pos) === 5 && slotFor(it.itemtype) === 4);
+      const cost = !which ? 'deux trous' : weapon ? `${which === 1 ? 1 : 5} DragonBall${which === 1 ? '' : 's'}`
+        : which === 1 ? '1 Tough Drill ou 12 DragonBalls' : '7 Star Drills ou 25 DragonBalls';
+      rows.push(`<div class="row"><img src="/icon/${it.itemtype}.webp" alt=""><div class="nm">${this.ui.itemName(it.itemtype)}<br><small>${name} · ${[it.gem1, it.gem2].filter(Boolean).length} trou(s) · ${which ? `trou n°${which} : ${cost}` : cost}</small></div>`
+        + (which ? `<button data-sock="${pos}">Percer</button>` : '') + '</div>');
+    }
+    this.$('sock-list').innerHTML = rows.join('') || '<div class="row">Aucun équipement porté.</div>';
+    this.$('sock-stock').textContent = `Dans ton sac : ${db} DragonBall(s) · ${tough} Tough Drill · ${star} Star Drill(s)`;
   }
 
   /* ---------------- étal */

@@ -228,6 +228,8 @@ export class Actor {
       return [body * 1e6 + w * 1000 + action, 999e6 + w * 1000 + action, body * 1e6 + 999000 + action, 999999000 + action];
     };
     await this.ensureMotion(ACT.idle);
+    // Marche/course préchargées : sinon le premier petit trajet se faisait en pose d'attente (le personnage glissait).
+    for (const a of [ACT.walkL, ACT.walkR, ACT.runL, ACT.runR]) if (!this.motions.has(a)) this.ensureMotion(a);
     this.ready = true;
   }
 
@@ -358,7 +360,7 @@ export class Actor {
     const cat = this.cat.fx;
     this.statusFlags = flags;
     if (flags == null) return;
-    const f = BigInt(Math.trunc(flags)), want = new Set();
+    const f = BigInt(Math.trunc(flags ?? 0)), want = new Set();
     this.flying = ((f >> 27n) & 1n) === 1n;      // FLY (28)
     this.cyclone = ((f >> 23n) & 1n) === 1n;     // CYCLONE (24) : course plus rapide
     this.intensified = ((f >> 28n) & 1n) === 1n; // INTENSIFY (29)
@@ -370,6 +372,8 @@ export class Actor {
     if ((f >> 12n) & 1n && cat.effects.supersoldier) want.add('supersoldier');
     // Intensify n'a pas d'effet dans statuseffect.ini : on garde l'effet de concentration de l'archer tant qu'il dure.
     if (this.intensified && cat.effects['zf2-e058']) want.add('zf2-e058');
+    // Effets permanents posés par le client (auras du Moine…).
+    for (const n of this.extraFx ?? []) want.add(n);
     this.statusFx ??= new Map();
     for (const [n, inst] of this.statusFx) if (!want.has(n)) { this.group.remove(inst.group); inst.dispose(); this.statusFx.delete(n); }
     for (const n of want) {
@@ -377,6 +381,13 @@ export class Actor {
       const inst = new EffInstance(cat.effects[n], () => this.stAnchor ?? null, { forever: true, split: true });
       this.statusFx.set(n, inst); this.group.add(inst.group);
     }
+  }
+
+  /** Aura du Moine active (type du sort, 0 = aucune) : effet permanent autour du personnage. */
+  setAura(type) {
+    const AURA_FX = { 10395: 'forceaura_01', 10410: 'wbonze_state' };
+    this.extraFx = new Set(AURA_FX[type] ? [AURA_FX[type]] : []);
+    this.setStatus(this.statusFlags ?? 0);
   }
 
   setParts(parts) {
@@ -464,7 +475,7 @@ export class Actor {
     this.posture = null;
     const glide = this.flying && !silent;
     if (glide) jump = false;
-    const dur = glide ? 45 * Math.max(1, dist) : jump ? 450 + dist * 25 : (run ? (this.cyclone ? 170 : 260) : 480) * Math.max(1, dist);
+    const dur = glide ? 45 * Math.max(1, dist) : jump ? 450 + dist * 25 : (run ? (this.cyclone || this.oblivion ? 170 : 260) : 480) * Math.max(1, dist);
     this.steps.push({ to: [...to], dur, run, jump, silent, glide });   // silent : déplacement fait par le serveur (ruée), rien à lui envoyer
   }
 
@@ -486,6 +497,9 @@ export class Actor {
       const dx = s.to[0] - s.from[0], dy = s.to[1] - s.from[1];
       if (dx || dy) this.direction = Math.max(Math.abs(dx), Math.abs(dy)) === 1 ? dirTo(dx, dy) : dirToward(0, 0, dx, dy);
       this.rightFoot = !this.rightFoot;
+      // Un mouvement ponctuel (attaque, sort, émote) en cours figeait la pose : le personnage « glissait » sur
+      // les petits trajets. La marche ou la course reprend la main dès que le pas commence.
+      if (!s.glide && !s.silent) this.oneShot = null;
       if (s.glide) { if (this.action !== ACT.idle) this.play(ACT.idle); } else this.play(s.jump ? ACT.jump : s.run ? (this.rightFoot ? ACT.runR : ACT.runL) : (this.rightFoot ? ACT.walkR : ACT.walkL));
       s.action = this.action;
       Actor.ground?.(this, s.action, s.to, 0);

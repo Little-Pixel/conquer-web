@@ -319,3 +319,15 @@ CREATE TEMPORARY TABLE tmp_ghost AS
   SELECT type FROM cq_item WHERE player_id = 0 AND owner_id = 0 AND position = 0 GROUP BY type HAVING COUNT(*) > 500;
 DELETE i FROM cq_item i JOIN tmp_ghost g ON g.type = i.type WHERE i.player_id = 0 AND i.owner_id = 0 AND i.position = 0;
 DROP TEMPORARY TABLE tmp_ghost;
+
+-- Lot H (01/12) --------------------------------------------------------------------------------------------------
+-- FastBlade, ScentSword, Dragon Tail, Viper Fang : l'effet tracé dépasse d'environ deux cases la portée d'origine
+-- (4 à 8 cases) ; les dégâts vont maintenant jusqu'au bout de l'animation.
+UPDATE cq_magictype SET `range` = 6 + level WHERE type IN (1045, 1046) AND `range` < 6 + level;
+UPDATE cq_magictype SET `range` = 6 WHERE type IN (11000, 11005) AND `range` < 6;
+-- Emeraude en boutique CPs (27 CPs).
+UPDATE cq_itemtype SET emoney_price = 27 WHERE id = 1080001;
+INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly)
+  SELECT 2888, 1080001, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 2888 AND itemtype = 1080001);
+-- Sacs de CPs empilables (20 par pile).
+UPDATE cq_itemtype SET accumulate_limit = 20 WHERE id BETWEEN 729000 AND 729009;

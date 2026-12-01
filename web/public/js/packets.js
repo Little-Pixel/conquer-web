@@ -361,7 +361,8 @@ export function parse(buf) {
       return { type, uid: v.getUint32(4, true), itemtype: v.getUint32(8, true), amount: v.getUint16(12, true),
         amountLimit: v.getUint16(14, true), mode: v.getUint16(16, true), position: v.getUint16(18, true), plus: u8[28],
         gem1: u8[24], gem2: u8[25], color: u8.length >= 44 ? v.getInt32(40, true) : 0,
-        bless: u8[29], bound: u8[30], enchant: u8[31], compose: u8.length >= 48 ? v.getUint32(44, true) : 0 };
+        bless: u8[29], bound: u8[30], enchant: u8[31], compose: u8.length >= 48 ? v.getUint32(44, true) : 0,
+        stack: u8.length >= 50 ? v.getUint16(48, true) : 0 };
     case T.MsgItemInfoEx:   // objet d'un étal de joueur
       return { type, uid: v.getUint32(4, true), booth: v.getUint32(8, true), price: v.getUint32(12, true), itemtype: v.getUint32(16, true),
         amount: v.getUint16(20, true), amountLimit: v.getUint16(22, true), mode: v.getUint16(24, true), gem1: u8[32], gem2: u8[33],

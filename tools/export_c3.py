@@ -516,14 +516,38 @@ def main():
         _, motions = parse_c3(data)
         write_json(os.path.join(out, 'c3', 'mot', f'{key}.json'), dict(id=key, motions=motions))
     elif kind == 'mapicon':
-        data = None
-        for cand in (key, key // 10 * 10, key // 1000 * 1000):
-            data = client.read(f'data/MapItemIcon/{cand}.dds')
-            if data:
+        # ani/MapItemIcon.Ani : [type] (ou [couleur+type] pour l'équipement) → une ou plusieurs images ; DragonBall et
+        # Météore scintillent (9 images). Les images sont posées côte à côte, chacune dans un carré : le client en
+        # déduit le nombre (largeur / hauteur) et les fait défiler.
+        frames = []
+        for src in (client, getattr(client, 'overlay', None)):
+            ani = src and src.read('ani/MapItemIcon.Ani')
+            if not ani:
+                continue
+            for p in ('', '3', '2', '4', '5', '6', '7', '8', '9'):
+                i = ani.find(f'[{p}{key}]'.encode())
+                if i < 0:
+                    continue
+                block = ani[i:ani.find(b'[', i + 1) if ani.find(b'[', i + 1) > 0 else len(ani)].decode('latin1')
+                for f in re.findall(r'Frame\d+=([^\r\n]+)', block):
+                    d = src.read(f.strip().replace('\\', '/'))
+                    if d:
+                        frames.append(Image.open(io.BytesIO(d)).convert('RGBA'))
                 break
-        if not data:
+            if frames:
+                break
+        if not frames:
+            for cand in (key, key // 10 * 10, key // 1000 * 1000):
+                data = client.read(f'data/MapItemIcon/{cand}.dds')
+                if data:
+                    frames = [Image.open(io.BytesIO(data)).convert('RGBA')]
+                    break
+        if not frames:
             sys.exit(f'icône au sol {key} introuvable')
-        im = Image.open(io.BytesIO(data)).convert('RGBA')
+        side = max(max(f.width, f.height) for f in frames)
+        im = Image.new('RGBA', (side * len(frames), side), (0, 0, 0, 0))
+        for n, f in enumerate(frames):
+            im.paste(f, (n * side + (side - f.width) // 2, (side - f.height) // 2))
         dst = os.path.join(out, 'mapicon', f'{key}.webp')
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         im.save(dst + '.tmp.webp', 'WEBP', quality=90)

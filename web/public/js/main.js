@@ -1,5 +1,6 @@
 import * as THREE from '../vendor/three.module.js';
 import { Connection, signup } from './net.js';
+import { XpBar } from './xpbar.js';
 import { T, Action, Interact, ItemAction, Attr, msgAction, msgRegister, msgTalk, msgWalk, msgInteract, msgNpc, msgDialogAnswer, msgTaskDialog, msgItem, msgItemEx, msgMapItem, professionName } from './packets.js';
 import { prefs } from './prefs.js';
 import { UI } from './ui.js';
@@ -59,11 +60,29 @@ const groundGeo = new THREE.PlaneGeometry(1, 1);
 const groundTex = new Map();
 function groundTexture(type) {
   if (!groundTex.has(type)) {
-    const t = new THREE.TextureLoader().load(`/mapicon/${type}.webp`);
+    // Bande d'images carrées côte à côte (DragonBall, Météore : 9 images qui scintillent).
+    const t = new THREE.TextureLoader().load(`/mapicon/${type}.webp`, (tx) => {
+      const n = Math.max(1, Math.round(tx.image.width / tx.image.height));
+      tx.userData.frames = n; tx.repeat.set(1 / n, 1); tx.wrapS = THREE.RepeatWrapping; tx.needsUpdate = true;
+    });
     t.colorSpace = THREE.SRGBColorSpace;
     groundTex.set(type, t);
   }
   return groundTex.get(type);
+}
+function animateGround(now) {
+  for (const t of groundTex.values()) {
+    const n = t.userData.frames;
+    if (n > 1) t.offset.x = Math.floor(now / 110) % n / n;
+  }
+}
+/** Son de l'objet qui tombe au sol (le client d'origine en a un par sorte d'objet). */
+function dropSound(type) {
+  const k = Math.floor(type / 1000);
+  const f = type === 1088000 ? 'ball1' : type === 1088001 ? 'ball2' : k === 700 ? 'dropgem'
+    : [1000, 1001, 1002, 1050, 1051].includes(k) ? 'dropmedicine' : k === 725 ? 'dropbook'
+    : (type >= 110000 && type < 1000000) || (type >= 2000000 && type < 3000000) ? 'dropequip' : 'dropitem';
+  sound.play(`sound/${f}.wav`, 0.5);
 }
 function addGroundItem(p) {
   removeGroundItem(p.id);
@@ -77,6 +96,12 @@ function addGroundItem(p) {
   const label = name ? makeLabel(name, '#ffe9a8') : null;
   if (label) { label.position.set(x, -y + 22, 0); label.scale.set(0.85, 0.85, 1); scene.add(label); }
   state.ground.set(p.id, { ...p, mesh, label, born: performance.now() });
+  const h = state.hero?.cell;
+  // Son à la première apparition d'un objet (pas quand on revient près d'un objet déjà vu).
+  state.groundSeen ??= new Set();
+  if (!state.groundSeen.has(p.id) && h && Math.max(Math.abs(p.x - h[0]), Math.abs(p.y - h[1])) <= 12) dropSound(p.itemtype);
+  state.groundSeen.add(p.id);
+  if (state.groundSeen.size > 2000) state.groundSeen.clear();
 }
 function removeGroundItem(id) {
   const g = state.ground.get(id);
@@ -338,14 +363,10 @@ async function onPacket(p) {
         att.steps.length = 0; att.step = null;
         const from = [...att.pos], n = Math.max(Math.abs(p.x - from[0]), Math.abs(p.y - from[1]));
         att.queueMove([p.x, p.y], { run: true, silent: true });
-        // Ruée presque instantanée (comme une téléportation), les dégâts s'affichent quand le lanceur passe la cible.
+        // Ruée presque instantanée (comme une téléportation) ; les dégâts s'affichent tous à l'arrivée.
         const dur = att.steps[0].dur = 60 + 7 * n;
         if (p.magic === 11110) bladeTempest(att, from, [p.x, p.y], dur, p.level);
-        for (const t of p.targets) {
-          const a = actorById(t.id); if (!a) continue;
-          const k = Math.max(Math.abs(a.cell[0] - from[0]), Math.abs(a.cell[1] - from[1])) / Math.max(1, n);
-          dashHit.set(t.id, Math.min(1, k) * dur);
-        }
+        for (const t of p.targets) dashHit.set(t.id, dur);
       }
       if (att) { att.playOnce(fx?.[0] > 100 ? fx[0] : ACT.attack + ((Math.random() * 3) | 0)); if (p.targets[0]) faceTo(att, p.targets[0].id); }
       // Effet tracé devant le lanceur (MagicType.dat, colonne TME) : lames de FastBlade, épées de ScentSword…
@@ -363,7 +384,20 @@ async function onPacket(p) {
       const bow = att && hasBow(att) && [1, 4].includes(state.data.magic[p.magic]?.sort);
       // Scatter (8001) : flèches tendues, petit impact d'arc à l'arrivée (pas l'explosion « fire-bomb » de MagicType.dat).
       const scatter = p.magic === 8001, scatterHit = new Map();
-      if (bow) p.targets.forEach((t, i) => {
+      // RapidFire (8000) : une rafale de flèches, et autant de chiffres de dégâts (la somme fait les dégâts réels).
+      const rapid = p.magic === 8000 && bow, rapidDone = new Set();
+      if (rapid) p.targets.forEach((t) => {
+        const a = actorById(t.id); if (!a) return;
+        const k = 5, parts = [];
+        let left = t.damage;
+        for (let j = 0; j < k; j++) { const d = j === k - 1 ? left : Math.round(t.damage / k * (0.8 + Math.random() * 0.4)); parts.push(Math.max(0, Math.min(left, d))); left -= parts[j]; }
+        for (let j = 0; j < k; j++) {
+          const fl = effects.arrow(anchorOf(att), anchorOf(a), j * 70, { straight: true, speed: 2200 });
+          setTimeout(() => hit(t.id, parts[j]), j * 70 + fl.flightTime());
+        }
+        rapidDone.add(t.id);
+      });
+      if (bow && !rapid) p.targets.forEach((t, i) => {
         const a = actorById(t.id); if (!a) return;
         // Scatter : toutes les flèches partent ensemble, très vite, et les dégâts s'affichent à leur arrivée.
         const delay = scatter ? 0 : 120 + i * 35;
@@ -381,7 +415,10 @@ async function onPacket(p) {
         if (!shown && tfx && (p.x || p.y) && ![4, 14, 16, 61].includes(state.data.magic[p.magic]?.sort)) effects.play(tfx, anchorAt(p.x, p.y), topt);
         if (fx[5] && (att === state.hero || p.targets.some((t) => t.id === state.user?.id))) sound.play(fx[5], 0.5);
       }
-      for (const t of p.targets) { const d = scatterHit.get(t.id) ?? dashHit.get(t.id); if (d) setTimeout(() => hit(t.id, t.damage), d); else hit(t.id, t.damage); }
+      for (const t of p.targets) {
+        if (rapidDone.has(t.id)) continue;
+        const d = scatterHit.get(t.id) ?? dashHit.get(t.id); if (d) setTimeout(() => hit(t.id, t.damage), d); else hit(t.id, t.damage);
+      }
       // Whirlwind Kick : les cibles décollent (plus haut et plus longtemps selon le niveau), immobiles côté serveur.
       if (p.magic === 10415) for (const t of p.targets) { const a = actorById(t.id); if (a && a !== att) a.knock = { t0: performance.now(), dur: 1000 + 250 * p.level, h: 35 + 18 * p.level }; }
       break;
@@ -480,6 +517,17 @@ function toggleEmotes() {
 async function onAction(p) {
   const hero = state.hero, me = state.user?.id;
   switch (p.action) {
+    case 156: {   // FatalStrike : le ninja fond sur sa cible (ruée très rapide, le serveur l'a déjà déplacé)
+      const a = actorById(p.id);
+      if (a && (p.x || p.y)) {
+        a.steps.length = 0; a.step = null;
+        const n = Math.max(Math.abs(p.x - a.cell[0]), Math.abs(p.y - a.cell[1]));
+        a.queueMove([p.x, p.y], { run: true, silent: true });
+        if (a.steps[0]) a.steps[0].dur = 40 + 6 * n;
+        effects.play('endurexpappear', anchorOf(a));
+      }
+      break;
+    }
     case 79: {   // un autre joueur se tourne (Maj + clic)
       const a = p.id !== me && actorById(p.id);
       if (a) a.direction = p.direction % 8;
@@ -660,6 +708,36 @@ function onInteract(p) {
   }
 }
 
+// Jauge des compétences XP (blocs + flammes), orbes d'Oblivion, bouton « Descendre » en vol.
+let xpBarInst = null;
+function xpbar() {
+  return (xpBarInst ??= new XpBar({ onLand: () => state.conn.send(msgAction({ id: state.user.id, action: 120, x: state.hero?.cell[0] ?? 0, y: state.hero?.cell[1] ?? 0 })) }));
+}
+const XP_STATUS = { 5: 'XP prête : lance une compétence XP', 13: 'Superman', 19: 'Superman', 24: 'Cyclone', 48: 'FatalStrike', 28: 'Fly' };
+function onStatusTimer(status, secs) {
+  if (!XP_STATUS[status]) return;
+  if (status === 5) return xpbar().set('ready', XP_STATUS[5], secs, 20);
+  xpbar().clear('ready');
+  if (status === 28) xpbar().set('fly', 'Fly', secs);
+  xpbar().set('skill', XP_STATUS[status], secs);
+}
+/** Informations des classes envoyées par le serveur (MsgUserAttrib 241) : Oblivion, auras du Moine, XP réutilisables. */
+function onClassInfo(code, data) {
+  if (code === 1) {   // Oblivion : KO << 16 | secondes restantes (0 = fin)
+    const ko = data >>> 16, secs = data & 0xffff;
+    if (!secs) { xpbar().clear('oblivion'); state.hero && (state.hero.oblivion = false); return; }
+    if (state.hero) state.hero.oblivion = true;
+    xpbar().clear('ready');
+    xpbar().set('oblivion', `Oblivion · ${ko} KO`, secs, 30, { orbs: ko, max: 30 });
+  } else if (code === 2) {   // aura du Moine : type du sort (0 = éteinte)
+    state.hero?.setAura(data);
+  } else if (code === 3) {   // Cannon Barrage / Blackbeard's Rage : relançables librement
+    const type = data >>> 16, secs = data & 0xffff;
+    xpbar().clear('ready');
+    xpbar().set('skill', `${state.data.magic[type]?.n ?? 'Compétence XP'} : relance libre`, secs);
+  }
+}
+
 function onAttributes(p) {
   if (p.id !== state.user?.id) {
     const a = state.entities.get(p.id);
@@ -672,7 +750,8 @@ function onAttributes(p) {
   }
   const u = state.user;
   for (const [type, v] of p.attrs) {
-    if (type === 240) buffs().setStatusTimer(Math.floor(v / 2 ** 32), v % 2 ** 32);
+    if (type === 240) { buffs().setStatusTimer(Math.floor(v / 2 ** 32), v % 2 ** 32); onStatusTimer(Math.floor(v / 2 ** 32), v % 2 ** 32); }
+    if (type === 241) onClassInfo(Math.floor(v / 2 ** 32), v % 2 ** 32);
     else if (type === Attr.Hp) { u.hp = v; if (v > u.maxHp) u.maxHp = v; }
     else if (type === Attr.Mesh) {
       const tf = Math.floor(v / 1e7);
@@ -710,6 +789,8 @@ function onAttributes(p) {
     else if (type === Attr.StatusFlag) {
       const before = state.hero ? [state.hero.flying, state.hero.intensified] : [false, false];
       u.xpFull = (v & 16) !== 0; u.statusFlag = v; state.hero?.setStatus(v);
+      if (!u.xpFull) xpbar().clear('ready');
+      if (state.hero && !state.hero.flying) xpbar().clear('fly');
       if (state.hero) {
         if (state.hero.flying !== before[0]) chat(state.hero.flying ? 'Fly : tu t\'élèves dans les airs, hors de portée des attaques au corps à corps.' : 'Fly terminé.', 'sys');
         if (state.hero.intensified && !before[1]) chat('Intensify actif : ton prochain coup sera renforcé (bouger ou attaquer le consomme).', 'sys');
@@ -740,8 +821,10 @@ function syncEquipment() {
   refreshHeroLook();
 }
 
-function attackRange() {
+function attackRange(target) {
   const right = state.equip[4] ?? 0;
+  // FatalStrike (état 48) : le ninja frappe un monstre jusqu'à 18 pas, le serveur le fait fondre sur lui.
+  if (target?.kind === 'monster' && state.hero?.statusFlags != null && (BigInt(Math.trunc(state.hero.statusFlags)) >> 47n) & 1n) return 18;
   return Math.floor(right / 1000) === 500 ? 10 : 1;
 }
 
@@ -771,7 +854,7 @@ function attack(target) {
   state.attackTarget = target.id;
   state.bossbar?.focus(target);
   // Poteau et portes occupent plusieurs cases : on frappe depuis le bord (le serveur ajoute leur taille à la portée).
-  approach(target, target.attackable ? Math.max(3, attackRange()) : attackRange(), () => {
+  approach(target, target.attackable ? Math.max(3, attackRange(target)) : attackRange(target), () => {
     const bow = attackRange() > 1;
     faceTo(state.hero, target.id);
     state.conn.send(msgInteract({ sender: state.user.id, target: target.id, x: target.cell[0], y: target.cell[1], action: bow ? Interact.Shoot : Interact.Attack }));
@@ -1331,6 +1414,7 @@ function frame(now) {
         a.label.visible = !!hoverCell && Math.abs(a.cell[0] - hoverCell[0]) <= 1 && Math.abs(a.cell[1] - hoverCell[1]) <= 1;
     }
     if (now - (state.groundPruned ?? 0) > 1000) { state.groundPruned = now; pruneGround(now); }
+    animateGround(now);
     drawMinimap();
     sound.updateMusic(state.mapId, hero.cell[0], hero.cell[1]);
     $('hud-pos').textContent = `Carte ${state.mapId} · (${hero.cell[0]}, ${hero.cell[1]}) · ${state.entities.size} entités`;

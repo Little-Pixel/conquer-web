@@ -105,6 +105,11 @@ if [ "$(cat "$APP/web/public/icon/.version" 2>/dev/null)" != "$ICON_V" ]; then
   rm -f "$APP"/web/public/icon/{123,135,136,139,143,144,145,601,610,611,612}???.webp
   echo "$ICON_V" > "$APP/web/public/icon/.version"
 fi
+# Icônes au sol : lues dans ani/MapItemIcon.Ani (DragonBall, Météore et l'équipement n'en avaient pas).
+MAPICON_V=2
+if [ "$(cat "$APP/web/public/mapicon/.version" 2>/dev/null)" != "$MAPICON_V" ]; then
+  rm -rf "$APP/web/public/mapicon"; mkdir -p "$APP/web/public/mapicon"; echo "$MAPICON_V" > "$APP/web/public/mapicon/.version"
+fi
 # Modèles d'effets convertis à la demande : on vide le cache quand leur format change (particules…).
 EFF_V=5
 if [ "$(cat "$APP/web/public/c3/eff/.version" 2>/dev/null)" != "$EFF_V" ]; then

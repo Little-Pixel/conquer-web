@@ -16,6 +16,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Comet.Game.States.BaseEntities;
 using Comet.Game.States.Items;
+using Comet.Game.Packets;
 
 namespace Comet.Game.States.Magics
 {
@@ -67,10 +68,46 @@ namespace Comet.Game.States.Magics
 
         private static readonly ConcurrentDictionary<uint, int> s_oblivionKo = new ConcurrentDictionary<uint, int>();
 
-        public static void StartOblivion(Role monk)
+        // Informations pour le client web (MsgUserAttrib de type 241, valeur = (code << 32) | donnée), ignorées par le
+        // client d'origine : 1 = Oblivion (KO << 16 | secondes restantes), 2 = aura active (type du sort, 0 = aucune),
+        // 3 = fenêtre d'une compétence XP réutilisable (type << 16 | secondes restantes).
+        public static Task SendClientInfoAsync(Character user, int code, uint data) =>
+            user.SendAsync(new MsgUserAttrib(user.Identity, (ClientUpdateType) 241, ((ulong) code << 32) | data));
+
+        public static async Task StartOblivionAsync(Character monk)
         {
             s_oblivion[monk.Identity] = DateTime.Now.AddSeconds(30);
             s_oblivionKo[monk.Identity] = 0;
+            await SendClientInfoAsync(monk, 1, 30);
+        }
+
+        public static bool InOblivion(Role role) => s_oblivion.TryGetValue(role.Identity, out var until) && until > DateTime.Now;
+
+        /// <summary>Endurance en plus par tic (Oblivion : récupération plus rapide).</summary>
+        public static int StaminaBonus(Role role) => InOblivion(role) ? 4 : 0;
+
+        // Compétences XP réutilisables (Cannon Barrage, Blackbeard's Rage) : une fois lancées avec l'XP pleine, elles
+        // se relancent librement et sans coût pendant un moment.
+        public const ushort CANNON_BARRAGE = 11050, BLACKBEARD_RAGE = 11060;
+        private static readonly ConcurrentDictionary<(uint, ushort), DateTime> s_xpWindows = new ConcurrentDictionary<(uint, ushort), DateTime>();
+
+        public static bool IsRepeatableXp(ushort type) => type == CANNON_BARRAGE || type == BLACKBEARD_RAGE;
+
+        public static bool InXpWindow(Role role, ushort type) =>
+            s_xpWindows.TryGetValue((role.Identity, type), out var until) && until > DateTime.Now;
+
+        public static async Task OpenXpWindowAsync(Character user, Magic magic)
+        {
+            int secs = 30 + magic.Level * 5;
+            s_xpWindows[(user.Identity, magic.Type)] = DateTime.Now.AddSeconds(secs);
+            await SendClientInfoAsync(user, 3, ((uint) magic.Type << 16) | (uint) secs);
+        }
+
+        /// <summary>Chaque seconde (minuterie du personnage) : fin d'Oblivion à l'échéance, même sans nouveau KO.</summary>
+        public static async Task OnTimerAsync(Character user)
+        {
+            if (s_oblivion.TryGetValue(user.Identity, out var until) && until <= DateTime.Now)
+                await EndOblivionAsync(user);
         }
 
         /// <summary>Monstre tué : compte les KO d'Oblivion (fin à 30 KO ou au bout de 30 s, avec le bonus d'expérience).</summary>
@@ -81,11 +118,15 @@ namespace Comet.Game.States.Magics
             int ko = s_oblivionKo.AddOrUpdate(user.Identity, 1, (_, v) => v + 1);
             if (ko >= 30 || until <= DateTime.Now)
                 await EndOblivionAsync(user);
+            else
+                await SendClientInfoAsync(user, 1, ((uint) ko << 16) | (uint) Math.Max(0, (until - DateTime.Now).TotalSeconds));
         }
 
         private static async Task EndOblivionAsync(Character user)
         {
-            s_oblivion.TryRemove(user.Identity, out _);
+            if (!s_oblivion.TryRemove(user.Identity, out _))
+                return;
+            await SendClientInfoAsync(user, 1, 0);
             if (s_oblivionKo.TryRemove(user.Identity, out int ko) && ko > 0)
             {
                 long exp = user.CalculateExpBall(Math.Min(30, ko));

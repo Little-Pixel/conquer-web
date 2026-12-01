@@ -146,6 +146,14 @@ for prefix, tag in (('upnumeber', 'r'), ('downnumber', 'b')):
             im.save(os.path.join(out, 'dmg', f'{tag}{d}.webp'), lossless=True)
             n += 1
 
+# Blocs de la jauge des compétences XP (ani/effect.ani [XpBlock] : vert, bleu, rouge) : ui/xp/<g|b|r>.webp.
+os.makedirs(os.path.join(out, 'xp'), exist_ok=True)
+for col in ('G', 'B', 'R'):
+    data = client.read(f'data/pic/XpBlock{col}.tga')
+    if data:
+        Image.open(io.BytesIO(data)).convert('RGBA').save(os.path.join(out, 'xp', col.lower() + '.webp'), lossless=True)
+        n += 1
+
 # Lueurs animées des objets de qualité (ani/effect.ani, 8 images 64×64) → une bande horizontale par couleur.
 effect = parse_ini(client.read('ani/effect.ani'))
 os.makedirs(os.path.join(out, 'light'), exist_ok=True)
@@ -161,6 +169,12 @@ for sec in ('firelight', 'redlight', 'bluelight', 'royalbluelight', 'yellowlight
             strip.paste(f, (i * 64, 0))
         strip.save(os.path.join(out, 'light', sec + '.webp'), lossless=True)
         n += 1
+        if sec == 'royalbluelight':
+            # Éclairs roses derrière les DragonBall et Météores : la lueur bleu roi teintée vers le magenta.
+            lum = strip.convert('L')
+            pink = Image.merge('RGBA', (lum.point(lambda v: min(255, int(v * 1.15))), lum.point(lambda v: int(v * 0.45)),
+                                        lum.point(lambda v: min(255, int(v * 0.95))), strip.getchannel('A')))
+            pink.save(os.path.join(out, 'light', 'pinklight.webp'), lossless=True)
 
 # Portraits des PNJ (ani/NpcFace.Ani [Face<n>]) pour la fenêtre de dialogue : ui/face/<n>.webp.
 faces = parse_ini(client.read('ani/NpcFace.Ani'))

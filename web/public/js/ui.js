@@ -67,6 +67,9 @@ const BOOK_DESC = {
   725025: "FlyingMoon : attaque spéciale. Niveau 40 requis.",
 };
 
+/** Emplacement demandé au serveur : 0 pour les armes (il choisit main droite ou gauche, ambidextrie comprise). */
+export const autoSlot = (type) => (slotFor(type) === 4 ? 0 : slotFor(type));
+
 export function slotFor(type) {
   const t = Math.floor(type / 1000);
   if ((t >= 111 && t <= 118) || t === 123 || (t >= 141 && t <= 145)) return 1;
@@ -90,6 +93,7 @@ export function slotFor(type) {
 const QUALITY_LIGHT = { 9: 'firelight', 8: 'redlight', 7: 'bluelight', 6: 'royalbluelight' };
 export function qualityLight(type) {
   type = Number(type);
+  if (type === 1088000 || type === 1088001) return 'pinklight';   // DragonBall, Météore : éclairs roses
   if (Math.floor(type / 1000) === 700) return { 2: 'yellowlight', 3: 'goldenlight' }[type % 10] ?? null;
   if (!slotFor(type) || Math.floor(type / 1000) === 1050) return null;
   return QUALITY_LIGHT[type % 10] ?? null;
@@ -98,7 +102,8 @@ export function qualityLight(type) {
   const st = document.createElement('style');
   st.textContent = `:where(.ql) { position: relative; }
 .ql > i.qlight { position: absolute; inset: 0; pointer-events: none; background-size: 800% 100%; background-repeat: no-repeat;
-  animation: qlight 0.8s steps(8) infinite; z-index: 1; }
+  animation: qlight 0.8s steps(8) infinite; z-index: 0; }
+.ql > img { position: relative; z-index: 1; }
 @keyframes qlight { from { background-position: 0 0; } to { background-position: 114.2857% 0; } }`;
   document.head.append(st);
   const mark = (img) => {
@@ -111,7 +116,7 @@ export function qualityLight(type) {
     const i = document.createElement('i');
     i.className = 'qlight';
     i.style.backgroundImage = `url(/ui/light/${light}.webp)`;
-    host.append(i);
+    host.prepend(i);   // derrière l'objet
   };
   new MutationObserver((list) => {
     for (const r of list) for (const n of r.addedNodes) {
@@ -196,6 +201,7 @@ export class UI {
       }
     }
     if (BOOK_DESC[t]) L.push(`§g${BOOK_DESC[t]}`, 'Double-clic : apprendre');
+    if (Math.floor(t / 1000) === 121) L.push('§gSac de Taoïste : un collier (emplacement du cou), réservé aux Taoïstes. Ce n\'est pas un sac d\'inventaire.');
     if (t >= 729000 && t <= 729009) L.push(`§gContient ${[10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000][t - 729000].toLocaleString('fr-FR')} CPs`, 'Double-clic : ouvrir le sac');
     if (d.lv) req((u.level ?? 0) >= d.lv, `Niveau : ${d.lv}`);
     if (d.sex) req(true, d.sex === 2 ? 'Réservé aux femmes' : 'Réservé aux hommes');
@@ -259,13 +265,14 @@ export class UI {
       const cell = document.createElement('div');
       cell.className = 'slot';
       if (it) {
-        cell.innerHTML = `<img src="/icon/${it.itemtype}.webp" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{textContent:'?'}))">`;
+        cell.innerHTML = `<img src="/icon/${it.itemtype}.webp" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{textContent:'?'}))">`
+          + (it.stack > 1 ? `<b class="stk">${it.stack}</b>` : '');
         if ((this.data.items[it.itemtype]?.lv ?? 0) > (this.u?.level ?? 999)) cell.classList.add('locked');
         const hook = this.itemHook?.(it, true);   // fenêtre ouverte (entrepôt, forge) qui veut l'objet
         cell.title = this.tooltip(it) + (hook ? `\n\nClic : ${hook}`
           : this.shopNpc ? `\n\nClic : vendre (${Math.floor((this.data.items[it.itemtype]?.p ?? 0) / 3)} argent)` : '\n\nClic : utiliser / équiper');
         cell.onclick = () => (hook ? this.itemHook(it, false)
-          : this.shopNpc ? this.onSell(this.shopNpc, it) : this.onUse(it, slotFor(it.itemtype)));
+          : this.shopNpc ? this.onSell(this.shopNpc, it) : this.onUse(it, autoSlot(it.itemtype)));
         cell.oncontextmenu = (e) => { e.preventDefault(); cell.onclick(); };
         cell.onmousedown = (e) => this.startDrag(e, it, 'bag');
       }
@@ -284,6 +291,7 @@ export class UI {
       const x = EQUIP_EXT[pos], at = EQUIP_POS[pos];
       if ((Number(pos) === 7 && !it) || (x && !ext)) continue;
       const cell = document.createElement('div');
+      cell.dataset.pos = pos;
       if (x) {
         cell.className = 'slot eq';
         cell.style.cssText = `top:${x[0]}px;` + (it ? '' : `background-image:url(/ui/x/${x[1]}.webp)`);
@@ -331,7 +339,11 @@ export class UI {
       if (from === 'equip') { if (el.closest('#inventory')) this.onUnequip(it, pos); return; }
       const hs = el.closest('#cbar .cslot');
       if (hs) return this.onHotDrop?.(Number(hs.dataset.i), it);
-      if (el.closest('#inv-equip, #inv-eqx')) return this.onUse(it, slotFor(it.itemtype));
+      if (el.closest('#inv-equip, #inv-eqx')) {
+        // Arme lâchée sur la case de la main gauche : on la demande là (ambidextrie) ; sinon le serveur choisit.
+        const pos = Number(el.closest('[data-pos]')?.dataset.pos);
+        return this.onUse(it, pos === 5 && slotFor(it.itemtype) === 4 ? 5 : autoSlot(it.itemtype));
+      }
       if (el.closest('#cw-wh, #cw-craft, #cw-imp')) return this.itemHook?.(it, false);
       if (el.closest('#shop') && this.shopNpc) return this.onSell(this.shopNpc, it);
       if (el.id === 'game') return this.onDrop?.(it);
@@ -360,8 +372,10 @@ export class UI {
       // Classe à laquelle l'objet est destiné : en rouge (et case teintée) si ce n'est pas la tienne.
       const classOk = !d.prof || profOk(Math.floor((this.u?.profession ?? 0) / 10) * 10 + 9, d.prof);
       if (!classOk) cell.classList.add('notmine');
+      else if ((d.lv ?? 0) > (this.u?.level ?? 999) || (d.ws ?? 0) > (this.getWeapons?.()?.get(Math.floor(type / 1000))?.level ?? 0)) cell.classList.add('locked');
       cell.title = `§y${this.itemName(type)}\nPrix : ${price}` + (d.prof ? `\n${classOk ? '' : '§r'}Classe : ${profName(d.prof)}` : '')
         + (d.lv ? `\n${(this.u?.level ?? 0) >= d.lv ? '' : '§r'}Niveau requis : ${d.lv}` : '')
+        + (d.ws ? `\n${(this.getWeapons?.()?.get(Math.floor(type / 1000))?.level ?? 0) >= d.ws ? '' : '§r'}Maîtrise d'arme requise : niveau ${d.ws}` : '')
         + (BOOK_DESC[type] ? `\n§g${BOOK_DESC[type]}` : '')
         + (('ontouchstart' in window) ? '\n\nToucher : acheter · appui long : en lot' : '\n\nClic : acheter · clic droit : en lot');
       let longPress = 0, held = false;
