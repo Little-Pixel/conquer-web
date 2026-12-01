@@ -11,6 +11,7 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { WebSocketServer } from 'ws';
 import { accountLogin, GameSession } from './session.js';
+import { createAccount, defaultAccountConfig } from './signup.js';
 
 const cfg = {
   listen: Number(process.env.BRIDGE_PORT ?? 8080),
@@ -22,6 +23,7 @@ const cfg = {
   admins: (process.env.ADMIN_USERS ?? '').toLowerCase().split(',').map((s) => s.trim()).filter(Boolean),
   ratesFile: process.env.RATES_FILE ?? '/opt/conquer/rates.conf',
   prefsDir: process.env.PREFS_DIR ?? '',
+  accountConfig: process.env.ACCOUNT_CONFIG ?? '',
   exporter: process.env.C3_EXPORTER ?? path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../tools/export_c3.py'),
 };
 
@@ -86,7 +88,9 @@ const httpServer = http.createServer((req, res) => {
 const wss = new WebSocketServer({ server: httpServer, maxPayload: 64 * 1024 });
 
 wss.on('connection', (ws, req) => {
-  const who = req.socket.remoteAddress;
+  // Derrière Caddy, l'adresse réelle du joueur est dans X-Forwarded-For (sinon tout le monde serait 127.0.0.1).
+  const local = /^(::ffff:)?127\.0\.0\.1$|^::1$/.test(req.socket.remoteAddress ?? '');
+  const who = (local && String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim()) || req.socket.remoteAddress;
   let game = null;
   let token = 0n;
   let isAdmin = false;
@@ -117,6 +121,13 @@ wss.on('connection', (ws, req) => {
         if (msg.value == null) delete prefs[msg.key]; else prefs[msg.key] = msg.value;
         try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(prefs)); } catch (e) { console.log(`[bridge] prefs : ${e.message}`); }
       } else if (msg.op === 'prefs_get') ws.send(JSON.stringify({ op: 'prefs', prefs }));
+      return;
+    }
+    if (msg.op === 'signup') {
+      try {
+        await createAccount({ configFile: cfg.accountConfig || defaultAccountConfig(cfg.ratesFile), username: msg.username, password: msg.password, ip: who });
+        ws.send(JSON.stringify({ op: 'signup_ok' }));
+      } catch (e) { ws.send(JSON.stringify({ op: 'signup_error', message: e.message })); }
       return;
     }
     if (msg.op !== 'login') {

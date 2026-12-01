@@ -40,6 +40,8 @@
   button:hover { filter: brightness(1.15); }
   button:disabled { opacity: .5; cursor: wait; }
   .error { min-height: 20px; margin-top: 12px; color: #ff8a70; text-align: center; }
+  .error.ok { color: #9be07a; }
+  .signup-link { display: block; margin-top: 8px; text-align: center; color: #d8bf7a; font-size: 13px; }
   .choices { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
   .choices.five { grid-template-columns: repeat(4, 1fr); }
   .choice { padding: 8px 4px; border: 1px solid #4a3a22; border-radius: 3px; text-align: center; cursor: pointer; background: #1b1610; font-size: 13px; }
@@ -179,8 +181,13 @@
     <input id="user" autocomplete="username" maxlength="15" required>
     <label for="pass">Mot de passe</label>
     <input id="pass" type="password" autocomplete="current-password" maxlength="15" required>
+    <div id="pass2-row" hidden>
+      <label for="pass2">Confirme le mot de passe</label>
+      <input id="pass2" type="password" autocomplete="new-password" maxlength="15">
+    </div>
     <button id="login-btn">Entrer</button>
     <div class="error" id="login-error"></div>
+    <a href="#" id="signup-toggle" class="signup-link">Pas encore de compte ? Créer un compte</a>
   </form>
 </section>
 

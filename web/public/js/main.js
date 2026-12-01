@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.module.js';
-import { Connection } from './net.js';
+import { Connection, signup } from './net.js';
 import { T, Action, Interact, ItemAction, Attr, msgAction, msgRegister, msgTalk, msgWalk, msgInteract, msgNpc, msgDialogAnswer, msgTaskDialog, msgItem, msgItemEx, msgMapItem, professionName } from './packets.js';
 import { prefs } from './prefs.js';
 import { UI } from './ui.js';
@@ -1340,14 +1340,38 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 /* ------------------------------------------------------------------ forms */
+// Accueil : connexion, ou création de compte (le compte créé se connecte directement).
+let signupMode = false;
+$('signup-toggle').addEventListener('click', (e) => {
+  e.preventDefault();
+  signupMode = !signupMode;
+  $('pass2-row').hidden = !signupMode;
+  $('pass2').required = signupMode;
+  $('login-btn').textContent = signupMode ? 'Créer le compte' : 'Entrer';
+  $('signup-toggle').textContent = signupMode ? 'J\'ai déjà un compte : me connecter' : 'Pas encore de compte ? Créer un compte';
+  $('pass').autocomplete = signupMode ? 'new-password' : 'current-password';
+  $('login-error').textContent = ''; $('login-error').classList.remove('ok');
+});
 $('login-form').addEventListener('submit', async (e) => {
   e.preventDefault();
-  $('login-error').textContent = '';
-  $('login-btn').disabled = true;
+  const err = $('login-error');
+  err.textContent = ''; err.classList.remove('ok');
   state.account = $('user').value.trim();
   state.password = $('pass').value;
-  try { await connect(state.account, state.password); }
-  catch (err) { $('login-error').textContent = err.message; }
+  if (signupMode) {
+    if (!/^[A-Za-z0-9]{4,15}$/.test(state.account)) { err.textContent = 'Nom de compte : 4 à 15 lettres ou chiffres, sans accent ni espace.'; return; }
+    if (!/^[\x21-\x7e]{6,15}$/.test(state.password)) { err.textContent = 'Mot de passe : 6 à 15 caractères, sans espace ni accent.'; return; }
+    if (state.password !== $('pass2').value) { err.textContent = 'Les deux mots de passe ne sont pas identiques.'; return; }
+  }
+  $('login-btn').disabled = true;
+  try {
+    if (signupMode) {
+      await signup(wsUrl, state.account, state.password);
+      $('signup-toggle').click();
+      err.textContent = 'Compte créé ! Connexion…'; err.classList.add('ok');
+    }
+    await connect(state.account, state.password);
+  } catch (ex) { err.classList.remove('ok'); err.textContent = ex.message; }
   finally { $('login-btn').disabled = false; }
 });
 

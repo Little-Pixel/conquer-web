@@ -37,3 +37,11 @@ Voir NOTICE.md pour les crédits.
 - **Mises à jour automatiques** : le VPS vérifie GitHub toutes les 5 minutes et lance `conquer-update` tout seul
   s'il y a du nouveau. Le journal est dans `/var/log/conquer-update.log`.
   Pour désactiver : `sudo systemctl disable --now conquer-autoupdate.timer`.
+
+## Création de comptes
+
+Les joueurs créent leur compte depuis l'écran d'accueil (« Créer un compte ») : compte joueur normal,
+3 créations au plus par adresse IP et par heure. Pour désactiver la création de comptes, ajouter `SIGNUP=off`
+à la ligne `Environment=` de `/etc/systemd/system/conquer-bridge.service`, puis
+`systemctl daemon-reload && systemctl restart conquer-bridge`.
+
