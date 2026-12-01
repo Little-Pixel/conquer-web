@@ -126,7 +126,7 @@ const CSS = `
 #cw-sock .row { display: flex; align-items: center; gap: 8px; padding: 4px 2px; border-bottom: 1px solid rgba(201,169,74,.18); font-size: 10.5px; color: #e8dcb5; }
 #cw-sock .row img { width: 32px; height: 32px; }
 #cw-sock .row .nm { flex: 1; line-height: 1.3; } #cw-sock .row .nm small { color: #9fc0d3; }
-#cw-sock .row button { padding: 3px 8px; font: 10px Verdana; }
+#cw-sock .row button { flex: 0 0 auto; width: auto; margin: 0; padding: 3px 10px; font: 10px Verdana; }
 #cw-sock .stock { margin-top: 6px; font-size: 10px; color: #cfe6f5; text-align: center; }
 #cw-embed .cw-btns { position: absolute; left: 10px; right: 10px; top: 182px; display: flex; gap: 6px; justify-content: center; }
 #cw-booth { left: 300px; top: 90px; width: 449px; height: 252px; background: url(/ui/DialogMpcBooth.webp) 0 -11px; }
