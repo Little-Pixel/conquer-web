@@ -30,6 +30,11 @@ export function dirTo(dx, dy) {
   for (let d = 0; d < 8; d++) if (DX[d] === sx && DY[d] === sy) return d;
   return 0;
 }
+/** Orientation continue (0..8, fractions comprises) d'une case vers une autre : rotation exacte des effets (360°). */
+export function dirExact(fx, fy, tx, ty) {
+  const d = (Math.atan2(ty - fy, tx - fx) * 180 / Math.PI - 90) / 45;
+  return ((d % 8) + 8) % 8;
+}
 export function dirToward(fx, fy, tx, ty) {
   const a = Math.atan2(ty - fy, tx - fx);          // sector of the screen-agnostic cell delta
   const oct = Math.round(a / (Math.PI / 4));

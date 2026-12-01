@@ -361,15 +361,32 @@ export class EffInstance {
       }
       const M0 = nb ? null : (att ? mul(p.matrix, att, p.m0 ??= new Float32Array(16)) : p.matrix);
       const pos = p.pos, out = p.out;
+      // Effets composés (tme : pluie d'épées…) : une « carte » verticale tournée avec l'orientation finit par être
+      // vue de profil (invisible) dans certaines directions. On la garde face à la caméra ; seule sa position
+      // (trajectoire + décalage du tme) suit l'orientation du sort.
+      let cb = c, sb = s, card = false;
+      if (this.opts.cards) {
+        const R = M0 ?? p.pal[0];
+        const nx = R[8], ny = R[9], nz = R[10], ln = Math.hypot(nx, ny, nz) || 1;
+        if (Math.abs(nz) / ln < 0.5) { const b = Math.atan2(nx, ny); cb = Math.cos(b); sb = Math.sin(b); card = true; }
+      }
       for (let v = 0, n = p.mesh.vertices; v < n; v++) {
         const bi = p.bone[v];
         const M = M0 ?? (bi >= 0 && bi < nb ? p.pal[bi] : p.pal[0]);
         const x = pos[v * 3], y = pos[v * 3 + 1], z = pos[v * 3 + 2];
         const sc = this.opts.scale ?? 1;   // réduction éventuelle (ex. impact de Scatter)
-        const px = (x * M[0] + y * M[4] + z * M[8] + M[12] + dx) * sc;
-        const py = (x * M[1] + y * M[5] + z * M[9] + M[13] + dy) * sc;
-        const pz = (x * M[2] + y * M[6] + z * M[10] + M[14] + dz) * sc;
-        const rx = px * c - py * s, ry = px * s + py * c;
+        let rx, ry, pz;
+        if (card) {
+          const lx = (x * M[0] + y * M[4] + z * M[8]) * sc, ly = (x * M[1] + y * M[5] + z * M[9]) * sc;
+          const tx = (M[12] + dx) * sc, ty = (M[13] + dy) * sc;
+          rx = lx * cb - ly * sb + tx * c - ty * s; ry = lx * sb + ly * cb + tx * s + ty * c;
+          pz = (x * M[2] + y * M[6] + z * M[10] + M[14] + dz) * sc;
+        } else {
+          const px = (x * M[0] + y * M[4] + z * M[8] + M[12] + dx) * sc;
+          const py = (x * M[1] + y * M[5] + z * M[9] + M[13] + dy) * sc;
+          pz = (x * M[2] + y * M[6] + z * M[10] + M[14] + dz) * sc;
+          rx = px * c - py * s; ry = px * s + py * c;
+        }
         const sy = (ry * ts + pz * tc) * 0.75;
         out[v * 3] = ox + rx * 0.75;
         out[v * 3 + 1] = -(oy + sy);
@@ -472,7 +489,7 @@ export class Effects {
         const d = cat.effects[sub];
         if (!d) continue;
         const def = [d[0] + delay, d[1], d[2], d[3], d[4] + y, d[5] - x, d[6], d[7]];
-        const inst = this.add(new EffInstance(def, anchor, opts));
+        const inst = this.add(new EffInstance(def, anchor, { cards: true, ...opts }));
         first ??= inst;
       }
       return first;

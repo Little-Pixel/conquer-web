@@ -19,7 +19,7 @@ import { Buffs, parsePeerage, nobleTitle, flowerTitle } from './buffs.js';
 import * as P from './packets.js';
 import { Sound } from './sound.js';
 import { MapView } from './mapview.js';
-import { Actor, ACT, DX, DY, dirTo, dirToward, makeLabel } from './actor.js';
+import { Actor, ACT, DX, DY, dirTo, dirToward, dirExact, makeLabel } from './actor.js';
 import { findPath } from './path.js';
 import { BossBar } from './bossbar.js';
 
@@ -330,7 +330,7 @@ async function onPacket(p) {
       onInteract(p);
       break;
     case T.MsgMagicEffect: {
-      const att = actorById(p.attacker);
+      const att = actorById(p.attacker), dashHit = new Map();
       // [motion du lanceur, intonation, lanceur, sur soi, cible, son] — tiré de MagicType.dat du client.
       const fx = effects.magic(p.magic, p.level);
       // Ruée (Blade Tempest, sort 61) : le lanceur glisse jusqu'au bout de la ligne (position finale donnée par le serveur).
@@ -338,14 +338,25 @@ async function onPacket(p) {
         att.steps.length = 0; att.step = null;
         const from = [...att.pos], n = Math.max(Math.abs(p.x - from[0]), Math.abs(p.y - from[1]));
         att.queueMove([p.x, p.y], { run: true, silent: true });
-        const dur = att.steps[0].dur = 120 + 25 * n;
-        if (p.magic === 11110) bladeTempest(att, from, [p.x, p.y], dur);
+        // Ruée presque instantanée (comme une téléportation), les dégâts s'affichent quand le lanceur passe la cible.
+        const dur = att.steps[0].dur = 60 + 7 * n;
+        if (p.magic === 11110) bladeTempest(att, from, [p.x, p.y], dur, p.level);
+        for (const t of p.targets) {
+          const a = actorById(t.id); if (!a) continue;
+          const k = Math.max(Math.abs(a.cell[0] - from[0]), Math.abs(a.cell[1] - from[1])) / Math.max(1, n);
+          dashHit.set(t.id, Math.min(1, k) * dur);
+        }
       }
       if (att) { att.playOnce(fx?.[0] > 100 ? fx[0] : ACT.attack + ((Math.random() * 3) | 0)); if (p.targets[0]) faceTo(att, p.targets[0].id); }
       // Effet tracé devant le lanceur (MagicType.dat, colonne TME) : lames de FastBlade, épées de ScentSword…
       if (att && fx?.[6]) {
-        if ((p.x || p.y) && (p.x !== att.cell[0] || p.y !== att.cell[1])) att.direction = dirToward(att.cell[0], att.cell[1], p.x, p.y);
-        const at = anchorOf(att), dir = att.direction;
+        // Orientation exacte vers le point visé (360°, pas seulement les 8 directions du personnage).
+        let dir = att.direction;
+        if ((p.x || p.y) && (p.x !== att.cell[0] || p.y !== att.cell[1])) {
+          att.direction = dirToward(att.cell[0], att.cell[1], p.x, p.y);
+          dir = dirExact(att.cell[0], att.cell[1], p.x, p.y);
+        }
+        const at = anchorOf(att);
         effects.play(fx[6], () => { const r = at(); if (r) r[3] = dir; return r; });
       }
       // Compétences d'arc (RapidFire, Scatter…) : une flèche part de l'archer vers chaque cible.
@@ -365,10 +376,12 @@ async function onPacket(p) {
         // Scatter : « fire-bomb » (MagicType.dat) sur chaque cible, mais à taille réduite.
         const tfx = scatter ? '' : fx[4], topt = {};
         for (const t of p.targets) { const a = actorById(t.id); if (a && effects.play(tfx, anchorOf(a), topt)) shown++; }
-        if (!shown && tfx && (p.x || p.y)) effects.play(tfx, anchorAt(p.x, p.y), topt);
+        // Sort lancé au sol sans cible touchée : effet au point visé, sauf pour les sorts en ligne, ruée et éventail
+        // (FastBlade jouait une flamme là où on avait cliqué).
+        if (!shown && tfx && (p.x || p.y) && ![4, 14, 16, 61].includes(state.data.magic[p.magic]?.sort)) effects.play(tfx, anchorAt(p.x, p.y), topt);
         if (fx[5] && (att === state.hero || p.targets.some((t) => t.id === state.user?.id))) sound.play(fx[5], 0.5);
       }
-      for (const t of p.targets) { const d = scatterHit.get(t.id); if (d) setTimeout(() => hit(t.id, t.damage), d); else hit(t.id, t.damage); }
+      for (const t of p.targets) { const d = scatterHit.get(t.id) ?? dashHit.get(t.id); if (d) setTimeout(() => hit(t.id, t.damage), d); else hit(t.id, t.damage); }
       // Whirlwind Kick : les cibles décollent (plus haut et plus longtemps selon le niveau), immobiles côté serveur.
       if (p.magic === 10415) for (const t of p.targets) { const a = actorById(t.id); if (a && a !== att) a.knock = { t0: performance.now(), dur: 1000 + 250 * p.level, h: 35 + 18 * p.level }; }
       break;
@@ -563,16 +576,22 @@ function killOrb(mob) {
 
 // Blade Tempest (pirate, 5611+) : effets « Rab_Est » du client récent — entaille au départ, images rémanentes et
 // tourbillons de lames semés le long de la ruée (app/cyc 0 à 9), impact « Rab_Est_acc » sur les cibles.
-function bladeTempest(att, from, to, dur) {
-  const dir = att.direction, mapId = state.mapId;
+function bladeTempest(att, from, to, dur, level = 0) {
+  // Tranchants orientés exactement sur la ligne de la ruée (et non sur l'une des 8 directions du personnage).
+  const dir = dirExact(from[0], from[1], to[0], to[1]), mapId = state.mapId;
   const at = (cx, cy) => () => { if (state.mapId !== mapId) return null; const [x, y] = project(cx, cy); return [x, y, (cx + cy) * 10 + 9, dir]; };
   effects.play('rab_est_att', at(from[0], from[1]));
   const n = Math.max(Math.abs(to[0] - from[0]), Math.abs(to[1] - from[1]));
-  const k = Math.min(10, Math.max(1, Math.ceil(n / 2)));
+  // Le client d'origine n'a qu'un seul jeu d'effets pour tous les niveaux : la traînée s'étoffe avec le niveau
+  // (plus de tranchants, un peu plus grands) pour que la progression se voie.
+  const k = Math.min(10, Math.max(1, Math.ceil(n / Math.max(1, 3 - level * 0.5))));
+  const scale = 0.85 + 0.075 * level;
   for (let i = 0; i < k; i++) {
     const t = (i + 0.5) / k, cx = from[0] + (to[0] - from[0]) * t, cy = from[1] + (to[1] - from[1]) * t;
-    setTimeout(() => { effects.play(`rab_est_app${i}`, at(cx, cy)); effects.play(`rab_est_cyc${i}`, at(cx, cy)); }, dur * t);
+    setTimeout(() => { effects.play(`rab_est_app${i}`, at(cx, cy), { scale }); effects.play(`rab_est_cyc${i}`, at(cx, cy), { scale }); }, dur * t);
   }
+  // Prolongement du tranchant au bout de la rapière : il persiste un instant au point d'arrivée.
+  setTimeout(() => effects.play(`rab_est_app${Math.min(9, k)}`, at(to[0], to[1]), { scale: scale * 1.15 }), dur);
 }
 
 function hasBow(a) { return Math.floor(((a === state.hero ? state.equip?.[4] : a.lookArgs?.right) ?? 0) / 1000) === 500; }
@@ -1142,6 +1161,20 @@ canvas.addEventListener('contextmenu', (e) => {
   if (ent?.pet) ent = null;   // familier : un clic dessus ne l'attaque pas
   // Sans compétence active, le clic droit agit comme le clic gauche sur une cible (attaquer / parler).
   if (!skill) { if (ent?.kind === 'monster' || ent?.attackable) attack(ent); else if (ent?.kind === 'npc') talkTo(ent); return; }
+  // Sorts en ligne lancés au sol : on vise un point au bout de la portée, dans la direction exacte du curseur
+  // (un clic près du personnage donnait sinon une direction grossière, limitée par la grille).
+  const ms = state.data.magic[skill];
+  if (!(ent && ent.kind !== 'npc') && ms?.sort === 14) {
+    const wx = view.left + (e.clientX / innerWidth) * (view.right - view.left);
+    const wy = view.top + (e.clientY / innerHeight) * (view.bottom - view.top);
+    const [fx, fy] = mapView.unproject(wx, wy), h = hero.step ? hero.step.to : hero.cell;
+    const dx = fx - h[0], dy = fy - h[1], len = Math.hypot(dx, dy);
+    if (len > 0.3) {
+      const r = Math.max(4, ms.range ?? 8);
+      castSkill(skill, null, [Math.round(h[0] + dx / len * r), Math.round(h[1] + dy / len * r)]);
+      return;
+    }
+  }
   castSkill(skill, ent && ent.kind !== 'npc' ? ent : null, cell);
 });
 
