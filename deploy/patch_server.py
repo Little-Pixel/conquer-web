@@ -962,3 +962,12 @@ patch("States/Character.cs", [
      "                    if (status != null)\n"
      "                        await SendAsync(new MsgUserAttrib(Identity, (ClientUpdateType) 240, ((ulong) status.Identity << 32) | (uint) Math.Max(1, status.RemainingTime)));\n"),
 ])
+# Objet lié (acheté en CPs liés, reçu d'un pack…) : le jeter le détruisait sans prévenir (gemmes « disparues »).
+# On refuse avec un message ; un MJ peut toujours forcer.
+patch("States/Character.cs", [
+    ("            if ((item.CanBeDropped() || force) && item.IsDisappearWhenDropped())\n",
+     "            if (!force && item.IsBound && !item.IsMonopoly())\n            {\n"
+     "                await SendAsync($\"{item.Name} est lié à ton personnage : jeté au sol, il disparaîtrait. Range-le ou vends-le plutôt.\");\n"
+     "                return false;\n            }\n\n"
+     "            if ((item.CanBeDropped() || force) && item.IsDisappearWhenDropped())\n"),
+])

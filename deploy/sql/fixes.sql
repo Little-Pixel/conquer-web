@@ -291,24 +291,28 @@ UPDATE cq_itemtype SET name = 'CPBagT8', type_desc = 'CPBag', item_desc = 'Conta
 UPDATE cq_itemtype SET name = 'CPBagT9', type_desc = 'CPBag', item_desc = 'Contains~5000~CPs.~Use~it~to~open.' WHERE id = 729008;
 UPDATE cq_itemtype SET name = 'CPBagT10', type_desc = 'CPBag', item_desc = 'Contains~10000~CPs.~Use~it~to~open.' WHERE id = 729009;
 
--- Maîtres de classe séparés, sur le côté droit du Job Center : Head Abbot (76,44) ne promeut que les Moines,
--- Pirate Lord (76,63) que les Pirates.
-UPDATE cq_npc SET cellx = 76, celly = 44, task0 = 9900600, lookface = 1310 WHERE id = 300502;
-UPDATE cq_npc SET cellx = 76, celly = 63, task0 = 9900700, lookface = 110 WHERE id = 300503;
+-- Maîtres de classe séparés : Head Abbot ne promeut que les Moines, Pirate Lord que les Pirates. Places du client
+-- récent, contre le mur du haut du Job Center (l'alcôve de droite, x = 76, est hors de l'image de la carte : PNJ
+-- invisibles). Apparences du client récent (ini/NpcX.ini 5003 et 5007 → lookface 50030 / 50070).
+UPDATE cq_npc SET cellx = 34, celly = 33, task0 = 9900600, lookface = 50030 WHERE id = 300502;
+UPDATE cq_npc SET cellx = 50, celly = 33, task0 = 9900700, lookface = 50070 WHERE id = 300503;
 REPLACE INTO cq_action (id, id_next, id_nextfail, type, data, param) VALUES
  (9900600, 9900601, 9900690, 1001, 0, 'profession >= 60'),
  (9900601, 9900400, 9900690, 1001, 0, 'profession <= 65'),
- (9900690, 9900691, 0, 101, 0, 'Je~ne~forme~que~les~Moines.~Les~Pirates~trouveront~le~Pirate~Lord~de~l''autre~cote~du~temple.'),
+ (9900690, 9900691, 0, 101, 0, 'Je~ne~forme~que~les~Moines.~Les~Pirates~trouveront~le~Pirate~Lord~le~long~du~meme~mur.'),
  (9900691, 610067, 0, 102, 0, 'Au~revoir. 0'),
  (9900700, 9900701, 9900790, 1001, 0, 'profession >= 70'),
  (9900701, 9900400, 9900790, 1001, 0, 'profession <= 75'),
- (9900790, 9900791, 0, 101, 0, 'Je~ne~forme~que~les~Pirates.~Les~Moines~trouveront~le~Head~Abbot~de~l''autre~cote~du~temple.'),
+ (9900790, 9900791, 0, 101, 0, 'Je~ne~forme~que~les~Pirates.~Les~Moines~trouveront~le~Head~Abbot~le~long~du~meme~mur.'),
  (9900791, 610067, 0, 102, 0, 'Au~revoir. 0');
 DROP TEMPORARY TABLE IF EXISTS tmp_task;
 CREATE TEMPORARY TABLE tmp_task AS SELECT * FROM cq_task WHERE id = 9900400;
 UPDATE tmp_task SET id = 9900600, id_next = 9900600;
 INSERT IGNORE INTO cq_task SELECT * FROM tmp_task;
 UPDATE tmp_task SET id = 9900700, id_next = 9900700;
+INSERT IGNORE INTO cq_task SELECT * FROM tmp_task;
+-- Le bouton « Je veux une promotion » (lien de menu) vise la tâche 9900410, qui manquait : rien ne se passait.
+UPDATE tmp_task SET id = 9900410, id_next = 9900410;
 INSERT IGNORE INTO cq_task SELECT * FROM tmp_task;
 DROP TEMPORARY TABLE tmp_task;
 

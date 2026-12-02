@@ -472,6 +472,28 @@ def main():
         ex = parse_ini(client.read('ini/npcex.ini') or b'')
         cat['npcex'] = {k[7:]: sorted(([int(v.get(f'var{i}', 0) or 0), int(v.get(f'look{i}', 0) or 0)] for i in range(int(v.get('amount', 0) or 0))), reverse=True)
                         for k, v in ex.items() if k.startswith('npctype') and k[7:].isdigit()}
+        # PNJ « habillés » du client récent (ini/NpcX.ini, ex. Head Abbot, Pirate Lord) : un corps de joueur avec casque,
+        # armure et armes, désignés par lookface // 10. Les corps spéciaux (Look ≥ 100) ont leur propre armure et
+        # reprennent les animations d'un corps de joueur (ini/BodyMotionTrans.ini).
+        ovr = lambda f: client.read(f) or (client.overlay.read(f) if client.overlay else None) or b''
+        npcx = parse_ini(ovr('ini/npcx.ini'))
+        num = lambda v, k: int(v.get(k, 0) or 0)
+        cat['npcx'] = {k: [num(v, 'look'), num(v, 'hair'), num(v, 'armet'), num(v, 'armor'), num(v, 'rweapon'), num(v, 'lweapon'), num(v, 'scale') or 100]
+                       for k, v in npcx.items() if k.isdigit()}
+        trans = {}
+        for line in ovr('ini/bodymotiontrans.ini').decode('latin1').splitlines():
+            a = line.split()
+            if len(a) == 2 and a[0].isdigit() and a[1].isdigit():
+                trans[int(a[0])] = int(a[1])
+        cat['bodymotion'] = {}
+        w = client.overlay.wdb() if client.overlay else {}
+        for look, *_ in cat['npcx'].values():
+            if look >= 100:
+                cat['bodymotion'][str(look)] = trans.get(look, 1)
+                key = look * 1_000_000
+                if str(key) not in cat['armor'] and key in w.get('armor', {}):
+                    m, t = w['armor'][key][0]
+                    cat['armor'][str(key)] = [OVERLAY_ID + m, OVERLAY_ID + t]
         timing = client.read('ini/Action.dat')
         (n,) = struct.unpack_from('<I', timing, 0)
         cat['actionInterval'] = {str(struct.unpack_from('<I', timing, 4 + i * 20 + 4)[0]):

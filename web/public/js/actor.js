@@ -165,12 +165,13 @@ export class Actor {
   }
 
   /* ---------------------------------------------------------------- look */
-  async setPlayerLook({ lookface, hair = 0, helmet = 0, armor = 0, garment = 0, right = 0, left = 0, armorColor = 0, helmetColor = 0 }) {
+  async setPlayerLook({ lookface, hair = 0, helmet = 0, armor = 0, garment = 0, right = 0, left = 0, armorColor = 0, helmetColor = 0, npcBody = 0 }) {
     this.lookArgs = { lookface, hair, helmet, armor, garment, right, left, armorColor, helmetColor };
     // Teinture : la couleur (2 noir … 9 blanc) remplace le chiffre des centaines de la texture (1133300 → 1133200 en noir).
     const tint = (tex, color) => (color >= 2 && color <= 9 ? Math.floor(tex / 1000) * 1000 + color * 100 + (tex % 100) : tex);
-    const body = lookface % 10;
-    this.body = body;
+    // Corps spéciaux des PNJ habillés (Head Abbot : 509) : leur propre armure, les animations d'un corps de joueur.
+    const body = npcBody || lookface % 10, mb = npcBody ? this.cat.bodymotion?.[npcBody] ?? 1 : body;
+    this.body = mb;
     this.motions.clear();
     this.weaponAction = weaponAction(right, left);
     const C = this.cat;
@@ -222,12 +223,12 @@ export class Actor {
     this.motionFor = (action) => {
       const w = this.weaponAction;
       // À cheval : animations du cavalier (c3/100<corps>/<arme>/…, clés synthétiques ≥ 1e9), puis celles à pied.
-      const ride = this.mount ? [(1000 + body) * 1e6 + w * 1000 + action, (1000 + body) * 1e6 + action] : [];
-      return [...ride, body * 1e6 + w * 1000 + action, 1e6 + w * 1000 + action, body * 1e6 + action, 1e6 + action];
+      const ride = this.mount ? [(1000 + mb) * 1e6 + w * 1000 + action, (1000 + mb) * 1e6 + action] : [];
+      return [...ride, mb * 1e6 + w * 1000 + action, 1e6 + w * 1000 + action, mb * 1e6 + action, 1e6 + action];
     };
     this.intervalFor = (action) => {
       const w = this.weaponAction;
-      return [body * 1e6 + w * 1000 + action, 999e6 + w * 1000 + action, body * 1e6 + 999000 + action, 999999000 + action];
+      return [mb * 1e6 + w * 1000 + action, 999e6 + w * 1000 + action, mb * 1e6 + 999000 + action, 999999000 + action];
     };
     await this.ensureMotion(ACT.idle);
     // Marche/course préchargées : sinon le premier petit trajet se faisait en pose d'attente (le personnage glissait).
@@ -265,6 +266,15 @@ export class Actor {
       lookface = (ex.find(([v]) => pct >= v) ?? ex[ex.length - 1])[1];
       if (this.exLook === lookface) return;
       this.exLook = lookface;
+    }
+    // PNJ habillés du client récent (ini/NpcX.ini) : dessinés comme un joueur équipé.
+    const x = this.cat.npcx?.[Math.floor(lookface / 10)];
+    if (x) {
+      // (Scale de NpcX.ini ignoré : le groupe est à l'origine du monde, l'agrandir déplacerait le PNJ.)
+      const [look, hair, helmet, armor, right, left] = x;
+      await this.setPlayerLook({ lookface: look, hair, helmet, armor, right, left, npcBody: look >= 100 ? look : 0 });
+      this.direction = lookface % 10;
+      return;
     }
     const def = this.cat.npc[Math.floor(lookface / 10)];
     if (!def) return;
