@@ -131,6 +131,10 @@ chown -R conquer:conquer "$APP"
 
 say "Corrections de la base de données"
 mariadb zf < "$APP/deploy/sql/fixes.sql"
+# Les données du client (boutiques, sorts…) doivent refléter ces corrections : nouvel export (l'émeraude ajoutée à la
+# boutique CPs n'apparaissait qu'à la mise à jour suivante).
+python3 "$APP/tools/export_db.py" "$APP/web/public" -uroot || warn "export_db (après corrections) a échoué"
+chown -R conquer:conquer "$APP/web/public/data" 2>/dev/null || true
 
 say "Redémarrage"
 ADMINS="$(mariadb -N -e "SELECT GROUP_CONCAT(Username) FROM account_zf.account WHERE AuthorityID>=3" 2>/dev/null || true)"

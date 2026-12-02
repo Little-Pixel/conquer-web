@@ -10,14 +10,22 @@ export class XpBar {
     this.onLand = onLand;
     const st = document.createElement('style');
     st.textContent = `
-#xpbar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--cbar-h, 141px) + 92px); z-index: 23;
-  display: none; flex-direction: column; align-items: center; gap: 3px; pointer-events: none; }
-#xpbar .lbl { font: bold 11px Verdana; color: #ffe9a8; text-shadow: 1px 1px 0 #000, -1px -1px 0 #000, 0 0 6px #f60; }
-#xpbar .row { position: relative; display: flex; gap: 2px; padding: 3px 4px; background: rgba(10,10,10,.6); border: 1px solid #c9a94a; border-radius: 3px; }
+#xpbar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--cbar-h, 141px) + 4px); z-index: 23;
+  display: none; flex-direction: column; align-items: stretch; gap: 1px; pointer-events: none; }
+#xpbar.docked { transform: none; }
+#xpbar.docked .row { justify-content: space-between; }
+#xpbar.docked .b { flex: 1; }
+#xpbar .lbl { align-self: flex-start; font: bold 10px Verdana; color: #ffe9a8; text-shadow: 1px 1px 0 #000, -1px -1px 0 #000, 0 0 6px #f60; }
+#xpbar .row { position: relative; display: flex; gap: 2px; padding: 2px 3px; background: rgba(10,10,10,.6); border: 1px solid #c9a94a; border-radius: 3px; }
 #xpbar .row::before { content: ''; position: absolute; inset: -14px -6px -2px; pointer-events: none; opacity: .55; mix-blend-mode: screen;
   background: url(/ui/light/firelight.webp) 0 0 / 800% 100% no-repeat; animation: xpfl 0.8s steps(8) infinite; }
 @keyframes xpfl { from { background-position: 0 0; } to { background-position: 114.2857% 0; } }
-#xpbar .b { width: 12px; height: 12px; background-size: 100% 100%; opacity: .18; }
+#xpbar.s24 .row::before { filter: hue-rotate(-20deg) saturate(1.6); opacity: .85; inset: -22px -8px -2px; }
+#xpbar.s13 .row::before, #xpbar.s19 .row::before { filter: sepia(1) saturate(3) hue-rotate(5deg); opacity: .8; }
+#xpbar.s48 .row::before { filter: hue-rotate(250deg) saturate(1.5); opacity: .8; }
+#xpbar.s24 .row { border-color: #ff6a2a; box-shadow: 0 0 8px #ff4a00; }
+#xpbar.s48 .row { border-color: #b48cff; box-shadow: 0 0 8px #8a4cff; }
+#xpbar .b { width: 12px; height: 8px; background-size: 100% 100%; opacity: .18; }
 #xpbar .b.on { opacity: 1; }
 #xpbar .o { width: 10px; height: 10px; border-radius: 50%; border: 1px solid #b48cff; background: rgba(40,20,60,.8); }
 #xpbar .o.on { background: radial-gradient(circle at 35% 35%, #fff, #c9a0ff 40%, #6b2fd0); box-shadow: 0 0 6px #b48cff; }
@@ -43,6 +51,17 @@ export class XpBar {
     this.render();
   }
 
+  /** Colle la jauge le long de la rangée de raccourcis (barre du bas), sur toute sa largeur. */
+  dock() {
+    const s = document.querySelectorAll('#cbar .cslot');
+    if (!s.length) { this.el.classList.remove('docked'); return; }
+    const a = s[0].getBoundingClientRect(), b = s[s.length - 1].getBoundingClientRect();
+    if (!a.width) return;
+    this.el.classList.add('docked');
+    Object.assign(this.el.style, { left: `${Math.round(a.left)}px`, width: `${Math.round(b.right - a.left)}px`,
+      bottom: `${Math.round(innerHeight - Math.min(a.top, b.top)) + 2}px` });
+  }
+
   clear(key) { this.timers.delete(key); this.render(); }
 
   render() {
@@ -56,6 +75,8 @@ export class XpBar {
     if (!t) { this.el.style.display = 'none'; return; }
     const left = Math.max(0, (t.until - now) / 1000), frac = left / t.total;
     this.el.style.display = 'flex';
+    this.el.className = (this.el.classList.contains('docked') ? 'docked ' : '') + (t.skin ? `s${t.skin}` : t.orbs != null ? 'sob' : '');
+    this.dock();
     this.el.querySelector('.lbl').textContent = `${t.label} · ${Math.ceil(left)} s`;
     const row = this.el.querySelector('.row');
     if (t.orbs != null) {

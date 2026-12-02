@@ -4,11 +4,25 @@ import { prefs } from './prefs.js';
 // Tout passe par les mêmes actions que les clics du joueur (aucun privilège côté serveur).
 
 const KEY = 'co-autohunt';
-const DEF = { radius: 12, hp: 50, mp: 30, loot: 'rare', skill: false, xp: true };
+const DEF = { radius: 12, hp: 50, mp: 30, loot: 'rare', skill: false, xp: true, roam: false,
+  pick: { money: true, refined: true, unique: true, elite: true, super: true, gems: true, meteor: true, db: true, cpbag: true, plus: true } };
 const MONEY = (t) => t >= 1090000 && t < 1092000;
 // Précieux : argent, DragonBall, météore, gemmes, pierres +n et équipement Raffiné ou mieux.
 const RARE = (t) => MONEY(t) || t === 1088000 || t === 1088001 || Math.floor(t / 1000) === 700 || Math.floor(t / 1000) === 730 || (t >= 729000 && t <= 729009)
   || (t < 1000000 && Math.floor(t / 1000) !== 700 && t % 10 >= 6);
+// Filtre personnalisé : chaque famille d'objets cochée est ramassée.
+const PICK = [
+  ['money', 'Argent', MONEY],
+  ['refined', 'Raffiné', (t) => t < 1000000 && Math.floor(t / 1000) !== 700 && t % 10 === 6],
+  ['unique', 'Unique', (t) => t < 1000000 && Math.floor(t / 1000) !== 700 && t % 10 === 7],
+  ['elite', 'Élite', (t) => t < 1000000 && Math.floor(t / 1000) !== 700 && t % 10 === 8],
+  ['super', 'Super', (t) => t < 1000000 && Math.floor(t / 1000) !== 700 && t % 10 === 9],
+  ['gems', 'Gemmes', (t) => Math.floor(t / 1000) === 700],
+  ['plus', 'Pierres +n', (t) => Math.floor(t / 1000) === 730],
+  ['meteor', 'Météores', (t) => t === 1088001],
+  ['db', 'DragonBalls', (t) => t === 1088000],
+  ['cpbag', 'Sacs de CPs', (t) => t >= 729000 && t <= 729009],
+];
 
 const CSS = `
 #cw-hunt { right: 140px; top: 260px; width: 290px; padding: 26px 14px 12px; background: rgba(12,30,40,.94); border: 2px solid #b8923a; border-radius: 6px;
@@ -21,6 +35,8 @@ const CSS = `
 #cw-hunt .hgo { width: 100%; margin: 8px 0 0; padding: 6px; font: bold 12px Verdana; letter-spacing: 0; border: 1px solid #c9a94a; border-radius: 3px; cursor: pointer;
   background: linear-gradient(#3f8a3a, #1f4f1c); color: #fff; }
 #cw-hunt .hgo.on { background: linear-gradient(#8a3a3a, #4f1c1c); }
+#cw-hunt .hpick { display: none; grid-template-columns: 1fr 1fr; gap: 2px 8px; margin: 2px 0 6px; padding: 5px 6px; border: 1px solid #3c5560; border-radius: 3px; background: rgba(0,0,0,.25); }
+#cw-hunt .hpick.on { display: grid; }
 #cw-hunt .hstat { margin-top: 6px; color: #9fc0d3; min-height: 14px; }
 #hunt-badge { position: fixed; left: 50%; top: 52px; transform: translateX(-50%); display: none; z-index: 22; padding: 3px 12px; border: 1px solid #c9a94a;
   border-radius: 12px; background: rgba(40,20,10,.8); color: #ffe27a; font: bold 12px Verdana; cursor: pointer; text-shadow: 1px 1px 0 #000; }
@@ -46,10 +62,12 @@ export class AutoHunt {
   panel(frame) {
     const o = this.o;
     const w = frame('cw-hunt', `<div class="cw-title" style="top:6px">Chasse automatique</div>
-      <div class="hrow"><span>Rayon (cases)</span><input type="range" min="4" max="25" data-k="radius"><b data-v="radius"></b></div>
+      <div class="hrow"><span>Rayon (cases)</span><input type="range" min="4" max="40" data-k="radius"><b data-v="radius"></b></div>
       <div class="hrow"><span>Potion de vie sous</span><input type="range" min="0" max="90" step="5" data-k="hp"><b data-v="hp"></b></div>
       <div class="hrow"><span>Potion de mana sous</span><input type="range" min="0" max="90" step="5" data-k="mp"><b data-v="mp"></b></div>
-      <div class="hrow"><span>Ramasser</span><select data-k="loot"><option value="all">tout</option><option value="rare">argent et objets précieux</option><option value="money">l'argent seulement</option><option value="none">rien</option></select></div>
+      <div class="hrow"><span>Ramasser</span><select data-k="loot"><option value="all">tout</option><option value="rare">argent et objets précieux</option><option value="precious">objets précieux seulement</option><option value="money">l'argent seulement</option><option value="custom">personnalisé…</option><option value="none">rien</option></select></div>
+      <div class="hpick">${PICK.map(([k, n]) => `<label><input type="checkbox" data-p="${k}"> ${n}</label>`).join('')}</div>
+      <div class="hrow"><label><input type="checkbox" data-k="roam"> Poursuivre les monstres hors zone (la zone suit le héros)</label></div>
       <div class="hrow"><label><input type="checkbox" data-k="skill"> Attaquer avec la compétence active</label></div>
       <div class="hrow"><label><input type="checkbox" data-k="xp"> Lancer les compétences XP</label></div>
       <button class="hgo">Démarrer</button><div class="hstat"></div>
@@ -57,9 +75,13 @@ export class AutoHunt {
     const sync = () => {
       for (const i of w.querySelectorAll('[data-k]')) { if (i.type === 'checkbox') i.checked = !!o[i.dataset.k]; else i.value = o[i.dataset.k]; }
       for (const b of w.querySelectorAll('[data-v]')) b.textContent = b.dataset.v === 'radius' ? `${o.radius}` : o[b.dataset.v] ? `${o[b.dataset.v]} %` : 'jamais';
+      o.pick = { ...DEF.pick, ...o.pick };
+      for (const i of w.querySelectorAll('[data-p]')) i.checked = !!o.pick[i.dataset.p];
+      w.querySelector('.hpick').classList.toggle('on', o.loot === 'custom');
       const g = w.querySelector('.hgo'); g.textContent = this.on ? 'Arrêter' : 'Démarrer'; g.classList.toggle('on', this.on);
     };
     w.addEventListener('input', (e) => {
+      if (e.target.dataset.p) { o.pick = { ...DEF.pick, ...o.pick, [e.target.dataset.p]: e.target.checked }; this.save(); return; }
       const k = e.target.dataset.k; if (!k) return;
       o[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.tagName === 'SELECT' ? e.target.value : Number(e.target.value);
       this.save(); sync();
@@ -130,12 +152,15 @@ export class AutoHunt {
 
     // 3. Butin à portée (sans s'éloigner de la zone).
     const bagFull = [...state.ui.items.values()].filter((i) => i.position === 0).length >= 40;
-    const wanted = (t) => this.o.loot === 'all' ? !bagFull || MONEY(t) : this.o.loot === 'rare' ? RARE(t) && (!bagFull || MONEY(t)) : this.o.loot === 'money' ? MONEY(t) : false;
+    const pick = { ...DEF.pick, ...this.o.pick };
+    const kind = (t) => this.o.loot === 'all' ? true : this.o.loot === 'rare' ? RARE(t) : this.o.loot === 'precious' ? RARE(t) && !MONEY(t)
+      : this.o.loot === 'money' ? MONEY(t) : this.o.loot === 'custom' ? PICK.some(([k, , f]) => pick[k] && f(t)) : false;
+    const wanted = (t) => kind(t) && (!bagFull || MONEY(t));
     let loot = null;
     for (const g of state.ground.values()) {
       if ((this.skip.get(g.id) ?? 0) > now || !wanted(g.itemtype)) continue;
       const d = this.dist(h.cell, [g.x, g.y]);
-      if (d <= 8 && this.dist(this.home, [g.x, g.y]) <= this.o.radius + 2 && (!loot || d < loot.d)) loot = { g, d };
+      if (d <= (this.o.roam ? 12 : 8) && (this.o.roam || this.dist(this.home, [g.x, g.y]) <= this.o.radius + 2) && (!loot || d < loot.d)) loot = { g, d };
     }
     if (loot && !state.attackTarget) {
       this.skip.set(loot.g.id, now + 4000);
@@ -154,14 +179,17 @@ export class AutoHunt {
         if (/guard|patrol/i.test(a.name ?? '')) continue;
         const lv = state.data.monsters?.[a.name]?.lv ?? 0;
         if (lv > (u.level ?? 1) + 25) continue;
-        if (this.dist(this.home, a.cell) > this.o.radius) continue;
+        if (!this.o.roam && this.dist(this.home, a.cell) > this.o.radius) continue;
         const d = this.dist(h.cell, a.cell);
+        if (this.o.roam && d > this.o.radius) continue;
         if (!best || d < best.d) best = { a, d };
       }
-      if (best) { t = best.a; this.target = t.id; this.since = now; this.lastHp = t.hp; }
+      if (best) { t = best.a; this.target = t.id; this.since = now; this.lastHp = t.hp; if (this.o.roam) this.home = [...h.cell]; }
     }
     if (!t) {
       this.target = 0;
+      // Plus aucune cible : le serveur continuerait de frapper la dernière (cible invisible) → on arrête le combat.
+      if (state.attackTarget) this.api.stopBattle?.();
       if (this.dist(h.cell, this.home) > 2) { this.api.walkTo(this.home); this.lastAct = now; this.status('Retour au point de départ…'); }
       else this.status('En attente de monstres…');
       return;

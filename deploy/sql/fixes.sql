@@ -331,3 +331,25 @@ INSERT INTO cq_goods (ownerid, itemtype, moneytype, monopoly)
   SELECT 2888, 1080001, 1, 0 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM cq_goods WHERE ownerid = 2888 AND itemtype = 1080001);
 -- Sacs de CPs empilables (20 par pile).
 UPDATE cq_itemtype SET accumulate_limit = 20 WHERE id BETWEEN 729000 AND 729009;
+
+-- Lot I (02/12) --------------------------------------------------------------------------------------------------
+-- FireCircle : lancement instantané (l'incantation de 1,5 s était interrompue), 3 s entre deux lancers.
+UPDATE cq_magictype SET intone_speed = 0, delay_ms = 3000 WHERE type = 1120;
+-- Objets empilables créés avec accumulate_num = 0 : c'est un exemplaire.
+UPDATE cq_item i JOIN cq_itemtype t ON t.id = i.type SET i.accumulate_num = 1 WHERE i.accumulate_num = 0 AND t.accumulate_limit > 1;
+
+-- Frozen Grotto 1 et 2 (cartes 1762 et 1927, même plan) : il n'y avait ni monstres, ni sorties, et le drapeau
+-- « NeverWound » (0x2000) empêchait de mourir. Monstres de glace du client : FrostSerpent (1), FrostBladeDevil (2) ;
+-- portail d'entrée → Desert City près de l'Envoyé, portail du fond → étage suivant ; mort → Desert City.
+UPDATE cq_map SET type = 4, reborn_map = 1000, reborn_portal = 90 WHERE id IN (1762, 1927);
+INSERT INTO cq_portal (mapid, portal_idx, portal_x, portal_y)
+  SELECT * FROM (SELECT 1000 m, 90 i, 476 x, 649 y UNION ALL SELECT 1762, 0, 62, 255 UNION ALL SELECT 1762, 1, 632, 374
+                 UNION ALL SELECT 1927, 0, 62, 255 UNION ALL SELECT 1927, 1, 632, 374) t
+  WHERE NOT EXISTS (SELECT 1 FROM cq_portal p WHERE p.mapid = t.m AND p.portal_idx = t.i);
+INSERT INTO cq_passway (mapid, passway_idx, passway_mapid, passway_mapportal)
+  SELECT * FROM (SELECT 1762 m, 0 i, 1000 tm, 90 tp UNION ALL SELECT 1762, 1, 1927, 0
+                 UNION ALL SELECT 1927, 0, 1000, 90 UNION ALL SELECT 1927, 1, 1762, 1) t
+  WHERE NOT EXISTS (SELECT 1 FROM cq_passway p WHERE p.mapid = t.m AND p.passway_idx = t.i);
+INSERT INTO cq_generator (mapid, bound_x, bound_y, bound_cx, bound_cy, maxnpc, rest_secs, max_per_gen, npctype)
+  SELECT * FROM (SELECT 1762, 47, 7, 154, 156, 10, 30, 5, 2414 UNION ALL SELECT 1762, 47, 163, 154, 156, 10, 30, 5, 2414 UNION ALL SELECT 1762, 47, 319, 154, 156, 10, 30, 5, 2414 UNION ALL SELECT 1762, 47, 475, 154, 156, 10, 30, 5, 2414 UNION ALL SELECT 1762, 201, 7, 154, 156, 10, 30, 5, 2414 UNION ALL SELECT 1762, 201, 163, 154, 156, 10, 30, 5, 2414 UNION ALL SELECT 1762, 201, 319, 154, 156, 10, 30, 5, 2414 UNION ALL SELECT 1762, 201, 475, 154, 156, 10, 30, 5, 2414 UNION ALL SELECT 1762, 355, 7, 154, 156, 10, 30, 5, 2414 UNION ALL SELECT 1762, 355, 163, 154, 156, 10, 30, 5, 2414 UNION ALL SELECT 1762, 355, 319, 154, 156, 10, 30, 5, 2414 UNION ALL SELECT 1762, 355, 475, 154, 156, 10, 30, 5, 2414 UNION ALL SELECT 1762, 509, 7, 154, 156, 10, 30, 5, 2414 UNION ALL SELECT 1762, 509, 163, 154, 156, 10, 30, 5, 2414 UNION ALL SELECT 1762, 509, 319, 154, 156, 10, 30, 5, 2414 UNION ALL SELECT 1762, 509, 475, 154, 156, 10, 30, 5, 2414 UNION ALL SELECT 1927, 47, 7, 154, 156, 10, 30, 5, 2419 UNION ALL SELECT 1927, 47, 163, 154, 156, 10, 30, 5, 2419 UNION ALL SELECT 1927, 47, 319, 154, 156, 10, 30, 5, 2419 UNION ALL SELECT 1927, 47, 475, 154, 156, 10, 30, 5, 2419 UNION ALL SELECT 1927, 201, 7, 154, 156, 10, 30, 5, 2419 UNION ALL SELECT 1927, 201, 163, 154, 156, 10, 30, 5, 2419 UNION ALL SELECT 1927, 201, 319, 154, 156, 10, 30, 5, 2419 UNION ALL SELECT 1927, 201, 475, 154, 156, 10, 30, 5, 2419 UNION ALL SELECT 1927, 355, 7, 154, 156, 10, 30, 5, 2419 UNION ALL SELECT 1927, 355, 163, 154, 156, 10, 30, 5, 2419 UNION ALL SELECT 1927, 355, 319, 154, 156, 10, 30, 5, 2419 UNION ALL SELECT 1927, 355, 475, 154, 156, 10, 30, 5, 2419 UNION ALL SELECT 1927, 509, 7, 154, 156, 10, 30, 5, 2419 UNION ALL SELECT 1927, 509, 163, 154, 156, 10, 30, 5, 2419 UNION ALL SELECT 1927, 509, 319, 154, 156, 10, 30, 5, 2419 UNION ALL SELECT 1927, 509, 475, 154, 156, 10, 30, 5, 2419) t
+  WHERE NOT EXISTS (SELECT 1 FROM cq_generator g WHERE g.mapid IN (1762, 1927));

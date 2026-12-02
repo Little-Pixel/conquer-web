@@ -1,8 +1,10 @@
 // Barre de vie des boss, en haut de l'écran, avec les graphismes du client 5611 (ui/x/boss_*).
-// S'affiche pour un monstre d'au moins BOSS_LIFE points de vie que le héros attaque ou qui prend des coups
+// S'affiche pour un vrai boss (voir isBoss) que le héros attaque ou qui prend des coups
 // à l'écran ; disparaît à sa mort, s'il quitte l'écran ou après 20 s sans combat.
 
-const BOSS_LIFE = 20000;
+const BOSS_LIFE = 500000;   // au-delà : forcément un boss (les monstres ordinaires plafonnent bien plus bas)
+const BOSSES = new Set(['BloodyWing', 'TeratoDragon', 'SnowBanshee', 'ThrillingSpook', 'SwordMaster', 'LavaBeast', 'NemesisTyrant',
+  'Ganoderma', 'Titan', 'GuildBeast', 'CleansingDevil']);
 const IDLE_MS = 20000;
 
 export class BossBar {
@@ -36,7 +38,11 @@ body.touch #bossbar .bb-name { height: 20px; line-height: 19px; min-width: 170px
   }
 
   static isBoss(a) {
-    return a && a.kind === 'monster' && (a.maxHp ?? 0) >= BOSS_LIFE;
+    // Vrais boss seulement : les rois de chaque zone (…King, EvilLord, HawkBoss, BloodyWing) et les boss d'événement.
+    // Les monstres renforcés (BirdmanL88), les Messagers, les Aides, Tombat, BloodyBat ou RedDevil n'en sont pas.
+    if (!a || a.kind !== 'monster') return false;
+    const n = String(a.name ?? '');
+    return /King$|Lord$|Boss$/.test(n) || BOSSES.has(n) || (a.maxHp ?? 0) >= BOSS_LIFE;
   }
 
   /** Le héros cible ce monstre (attaque ou compétence). */

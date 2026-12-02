@@ -292,6 +292,8 @@ export class UI {
       if ((Number(pos) === 7 && !it) || (x && !ext)) continue;
       const cell = document.createElement('div');
       cell.dataset.pos = pos;
+      // Les Taoïstes ne sont pas ambidextres : pas de case de main gauche.
+      if (Number(pos) === 5 && (this.u?.profession ?? 0) >= 100) cell.style.visibility = 'hidden';
       if (x) {
         cell.className = 'slot eq';
         cell.style.cssText = `top:${x[0]}px;` + (it ? '' : `background-image:url(/ui/x/${x[1]}.webp)`);

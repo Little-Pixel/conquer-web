@@ -210,6 +210,7 @@ function removeEntity(id, force = false) {
   mapView.removeDynamic?.(id);
   a.dispose();
   state.entities.delete(id);
+  if (state.attackTarget === id) stopBattle();
 }
 
 function clearEntities() { for (const id of [...state.entities.keys()]) removeEntity(id, true); clearGround(); }
@@ -688,6 +689,8 @@ Actor.ground = (a, action, [x, y], when) => {
 function onInteract(p) {
   if (p.action === Interact.Attack || p.action === Interact.Shoot) {
     const att = actorById(p.sender);
+    // Le héros frappe une cible que le client ne voit plus (disparue, hors de vue) : on coupe le combat.
+    if (att === state.hero && !actorById(p.target)) { stopBattle(); return; }
     if (att) { att.playOnce(ACT.attack + ((Math.random() * 3) | 0)); faceTo(att, p.target); }
     if (att === state.hero || p.target === state.user?.id) sound.play(`sound/attack00${1 + (p.data % 5)}.wav`, 0.35);
     const tg = actorById(p.target);
@@ -719,7 +722,9 @@ function onStatusTimer(status, secs) {
   if (status === 5) return xpbar().set('ready', XP_STATUS[5], secs, 20);
   xpbar().clear('ready');
   if (status === 28) xpbar().set('fly', 'Fly', secs);
-  xpbar().set('skill', XP_STATUS[status], secs);
+  // Cyclone / Superman rallongés à chaque monstre tué : la jauge garde sa taille d'origine (20 s) et remonte.
+  const prev = xpbar().timers.get('skill');
+  xpbar().set('skill', XP_STATUS[status], secs, Math.max(20, prev?.label === XP_STATUS[status] ? prev.total : secs), { skin: status });
 }
 /** Informations des classes envoyées par le serveur (MsgUserAttrib 241) : Oblivion, auras du Moine, XP réutilisables. */
 function onClassInfo(code, data) {
@@ -849,6 +854,16 @@ function approach(target, range, then) {
   if (!path.length) hero.onArrive();
 }
 
+/** Arrête l'attaque automatique côté serveur (un changement de direction remet le combat à zéro). */
+let lastStopBattle = 0;
+function stopBattle() {
+  state.attackTarget = 0;
+  const h = state.hero, now = performance.now();
+  if (!h || now - lastStopBattle < 800) return;
+  lastStopBattle = now;
+  state.conn.send(msgAction({ id: state.user.id, action: 79, direction: h.direction ?? 0, x: h.cell[0], y: h.cell[1] }));
+}
+
 function attack(target) {
   if (state.hero?.ghost) return;
   state.attackTarget = target.id;
@@ -864,9 +879,23 @@ function attack(target) {
 function castSkill(type, target, cell) {
   if (state.hero?.ghost) return;
   const m = state.data.magic[type];
+  // Refus que le serveur ferait sans rien dire : on l'explique.
+  const lvc = state.ui.skills.get(type)?.level ?? 0, cost = m?.mp?.[Math.min(lvc, (m.mp.length || 1) - 1)] ?? 0;
+  if (cost > (state.user?.mp ?? 0) && !m?.xp) { chat(`${m?.n ?? 'Sort'} : pas assez de mana (${cost} PM).`, 'err'); return; }
+  if (m?.sort === 2 && target && target.kind === 'monster') { chat(`${m.n} ne soigne que toi ou les autres joueurs.`, 'err'); return; }
   if (target && target !== state.hero) state.bossbar?.focus(target);
   const range = Math.max(1, m?.range ?? 8);
   const go = () => {
+    // Le serveur refuse un sort lancé avant la fin du délai du précédent (0,8 s − 0,1 s par niveau, 0,3 s minimum,
+    // plus l'incantation) : on garde le dernier sort demandé et on l'envoie dès que possible.
+    const now = performance.now();
+    if (now < (state.castReadyAt ?? 0)) {
+      clearTimeout(state.castQueued);
+      state.castQueued = setTimeout(go, state.castReadyAt - now + 20);
+      return;
+    }
+    const lvq = state.ui.skills.get(type)?.level ?? 0, it = m?.intone?.[Math.min(lvq, (m?.intone?.length ?? 1) - 1)] ?? 0;
+    if (!m?.xp) state.castReadyAt = now + Math.max(300, 800 - lvq * 100, (it < 1000 ? it : 0) + 120);
     const [x, y] = target ? target.cell : cell;
     if (target && target !== state.hero) faceTo(state.hero, target.id);   // pas de changement de direction sur soi : il interrompt l'incantation
     state.conn.send(msgInteract({ sender: state.user.id, target: target?.id ?? 0, x, y, action: Interact.MagicAttack, magic: type }));
@@ -1061,6 +1090,7 @@ async function enterWorld(mapId, x, y, direction) {
       getWeapons: () => state.weaponSkills,
       onUse: (it, slot) => {
         if (state.social?.trade && it.position === 0) { state.social.offer(it); return; }
+        if ([1100003, 1100006, 1100009].includes(it.itemtype) && it.position === 0) { state.windows?.openSash(it); return; }
         if (it.itemtype === 723788 || it.itemtype === 723789) {   // ticket débutant / bonus : rien à « utiliser »
           chat('Ce ticket s\'échange chez MasterLi (Marché, 319, 232) contre une arme Super de ton choix.', 'sys');
           return;
@@ -1123,7 +1153,7 @@ async function enterWorld(mapId, x, y, direction) {
       });
       // Chasse automatique : panneau dans les fenêtres classiques, bouton latéral et touche H.
       state.hunt = new AutoHunt({
-        state, chat, attack, castSkill, pickUp, walkTo,
+        state, chat, attack, castSkill, pickUp, walkTo, stopBattle,
         useItem: (it) => state.ui.onUse(it, 0),
       });
       state.windows.addHunt(state.hunt);
@@ -1282,7 +1312,7 @@ canvas.addEventListener('mousedown', (e) => {
   const ent = pickScreen(e.clientX, e.clientY) ?? pickEntity(target);
   const near = (g, r) => Math.abs(g.x - target[0]) <= r && Math.abs(g.y - target[1]) <= r;
   const loot = [...state.ground.values()].find((g) => near(g, 0)) ?? (!ent && [...state.ground.values()].find((g) => near(g, 1)));
-  if (loot) { pickUp(loot); return; }
+  if (loot && !e.ctrlKey) { pickUp(loot); return; }   // Ctrl + clic sur un objet : on saute dessus (puis on le ramasse)
   if (ent?.kind === 'monster' && !ent.pet) { attack(ent); return; }
   if (ent?.kind === 'npc' && ent.attackable) { attack(ent); return; }
   if (ent?.kind === 'npc') { talkTo(ent); return; }
@@ -1290,6 +1320,7 @@ canvas.addEventListener('mousedown', (e) => {
   state.attackTarget = 0;
   state.hunt?.stop('Chasse automatique arrêtée (déplacement manuel).');
   hero.onArrive = checkPortal;
+  if (loot) { target[0] = loot.x; target[1] = loot.y; }
   if (!mapView.walkable(...target)) return;
   hero.steps.length = 0;                           // drop queued steps, finish the current one
   const start = hero.step ? hero.step.to : hero.cell;
@@ -1298,6 +1329,7 @@ canvas.addEventListener('mousedown', (e) => {
     if (dist === 0 || dist > 16) return;
     state.conn.send(msgAction({ id: state.user.id, action: Action.MapJump, command: (target[1] << 16) | target[0], x: start[0], y: start[1], direction: hero.direction }));
     hero.queueMove(target, { jump: true });
+    if (loot) hero.onArrive = () => { hero.onArrive = checkPortal; pickUp(loot); };
     sound.play('sound/jump.wav', 0.4);
     return;
   }
@@ -1334,20 +1366,25 @@ addEventListener('keydown', (e) => {
 });
 
 /* ------------------------------------------------------------------ minimap */
-const mini = { img: null, id: 0, S: 16 };
+const mini = { img: null, id: 0, S: 0 };   // S = pixels de carte par pixel de minimap ; 0 = carte entière
 const MAP_NAMES = { 1002: 'Twin City', 1011: 'Phoenix Castle', 1020: 'Ape Mountain', 1000: 'Desert City', 1015: 'Bird Island',
   1036: 'Market', 1004: 'JobCenter', 1010: 'Village', 1039: 'Training Ground', 1038: 'Guild Area', 1001: 'Mystic Castle',
   1005: 'Arena', 1006: 'Stable', 1008: 'Grocery', 1028: 'Mine', 1013: 'Monster Lair', 1076: 'Adventure Zone',
   2021: 'Dis City — HellGate', 2022: 'Dis City — HellHall', 2023: 'Dis City — HellCloister', 2024: 'Dis City — BattleFormation', 1508: 'Arène PK' };
 for (const [id, f] of [['mini-in', 0.5], ['mini-out', 2]])
-  $(id).onclick = () => { mini.S = Math.min(128, Math.max(4, mini.S * f)); };
+  $(id).onclick = () => { mini.S = Math.min(miniFit(), Math.max(4, (mini.S || miniFit()) * f)); };
+/** Échelle où toute la carte tient dans la minimap : on ne dézoome jamais au-delà des bords. */
+function miniFit() {
+  const m = mapView.data, c = $('minimap-c');
+  return m ? Math.max(4, m.pixelWidth / c.width, m.pixelHeight / c.height) : 16;
+}
 function drawMinimap() {
   const m = mapView.data;
   if (!m) return;
-  if (mini.id !== m.id) { mini.id = m.id; mini.img = new Image(); mini.img.src = `/maps/${m.id}.mini.webp`; $('minimap').style.display = 'block'; }
+  if (mini.id !== m.id) { mini.id = m.id; mini.S = 0; mini.img = new Image(); mini.img.src = `/maps/${m.id}.mini.webp`; $('minimap').style.display = 'block'; }
   const c = $('minimap-c'), ctx = c.getContext('2d');
   const [hx, hy] = project(...state.hero.pos);
-  const S = mini.S, iw = m.pixelWidth / S, ih = m.pixelHeight / S;
+  const S = Math.min(mini.S || miniFit(), miniFit()), iw = m.pixelWidth / S, ih = m.pixelHeight / S;
   const ox = iw > c.width ? Math.min(iw - c.width, Math.max(0, hx / S - c.width / 2)) : (iw - c.width) / 2;
   const oy = ih > c.height ? Math.min(ih - c.height, Math.max(0, hy / S - c.height / 2)) : (ih - c.height) / 2;
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, c.width, c.height);
@@ -1366,7 +1403,7 @@ const pref = (k, v) => { if (v === undefined) return prefs.get('co-' + k); prefs
 function setBigMap(big) {
   const c = $('minimap-c');
   c.width = c.height = big ? Math.min(560, innerHeight - 260) : 200;
-  mini.S = big ? 48 : 16;
+  mini.S = 0;   // carte entière
 }
 $('mini-big').onclick = () => setBigMap($('minimap-c').width === 200);
 addEventListener('keydown', (e) => {

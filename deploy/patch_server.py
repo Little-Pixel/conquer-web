@@ -891,3 +891,74 @@ patch("Packets/MsgTalk.cs", [
                     {
                         await user.UserPackage.ClearInventoryAsync();"""),
 ])
+
+# --- Lot I (02/12) ----------------------------------------------------------------------------------------------
+# Délai minimal entre deux sorts : 1 s − 0,1 s par niveau était bien plus lent que le jeu d'origine (les éclairs
+# s'enchaînent). 0,8 s − 0,1 s par niveau, 0,3 s au minimum. Le client web met en file le sort suivant au lieu de
+# l'envoyer trop tôt (sinon le serveur l'ignorait, ou annulait l'incantation en cours).
+patch("States/Magics/MagicProcessing.cs", [
+    ("            int delay = m_pOwner.Map.IsTrainingMap()\n                ? MAGIC_DELAY\n"
+     "                : MAGIC_DELAY - magic.Level * MAGIC_DECDELAY_PER_LEVEL;\n",
+     "            int delay = m_pOwner.Map.IsTrainingMap()\n                ? MAGIC_DELAY\n"
+     "                : Math.Max(300, 800 - magic.Level * MAGIC_DECDELAY_PER_LEVEL);\n"),
+])
+# Les Taoïstes ne sont pas ambidextres : rien dans la main gauche.
+patch("States/Items/UserPackage.cs", [
+    ("            if (position == Item.ItemPosition.LeftHand && !item.IsShield() && !item.IsArrowSort()\n",
+     "            if (position == Item.ItemPosition.LeftHand && m_user.ProfessionSort >= 10)\n"
+     "            {\n                await m_user.SendAsync(\"Les Taoïstes ne peuvent rien tenir dans la main gauche.\");\n                return false;\n            }\n\n"
+     "            if (position == Item.ItemPosition.LeftHand && !item.IsShield() && !item.IsArrowSort()\n"),
+])
+# Empilement : un objet neuf a accumulate_num = 0 (= 1 exemplaire) et l'objet ajouté était déjà dans l'inventaire
+# (AwardItemAsync) : il se « combinait » avec lui-même. Les sacs de CPs ne s'empilaient donc jamais.
+patch("States/Items/UserPackage.cs", [
+    ("            item.PlayerIdentity = m_user.Identity;\n            item.Position = Item.ItemPosition.Inventory;\n\n            if (item.IsCountable())\n",
+     "            item.PlayerIdentity = m_user.Identity;\n            item.Position = Item.ItemPosition.Inventory;\n"
+     "            if (item.IsCountable() && item.AccumulateNum == 0)\n                item.AccumulateNum = 1;\n\n"
+     "            if (item.IsCountable())\n"),
+    ("            return m_dicInventory.Values.FirstOrDefault(x => x.Type == item.Type\n"
+     "                                                             && x.AccumulateNum < x.MaxAccumulateNum\n",
+     "            return m_dicInventory.Values.FirstOrDefault(x => x.Type == item.Type\n"
+     "                                                             && x.Identity != item.Identity\n"
+     "                                                             && x.AccumulateNum < x.MaxAccumulateNum\n"),
+])
+# Piles : les fonctions « Multi » (vérifier, prendre, dépenser N objets) comptaient une pile comme un seul objet et
+# supprimaient la pile entière (ouvrir un sac de CPs d'une pile de 3 en consommait 3).
+patch("States/Items/UserPackage.cs", [
+    ("            foreach (var item in items)\n            {\n                if (dontAllowBound && item.IsBound && (item.Itemtype.Monopoly & 1) == 0)\n                    continue;\n\n"
+     "                nNum--;\n                await RemoveFromInventoryAsync(item, RemovalType.Delete);\n            }\n",
+     "            foreach (var item in items)\n            {\n                if (dontAllowBound && item.IsBound && (item.Itemtype.Monopoly & 1) == 0)\n                    continue;\n                if (nNum <= 0)\n                    break;\n\n"
+     "                int have = item.IsCountable() ? Math.Max(1, (int) item.AccumulateNum) : 1;\n"
+     "                if (have > nNum)\n                {\n                    item.AccumulateNum = (uint) (have - nNum);\n                    nNum = 0;\n"
+     "                    await item.SaveAsync();\n                    await m_user.SendAsync(new MsgItemInfo(item, MsgItemInfo.ItemMode.Update));\n                    break;\n                }\n"
+     "                nNum -= have;\n                await RemoveFromInventoryAsync(item, RemovalType.Delete);\n            }\n"),
+    ("                pItems.Add(item);\n                nAmount += 1;\n",
+     "                pItems.Add(item);\n                nAmount += item.IsCountable() ? Math.Max(1, (int) item.AccumulateNum) : 1;\n"),
+    ("                if (disallowBound && item.IsBound && (item.Itemtype.Monopoly & 1) == 0)\n                    continue;\n\n"
+     "                nAmount += 1;\n                if (nAmount >= nNum)\n",
+     "                if (disallowBound && item.IsBound && (item.Itemtype.Monopoly & 1) == 0)\n                    continue;\n\n"
+     "                nAmount += item.IsCountable() ? Math.Max(1, (int) item.AccumulateNum) : 1;\n                if (nAmount >= nNum)\n"),
+])
+# Objets « monopole » (packs débutant…) : invendables (on pouvait les vendre au marchand). Ils restent jetables
+# nulle part et rangeables au magasinier.
+patch("Packets/MsgItem.cs", [
+    ("                        if (item.IsLocked())\n                            return;\n\n                        int price = item.GetSellPrice();\n",
+     "                        if (item.IsLocked())\n                            return;\n\n"
+     "                        if (item.IsMonopoly() || (item.Itemtype.Monopoly & Item.ITEM_SELL_DISABLE_MASK) != 0)\n                        {\n"
+     "                            await user.SendAsync($\"{item.Name} ne peut pas être vendu (tu peux le ranger au magasinier).\");\n                            return;\n                        }\n\n"
+     "                        int price = item.GetSellPrice();\n"),
+])
+# Sash (S, M, L) : 3, 6 ou 12 places (au lieu de 40 comme un entrepôt).
+patch("Packets/MsgPackage.cs", [
+    ("                if (user.UserPackage.StorageSize(Identity, Mode) >= 40) // all warehouses 40 blocks\n",
+     "                int capacity = Mode != StorageType.Chest ? 40 : storageItem?.Type switch { 1100003 => 3, 1100006 => 6, 1100009 => 12, _ => 40 };\n"
+     "                if (user.UserPackage.StorageSize(Identity, Mode) >= capacity) // all warehouses 40 blocks\n"),
+])
+# Cyclone / Superman : chaque monstre tué rallonge l'effet (plafond 30 s restantes) ; le client web reçoit la nouvelle
+# durée pour sa jauge XP.
+patch("States/Character.cs", [
+    ("                    status?.IncTime(700, 30000);\n",
+     "                    status?.IncTime(1000, 30000);\n"
+     "                    if (status != null)\n"
+     "                        await SendAsync(new MsgUserAttrib(Identity, (ClientUpdateType) 240, ((ulong) status.Identity << 32) | (uint) Math.Max(1, status.RemainingTime)));\n"),
+])

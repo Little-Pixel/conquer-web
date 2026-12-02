@@ -96,6 +96,8 @@ function weaponAction(right, left) {
   const rt = Math.floor(right / 1000);
   if (rt === 610) return 610;
   if (rt === 611) return Math.floor(left / 1000) === 612 ? 674 : 675;
+  // Ninja à deux katanas : jeu d'animations 672 (une katana seule : 601).
+  if (rt === 601 && Math.floor(left / 1000) === 601) return 672;
   if (right && !left) return rt;
   if (!right && left) return 741;
   if (right && left) {
@@ -235,7 +237,11 @@ export class Actor {
 
   async setMonsterLook(lookface) {
     this.look = lookface;
-    let id = lookface * 1e6, model;
+    // armor.ini [apparence × 1e6] : modèle et texture. Les variantes (Messager, Aide, Roi…) réutilisent le modèle
+    // du monstre de base avec leur propre texture (BirdmanMsgr 245 = modèle 205 + texture 245).
+    const def = this.cat.armor?.[lookface * 1e6];
+    let id = def?.[0] ?? lookface * 1e6, model;
+    const tex = def?.[1] ?? id;
     try { model = await cached(`/c3/obj/${id}.json`); }
     catch (e) {
       // Apparences absentes du client 5187 (gardes d'escorte invoqués, chef chauve-souris…) : modèle le plus proche.
@@ -243,8 +249,9 @@ export class Actor {
       if (!alt) throw e;
       id = alt * 1e6; model = await cached(`/c3/obj/${id}.json`);
     }
-    this.setParts(model.meshes.map((m, i) => new Part(m, id, null, i)));
-    this.motionFor = (action) => [id + action, id + ACT.idle];
+    this.setParts(model.meshes.map((m, i) => new Part(m, tex, null, i)));
+    const own = lookface * 1e6;
+    this.motionFor = (action) => [own + action, id + action, own + ACT.idle, id + ACT.idle];
     this.intervalFor = (action) => [999999000 + action];
     await this.ensureMotion(ACT.idle);
     this.ready = true;

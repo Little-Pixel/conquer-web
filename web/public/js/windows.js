@@ -85,6 +85,7 @@ const CSS = `
 #inv-equip .slot span { display: none; }
 .cskill2 { display: flex; gap: 6px; align-items: center; padding: 3px; cursor: pointer; border: 1px solid transparent; }
 .cskill2 img { width: 32px; height: 32px; } .cskill2.on { border-color: #ffe27a; } .cskill2 small { display: block; color: #9fc0d3; }
+#cw-wh.sash .cw-lab, #cw-wh.sash .cw-val, #cw-wh.sash input, #cw-wh.sash .cw-btns { visibility: hidden; }
 #cw-wh { left: 300px; top: 60px; width: 268px; height: 492px; background-image: url(/ui/DialogMpcGoods.webp); }
 #cw-craft { left: 300px; top: 80px; width: 256px; height: 340px; background-image: url(/ui/DialogFuse.webp); }
 #cw-craft .bar { position: absolute; left: 18px; top: 46px; width: 220px; height: 20px; line-height: 20px; text-align: center; color: #ffe9a8; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -252,7 +253,7 @@ export class Windows {
     };
     this.$('wh-grid').onclick = (e) => {
       const s = e.target.closest('.slot[data-uid]'); if (!s) return;
-      this.send(this.P.msgPackage({ id: this.wh.npc, action: 2, param: Number(s.dataset.uid) }));
+      this.send(this.P.msgPackage({ id: this.wh.npc, mode: this.wh.mode ?? 10, action: 2, param: Number(s.dataset.uid) }));
       setTimeout(() => this.queryWarehouse(), 400);
     };
 
@@ -701,7 +702,7 @@ export class Windows {
 
   /* ---------------- entrepôt */
   openWarehouse(npc) {
-    this.wh = { npc: npc.id, items: [], money: this.wh.money };
+    this.wh = { npc: npc.id, mode: 10, cap: 40, items: [], money: this.wh.money, title: 'Entrepôt' };
     this.open('cw-wh');
     this.ui.toggleInventory(true);
     this.queryWarehouse();
@@ -712,7 +713,16 @@ export class Windows {
     if (!this.wh.npc) return;
     this.wh.items = [];
     this.renderWarehouse();
-    this.send(this.P.msgPackage({ id: this.wh.npc, action: 0 }));
+    this.send(this.P.msgPackage({ id: this.wh.npc, mode: this.wh.mode ?? 10, action: 0 }));
+  }
+
+  /** Sash (S, M, L) : petit coffre transporté dans l'inventaire (3, 6 ou 12 places), même fenêtre que l'entrepôt. */
+  openSash(item) {
+    const cap = { 1100003: 3, 1100006: 6, 1100009: 12 }[item.itemtype] ?? 3;
+    this.wh = { npc: item.uid, mode: 30, cap, items: [], money: this.wh.money, title: this.ui.itemName(item.itemtype) };
+    this.open('cw-wh');
+    this.ui.toggleInventory(true);
+    this.queryWarehouse();
   }
 
   onPackage(p) {
@@ -727,8 +737,12 @@ export class Windows {
   renderWarehouse() {
     if (!this.isOpen('cw-wh')) return;
     this.$('wh-money').textContent = (this.wh.money ?? 0).toLocaleString('fr-FR');
+    const w = this.$('cw-wh'), sash = this.wh.mode === 30;
+    w.querySelector('.cw-title').textContent = this.wh.title ?? 'Entrepôt';
+    w.classList.toggle('sash', sash);
     this.$('wh-grid').innerHTML = Array.from({ length: 40 }, (_, i) => {
       const it = this.wh.items[i];
+      if (i >= (this.wh.cap ?? 40)) return '<div class="slot" style="opacity:.25"></div>';
       return it ? `<div class="slot" data-uid="${it.uid}" data-tip="${esc(this.ui.itemName(it.itemtype))}${it.plus ? ` (+${it.plus})` : ''}\n\nClic : reprendre"><img src="/icon/${it.itemtype}.webp" alt=""></div>` : '<div class="slot"></div>';
     }).join('');
   }
@@ -756,7 +770,9 @@ export class Windows {
     const equipable = (t) => slotFor(t) > 0 && Math.floor(t / 1000) !== 1050;
     if (this.isOpen('cw-wh') && this.wh.npc) {
       if (peek) return 'déposer dans l\'entrepôt';
-      this.send(this.P.msgPackage({ id: this.wh.npc, action: 1, param: it.uid }));
+      if (it.uid === this.wh.npc) return null;   // le Sash ne se range pas en lui-même
+      if (this.wh.items.length >= (this.wh.cap ?? 40)) { this.chat(`${this.wh.title ?? 'Entrepôt'} : plein (${this.wh.cap} places).`, 'err'); return true; }
+      this.send(this.P.msgPackage({ id: this.wh.npc, mode: this.wh.mode ?? 10, action: 1, param: it.uid }));
       setTimeout(() => this.queryWarehouse(), 400);
       return true;
     }
