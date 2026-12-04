@@ -378,3 +378,5 @@ UPDATE cq_lottery l JOIN (
   UNION ALL SELECT 751999, 730005, '+5Stone' UNION ALL SELECT 752999, 720028, 'DBScroll' UNION ALL SELECT 753999, 730006, '+6Stone' UNION ALL SELECT 754999, 700123, 'SuperGloryGem'
 ) m ON m.f = l.prize_item
 SET l.prize_item = m.i, l.prize_name = m.n;
+-- Gardes invoqués (SummonGuard) : vue de 4 pas seulement, ils restaient plantés à côté des monstres ; 10 pas.
+UPDATE cq_monstertype SET view_range = 10 WHERE id BETWEEN 9000 AND 9003 AND view_range < 10;

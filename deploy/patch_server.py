@@ -997,3 +997,18 @@ patch("States/Items/UserPackage.cs", [
     ("                            if (this[Item.ItemPosition.LeftHand] != null \n                                && !this[Item.ItemPosition.LeftHand].IsArrowSort() \n                                && item.IsBow() \n                                && this[Item.ItemPosition.LeftHand]?.IsShield() == true)\n                                await UnEquipAsync(Item.ItemPosition.LeftHand);\n",
      "                            if (this[Item.ItemPosition.LeftHand] != null\n                                && !(item.IsBow() && this[Item.ItemPosition.LeftHand].IsArrowSort()))\n                                await UnEquipAsync(Item.ItemPosition.LeftHand);\n"),
 ])
+# Garde invoqué (SummonGuard…) : ses coups et ses KO rapportent l'expérience à son maître (comme un coup du joueur,
+# sans l'expérience d'arme).
+patch("States/BattleSystem.cs", [
+    ("            if (!target.IsAlive)\n            {",
+     "            if (user == null && m_owner is Monster pet && pet.PetOwner is Character master && master.IsAlive\n"
+     "                && target is Monster petMob && !petMob.IsGuard() && !petMob.IsPkKiller() && !petMob.IsRighteous())\n            {\n"
+     "                long petExp = master.AdjustExperience(target, nExp, false);\n"
+     "                if (!target.IsAlive)\n                {\n"
+     "                    int petBonus = (int) (target.MaxLife * 0.05f);\n                    petExp += petBonus;\n"
+     "                    if (master.Team != null)\n                        await master.Team.AwardMemberExpAsync(master.Identity, target, petBonus);\n"
+     "                    if (!m_owner.Map.IsTrainingMap())\n                        await master.SendAsync(string.Format(Language.StrKillingExperience, petBonus));\n"
+     "                }\n"
+     "                await master.AwardBattleExpAsync(petExp, true);\n            }\n\n"
+     "            if (!target.IsAlive)\n            {", "pet.PetOwner is Character master && master.IsAlive"),
+])
