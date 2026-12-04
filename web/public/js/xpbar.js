@@ -29,16 +29,21 @@ export class XpBar {
 #xpbar .b.on { opacity: 1; }
 #xpbar .o { width: 10px; height: 10px; border-radius: 50%; border: 1px solid #b48cff; background: rgba(40,20,60,.8); }
 #xpbar .o.on { background: radial-gradient(circle at 35% 35%, #fff, #c9a0ff 40%, #6b2fd0); box-shadow: 0 0 6px #b48cff; }
-#xpland { position: fixed; right: 16px; bottom: calc(var(--cbar-h, 141px) + 12px); z-index: 23; display: none; pointer-events: auto;
-  padding: 6px 12px; font: bold 12px Verdana; color: #fff; background: linear-gradient(#3a6aa8, #1d3d66); border: 1px solid #9cc4ff;
-  border-radius: 4px; cursor: pointer; text-shadow: 1px 1px 0 #000; }
-#xpland small { display: block; font-weight: normal; font-size: 10px; color: #cfe3ff; }`;
+#xpland { position: fixed; right: 150px; bottom: calc(var(--cbar-h, 141px) + 30px); z-index: 26; display: none; pointer-events: auto;
+  width: 50px; height: 50px; padding: 0; border: 0; background: url(/ui/skill/4.webp) center / 100% 100%; cursor: pointer;
+  filter: drop-shadow(0 0 4px #000); }
+#xpland:hover { filter: drop-shadow(0 0 6px #9cc4ff) brightness(1.15); }
+#xpland .cd { position: absolute; left: 50%; bottom: -10px; transform: translateX(-50%); display: flex; pointer-events: none; }
+#xpland .cd img { height: 26px; margin-right: -10px; }
+`;
     document.head.append(st);
     this.el = Object.assign(document.createElement('div'), { id: 'xpbar' });
     this.el.innerHTML = '<div class="lbl"></div><div class="row"></div>';
     document.body.append(this.el);
     this.land = Object.assign(document.createElement('button'), { id: 'xpland' });
-    this.land.onclick = () => this.onLand?.();
+    this.land.title = 'Descendre (fin du vol)';
+    // Descendre interrompt Fly : la jauge et le compteur disparaissent tout de suite.
+    this.land.onclick = () => { this.onLand?.(); this.endFly(); };
     document.body.append(this.land);
     this.timers = new Map();   // clé → { label, until, total, orbs?, max? }
     setInterval(() => this.render(), 250);
@@ -64,6 +69,13 @@ export class XpBar {
 
   clear(key) { this.timers.delete(key); this.render(); }
 
+  /** Fin du vol (descente ou durée écoulée) : compteur et jauge « Fly » retirés. */
+  endFly() {
+    this.timers.delete('fly');
+    if (this.timers.get('skill')?.label === 'Fly') this.timers.delete('skill');
+    this.render();
+  }
+
   render() {
     const now = Date.now();
     for (const [k, t] of this.timers) if (t.until <= now) this.timers.delete(k);
@@ -71,7 +83,11 @@ export class XpBar {
     const t = this.timers.get('oblivion') ?? this.timers.get('skill') ?? this.timers.get('ready');
     const fly = this.timers.get('fly');
     this.land.style.display = fly ? 'block' : 'none';
-    if (fly) this.land.innerHTML = `Descendre<small>Vol : ${Math.ceil((fly.until - now) / 1000)} s</small>`;
+    // Bouton du client d'origine (icône XP du vol), compteur dégressif dans la police des dégâts / KO.
+    if (fly) {
+      const n = String(Math.ceil((fly.until - now) / 1000));
+      if (this.land.dataset.n !== n) { this.land.dataset.n = n; this.land.innerHTML = `<span class="cd">${n.split('').map((d) => `<img src="/ui/count/y${d}.webp" alt="">`).join('')}</span>`; }
+    }
     if (!t) { this.el.style.display = 'none'; return; }
     const left = Math.max(0, (t.until - now) / 1000), frac = left / t.total;
     this.el.style.display = 'flex';

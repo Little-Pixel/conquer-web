@@ -314,12 +314,14 @@ export class ClassicBar {
     if (!this.hot && this.u?.name) {
       const v = prefs.get(this.hotKey()); if (Array.isArray(v)) this.hot = v;
     }
-    if (this.hot) return this.hot;
-    const list = [...this.ui.skills.keys()].slice(0, 10).map((t) => ({ k: 's', t }));
+    // Les passifs déjà posés sur la barre en sont retirés.
+    if (this.hot) return this.hot.map((e) => (e?.k === 's' && this.ui.isPassive?.(e.t) ? null : e));
+    const list = [...this.ui.skills.keys()].filter((t) => !this.ui.isPassive?.(t)).slice(0, 10).map((t) => ({ k: 's', t }));
     return Array.from({ length: 10 }, (_, i) => list[i] ?? null);
   }
 
   setHot(i, entry) {
+    if (entry?.k === 's' && this.ui.isPassive?.(entry.t)) return;   // passifs : pas de raccourci
     const h = [...this.hotList()];
     h[i] = entry;
     this.hot = h;

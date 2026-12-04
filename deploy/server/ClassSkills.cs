@@ -161,6 +161,8 @@ namespace Comet.Game.States.Magics
                 return;
             s_blackSpots[target.Identity] = DateTime.Now.AddSeconds(seconds);
             await target.SendEffectAsync(MARK_EFFECT, true);
+            // Client web : marque persistante (die_paa_ass) au-dessus de la cible pendant toute la durée.
+            await target.BroadcastRoomMsgAsync(new MsgUserAttrib(target.Identity, (ClientUpdateType) 241, (4UL << 32) | (uint) seconds), true);
         }
 
         private static int SubType(Character user, Item.ItemPosition pos) => user.UserPackage[pos]?.GetItemSubType() ?? 0;
@@ -212,15 +214,29 @@ namespace Comet.Game.States.Magics
                     await MarkAsync(target, 8 + spot.Level);
             }
             if (target is Character pirate && pirate.ProfessionSort == 7 && pirate.MagicData[ADRENALINE] != null
-                && await Kernel.ChanceCalcAsync(25d))
-                pirate.MagicData[EAGLE_EYE]?.ResetDelay();
+                && pirate.MagicData[EAGLE_EYE] != null && await Kernel.ChanceCalcAsync(25d))
+                await AdrenalineAsync(pirate);
+        }
+
+        /// <summary>Adrenaline Rush : Eagle Eye rechargé, effet « RapidReplace » et message.</summary>
+        private static async Task AdrenalineAsync(Character pirate)
+        {
+            pirate.MagicData[EAGLE_EYE]?.ResetDelay();
+            await pirate.SendEffectAsync("rapidreplace", true);
+            await pirate.SendAsync(new MsgUserAttrib(pirate.Identity, (ClientUpdateType) 241, 5UL << 32));
         }
 
         /// <summary>Eagle Eye sur une cible marquée : recharge immédiate (et Adrenaline Rush si appris).</summary>
         public static void OnEagleEye(Role attacker, Role target)
         {
             if (attacker is Character user && HasBlackSpot(target))
-                user.MagicData[EAGLE_EYE]?.ResetDelay();
+            {
+                // Eagle Eye sur une cible marquée : effet Adrenaline Rush (si appris), sinon simple recharge.
+                if (user.MagicData[ADRENALINE] != null)
+                    _ = AdrenalineAsync(user);
+                else
+                    user.MagicData[EAGLE_EYE]?.ResetDelay();
+            }
         }
     }
 }

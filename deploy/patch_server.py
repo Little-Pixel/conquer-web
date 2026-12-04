@@ -971,3 +971,29 @@ patch("States/Character.cs", [
      "                return false;\n            }\n\n"
      "            if ((item.CanBeDropped() || force) && item.IsDisappearWhenDropped())\n"),
 ])
+
+# --- Lot J (04/12) ---
+# PV / PM maximum : le client web ne les calcule pas lui-même (il les devinait d'après les valeurs vues) ; le serveur
+# les renvoie dès qu'ils changent (montée de niveau, points d'Esprit, équipement, promotion…).
+patch("States/Character.cs", [
+    ("        public override async Task OnTimerAsync()\n        {\n            if (Connection != ConnectionStage.Ready)\n                return;\n\n            try\n            {\n",
+     "        private uint m_sentMaxLife, m_sentMaxMana;\n\n"
+     "        public override async Task OnTimerAsync()\n        {\n            if (Connection != ConnectionStage.Ready)\n                return;\n\n            try\n            {\n"
+     "                if (MaxLife != m_sentMaxLife || MaxMana != m_sentMaxMana)\n                {\n"
+     "                    m_sentMaxLife = MaxLife; m_sentMaxMana = MaxMana;\n"
+     "                    var maxMsg = new MsgUserAttrib(Identity, ClientUpdateType.MaxHitpoints, MaxLife);\n"
+     "                    maxMsg.Append(ClientUpdateType.MaxMana, MaxMana);\n"
+     "                    await SendAsync(maxMsg);\n                }\n\n"),
+])
+# Main gauche : jamais d'arme à deux mains, et rien (sauf les flèches d'un arc) à côté d'une arme à deux mains ;
+# équiper une arme à deux mains libère la main gauche (bouclier compris : arme retournée et bouclier mal tenu).
+patch("States/Items/UserPackage.cs", [
+    ("            if (position == Item.ItemPosition.LeftHand && m_user.ProfessionSort >= 10)\n",
+     "            if (position == Item.ItemPosition.LeftHand && item.IsWeaponTwoHand() && !item.IsArrowSort())\n            {\n"
+     "                await m_user.SendAsync(\"Une arme à deux mains se tient dans la main droite.\");\n                return false;\n            }\n\n"
+     "            if (position == Item.ItemPosition.LeftHand && !item.IsArrowSort() && this[Item.ItemPosition.RightHand]?.IsWeaponTwoHand() == true)\n            {\n"
+     "                await m_user.SendAsync(\"Avec une arme à deux mains, la main gauche doit rester libre.\");\n                return false;\n            }\n\n"
+     "            if (position == Item.ItemPosition.LeftHand && m_user.ProfessionSort >= 10)\n"),
+    ("                            if (this[Item.ItemPosition.LeftHand] != null \n                                && !this[Item.ItemPosition.LeftHand].IsArrowSort() \n                                && item.IsBow() \n                                && this[Item.ItemPosition.LeftHand]?.IsShield() == true)\n                                await UnEquipAsync(Item.ItemPosition.LeftHand);\n",
+     "                            if (this[Item.ItemPosition.LeftHand] != null\n                                && !(item.IsBow() && this[Item.ItemPosition.LeftHand].IsArrowSort()))\n                                await UnEquipAsync(Item.ItemPosition.LeftHand);\n"),
+])

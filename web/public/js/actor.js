@@ -211,7 +211,8 @@ export class Actor {
     const carry = (item, track) => {
       if (!item || track < 0 || !C.fx) return;
       const aura = C.fx.effects[C.fx.aura[fxKey(item)]];
-      if (aura) fx.push({ track, inst: new EffInstance(aura, () => this.fxAnchor(track), { forever: true }) });
+      // split : la partie de l'aura située derrière le personnage est dessinée avant lui (elle ne le traverse plus).
+      if (aura) fx.push({ track, inst: new EffInstance(aura, () => this.fxAnchor(track), { forever: true, split: true }) });
       const flash = C.fx.effects[C.fx.flash?.[`401.${fxKey(item)}`]];
       if (flash) fx.push({ track, flash: true, inst: new EffInstance(flash, () => this.fxAnchor(track), { forever: true, emit: false }) });
     };
@@ -232,7 +233,10 @@ export class Actor {
     };
     await this.ensureMotion(ACT.idle);
     // Marche/course préchargées : sinon le premier petit trajet se faisait en pose d'attente (le personnage glissait).
-    for (const a of [ACT.walkL, ACT.walkR, ACT.runL, ACT.runR]) if (!this.motions.has(a)) this.ensureMotion(a);
+    // Attaques, saut et coup reçu aussi : enchaîner vite attaque et déplacement montrait la pose d'attente le temps
+    // de charger l'animation (« trous », surtout au Ninja à deux katanas).
+    for (const a of [ACT.walkL, ACT.walkR, ACT.runL, ACT.runR, ACT.attack, ACT.attack + 1, ACT.attack + 2, ACT.jump, ACT.hurt])
+      if (!this.motions.has(a)) this.ensureMotion(a);
     this.ready = true;
   }
 

@@ -126,6 +126,14 @@ export function qualityLight(type) {
   }).observe(document.documentElement, { childList: true, subtree: true });
 }
 
+/** Coupe un texte en lignes d'environ `n` caractères (bulles). */
+function wrapText(t, n) {
+  const out = []; let cur = '';
+  for (const w of t.split(/\s+/)) { if (cur && (cur + ' ' + w).length > n) { out.push(cur); cur = w; } else cur = cur ? `${cur} ${w}` : w; }
+  if (cur) out.push(cur);
+  return out;
+}
+
 export class UI {
   constructor({ data, getWeapons, onUse, onUnequip, onSkill, onAnswer, onRevive, onBuy, onSell, onDrop }) {
     this.data = data;
@@ -460,12 +468,25 @@ export class UI {
     if (!max) lines.push(`Expérience ${(sk?.exp ?? 0).toLocaleString('fr-FR')} / ${need.toLocaleString('fr-FR')}`);
     if (m.mp?.[lvl]) lines.push(`Mana : ${m.mp[lvl]}`);
     if (m.xp === 1) lines.push('Compétence XP (jauge XP pleine)');
+    if (this.isPassive(type)) lines.push('Passif : agit tout seul, inutile de le lancer');
+    // Description d'origine (anglais) du client : MagicEffect.ini / MagicType.dat.
+    const d = (this.magicDesc ?? globalThis.__magicDesc)?.[type], txt = d && (d[Math.min(lvl, d.length - 1)] ?? d.find(Boolean));
+    if (txt && !/^(Upgradable|Fixed|Magic attack)$/i.test(txt)) lines.push('', ...wrapText(txt, 52));
     const req = m.nl?.[lvl] ?? 0;
     if (!max && req && (this.u?.level ?? 0) < req) lines.push(`Progression bloquée avant le niveau ${req}`);
     return { text: lines.join('\n'), level: lvl, pct, max };
   }
 
+  /** Compétence passive (Black Spot, Adrenaline Rush, Windstorm, Triple Attack…) : ni active, ni en raccourci. */
+  isPassive(type) {
+    const m = this.data.magic[type];
+    if ([58, 59].includes(m?.sort) || [10490, 11140].includes(Number(type))) return true;
+    const d = (this.magicDesc ?? globalThis.__magicDesc)?.[type];
+    return !!d?.some((t) => t && /^(a )?passive skill|^passive/i.test(t));
+  }
+
   selectSkill(type) {
+    if (this.isPassive(type)) { this.activeSkill = 0; this.renderSkills(); return; }
     this.activeSkill = this.activeSkill === type ? 0 : type;
     this.renderSkills();
   }
@@ -550,6 +571,16 @@ export class UI {
     } else { el.textContent = 'Miss'; el.classList.add('miss'); }
     const n = (this.dmgSeq = ((this.dmgSeq ?? 0) + 1) % 4);
     el.style.left = `${screenX + (n - 1.5) * 5}px`; el.style.top = `${screenY - 6 - n * 5}px`;
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 1550);
+  }
+
+  /** Montant soigné : police du compteur Ko, teintée selon le sort (vert : vie, bleu : mana, or : SpiritHealing). */
+  heal(screenX, screenY, value, kind = 'life') {
+    const el = document.createElement('div');
+    el.className = `dmg cnt up heal-${kind}`;
+    el.innerHTML = `<b class="plus">+</b>` + String(value).split('').map((d) => `<img src="/ui/count/${kind === 'mana' ? 'b' : 'y'}${d}.webp" alt="">`).join('');
+    el.style.left = `${screenX}px`; el.style.top = `${screenY - 16}px`;
     document.body.appendChild(el);
     setTimeout(() => el.remove(), 1550);
   }

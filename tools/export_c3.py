@@ -351,6 +351,17 @@ def effects_catalog(client):
             aura[f'{p[2]}.{p[3]}'] = v
         elif len(p) == 4 and p[0] == '999' and p[1] in ('401', '402', '403'):
             flash[f'{p[1]}.{p[2]}.{p[3]}'] = v
+    # Client récent : auras des armes Moine/Pirate (chapelets 610, rapières 611, pistolets 612…), au format
+    # « 999.9999.610.009=610009~80~80~80 ».
+    if client.overlay:
+        for line in (client.overlay.read('ini/Action3DEffect.ini') or b'').decode('latin1').splitlines():
+            if '=' not in line:
+                continue
+            k, v = (x.strip() for x in line.split('=', 1))
+            v = v.split('~')[0].lower()
+            p = k.split('.')
+            if len(p) == 4 and p[0] == '999' and p[1] in ('999', '9999') and v in effects:
+                aura.setdefault(f'{p[2]}.{p[3]}', v)
     # Effets liés au sol pendant une action (poussière de course, éclaboussures, plumes…) : « <corps><action><terrain> ».
     ground = {}
     for k, v in parse_ini(client.read('ini/ActionMap3DEffect.ini') or b'').items():
@@ -494,6 +505,19 @@ def main():
                 if str(key) not in cat['armor'] and key in w.get('armor', {}):
                     m, t = w['armor'][key][0]
                     cat['armor'][str(key)] = [OVERLAY_ID + m, OVERLAY_ID + t]
+        # Descriptions des compétences (bulles) : ini/MagicEffect.ini du client récent (« descex »), sinon MagicType.dat
+        # du 5187 ; type → [texte par niveau]. Les passifs (« Passive skill… ») ne vont pas dans les raccourcis.
+        desc = {}
+        raw = client.read('ini/MagicType.dat')
+        if raw:
+            for line in tq_decrypt(raw, 9527).decode('latin1').splitlines()[1:]:
+                f = line.split(' ')
+                if len(f) > 35 and f[0].isdigit() and f[7].isdigit() and f[35] not in ('NULL', '0'):
+                    desc.setdefault(f[0], {})[int(f[7])] = f[35].replace('~', ' ')
+        for sec, d in parse_ini((client.overlay.read('ini/MagicEffect.ini') if client.overlay else None) or b'').items():
+            if sec.isdigit() and d.get('descex'):
+                desc.setdefault(str(int(sec) // 10), {})[int(sec) % 10] = d['descex'].replace('~', ' ').replace('`', "'")
+        cat['magicdesc'] = {t: [lv.get(i) for i in range(max(lv) + 1)] for t, lv in desc.items()}
         timing = client.read('ini/Action.dat')
         (n,) = struct.unpack_from('<I', timing, 0)
         cat['actionInterval'] = {str(struct.unpack_from('<I', timing, 4 + i * 20 + 4)[0]):

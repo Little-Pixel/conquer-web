@@ -687,7 +687,14 @@ export class Windows {
     }
     const add = [0, 0, 0, 0];
     for (let i = 0; i < 4 && pts > 0; i++) { add[i] = Math.max(0, Math.min(pts, target[i] - cur[i])); pts -= add[i]; }
-    for (let i = 0; pts > 0 && i < 4; i++) if (base[i]) { add[i] += pts; pts = 0; }   // reste : sur la 1re caractéristique de la classe
+    // Reste (personnage réincarné ou au-delà de la table) : réparti selon les proportions de la classe au niveau 120
+    // (un Taoïste met surtout en Esprit, un Guerrier en Force et Vitalité…), pas tout sur une seule caractéristique.
+    if (pts > 0) {
+      const w = table['120'] ?? base, tot = w.reduce((a, b) => a + b, 0) || 1;
+      const share = w.map((b) => Math.floor((b / tot) * pts));
+      share.forEach((v, i) => { add[i] += v; pts -= v; });
+      add[w.indexOf(Math.max(...w))] += pts; pts = 0;
+    }
     if (!add.some(Boolean)) return;
     // Paquets de 255 points au plus par caractéristique (un octet chacune).
     const send = () => {

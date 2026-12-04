@@ -416,6 +416,17 @@ async function onPacket(p) {
         if (!shown && tfx && (p.x || p.y) && ![4, 14, 16, 61].includes(state.data.magic[p.magic]?.sort)) effects.play(tfx, anchorAt(p.x, p.y), topt);
         if (fx[5] && (att === state.hero || p.targets.some((t) => t.id === state.user?.id))) sound.play(fx[5], 0.5);
       }
+      // Soins (Cure, SpiritHealing…) et Meditation : chiffre « soigné » dans la couleur du sort, pas de recul.
+      const healSort = state.data.magic[p.magic]?.sort;
+      if (healSort === 2 || healSort === 20) {
+        for (const t of p.targets) {
+          const a = actorById(t.id); if (!a || !t.damage) continue;
+          const [sx, sy] = toScreen(a);
+          state.ui?.heal(sx, sy, t.damage, healSort === 20 ? 'mana' : p.magic === 1190 ? 'gold' : 'life');
+          if (a !== state.hero && a.hp != null) a.setHp(Math.min(a.maxHp ?? Infinity, a.hp + t.damage));
+        }
+        break;
+      }
       for (const t of p.targets) {
         if (rapidDone.has(t.id)) continue;
         const d = scatterHit.get(t.id) ?? dashHit.get(t.id); if (d) setTimeout(() => hit(t.id, t.damage), d); else hit(t.id, t.damage);
@@ -697,7 +708,14 @@ function onInteract(p) {
     if (att && tg && hasBow(att)) effects.arrow(anchorOf(att), anchorOf(tg), 120);
     // Impact de l'arme (WeaponEffect.ini) sur la cible.
     const tgt = actorById(p.target);
-    if (tgt && p.data > 0) {
+    // Garde invoqué (SummonGuard) : il frappe avec le sort de son rang — Thunder (fer), Fire (cuivre, argent),
+    // Tornado (or) — dont on montre l'effet et le son sur la cible.
+    const guardSpell = att?.pet && { IronEscort: 1000, CopperEscort: 1001, SilverEscort: 1001, GoldEscort: 1002 }[att.name];
+    if (guardSpell && tgt) {
+      const gfx = effects.magic(guardSpell, 4);
+      if (gfx) { effects.play(gfx[4], anchorOf(tgt)); if (gfx[5]) sound.play(gfx[5], 0.35); }
+    }
+    if (tgt && p.data > 0 && !guardSpell) {
       const w = att === state.hero ? Math.floor((state.equip[4] ?? 0) / 1000) : 0;
       effects.play(effects.cat?.hit[String(w).padStart(3, '0')] ?? effects.cat?.hit['000'], anchorOf(tgt));
     }
@@ -729,13 +747,37 @@ function onStatusTimer(status, secs) {
 /** Informations des classes envoyées par le serveur (MsgUserAttrib 241) : Oblivion, auras du Moine, XP réutilisables. */
 function onClassInfo(code, data) {
   if (code === 1) {   // Oblivion : KO << 16 | secondes restantes (0 = fin)
-    const ko = data >>> 16, secs = data & 0xffff;
-    if (!secs) { xpbar().clear('oblivion'); state.hero && (state.hero.oblivion = false); return; }
-    if (state.hero) state.hero.oblivion = true;
+    const ko = data >>> 16, secs = data & 0xffff, h = state.hero;
+    if (!secs) {
+      xpbar().clear('oblivion');
+      if (h) {
+        h.oblivion = false;
+        // Fin : les perles se dispersent (wumo_ondis), l'aura en boucle s'éteint.
+        if (h.oblFx) { h.oblFx.loops = 0; h.oblFx = null; effects.play('wumo_ondis', anchorOf(h)); }
+        h.oblKo = 0;
+      }
+      return;
+    }
+    if (h) {
+      h.oblivion = true;
+      // Début : apparition (wumo_onap) puis aura en boucle (wumo_oncyc) tant qu'Oblivion dure (client récent).
+      if (!h.oblFx) {
+        effects.play('wumo_onap', anchorOf(h));
+        sound.play('sound/wuseng-xp.wav', 0.5);
+        h.oblFx = effects.play('wumo_oncyc', anchorOf(h), { forever: true });
+      }
+      if (ko > (h.oblKo ?? 0)) effects.play('wumo_jw', anchorOf(h), { scale: 0.6 });   // perle gagnée
+      h.oblKo = ko;
+    }
     xpbar().clear('ready');
     xpbar().set('oblivion', `Oblivion · ${ko} KO`, secs, 30, { orbs: ko, max: 30 });
   } else if (code === 2) {   // aura du Moine : type du sort (0 = éteinte)
     state.hero?.setAura(data);
+  } else if (code === 4) {   // Black Spot sur soi
+    blackSpot(state.hero, data);
+  } else if (code === 5) {   // Adrenaline Rush déclenché
+    sound.play('sound/SpeedRldin.wav', 0.5);
+    chat('Adrenaline Rush : Eagle Eye est rechargé !', 'sys');
   } else if (code === 3) {   // Cannon Barrage / Blackbeard's Rage : relançables librement
     const type = data >>> 16, secs = data & 0xffff;
     xpbar().clear('ready');
@@ -743,10 +785,22 @@ function onClassInfo(code, data) {
   }
 }
 
+/** Black Spot (Pirate) : marque « die_paa_ass » au-dessus de la cible pendant la durée donnée par le serveur. */
+function blackSpot(a, secs) {
+  if (!a) return;
+  if (a.spotFx) a.spotFx.loops = 0;
+  effects.play('die_paa_acc', anchorOf(a));
+  const fx = a.spotFx = effects.play('die_paa_ass', anchorOf(a), { forever: true });
+  sound.play('sound/StrongDetectionCommand.wav', 0.4);
+  clearTimeout(a.spotTimer);
+  a.spotTimer = setTimeout(() => { if (fx) fx.loops = 0; if (a.spotFx === fx) a.spotFx = null; }, secs * 1000);
+}
+
 function onAttributes(p) {
   if (p.id !== state.user?.id) {
     const a = state.entities.get(p.id);
     for (const [type, v] of p.attrs) {
+      if (type === 241 && Math.floor(v / 2 ** 32) === 4) blackSpot(a, v % 2 ** 32);
       if (type === Attr.Hp && a) a.setHp(v);
       else if (type === Attr.Mesh && a && a.kind === 'player') a.setTransform(Math.floor(v / 1e7));
       else if (type === Attr.StatusFlag && a) a.setStatus(v);
@@ -795,7 +849,7 @@ function onAttributes(p) {
       const before = state.hero ? [state.hero.flying, state.hero.intensified] : [false, false];
       u.xpFull = (v & 16) !== 0; u.statusFlag = v; state.hero?.setStatus(v);
       if (!u.xpFull) xpbar().clear('ready');
-      if (state.hero && !state.hero.flying) xpbar().clear('fly');
+      if (state.hero && !state.hero.flying) xpbar().endFly();
       if (state.hero) {
         if (state.hero.flying !== before[0]) chat(state.hero.flying ? 'Fly : tu t\'élèves dans les airs, hors de portée des attaques au corps à corps.' : 'Fly terminé.', 'sys');
         if (state.hero.intensified && !before[1]) chat('Intensify actif : ton prochain coup sera renforcé (bouger ou attaquer le consomme).', 'sys');
@@ -882,7 +936,13 @@ function castSkill(type, target, cell) {
   // Refus que le serveur ferait sans rien dire : on l'explique.
   const lvc = state.ui.skills.get(type)?.level ?? 0, cost = m?.mp?.[Math.min(lvc, (m.mp.length || 1) - 1)] ?? 0;
   if (cost > (state.user?.mp ?? 0) && !m?.xp) { chat(`${m?.n ?? 'Sort'} : pas assez de mana (${cost} PM).`, 'err'); return; }
-  if (m?.sort === 2 && target && target.kind === 'monster') { chat(`${m.n} ne soigne que toi ou les autres joueurs.`, 'err'); return; }
+  const epc = m?.ep?.[Math.min(lvc, m.ep.length - 1)] ?? 0;
+  if (epc > (state.user?.stamina ?? 0)) { chat(`${m.n} : pas assez d'endurance (${epc} requis, ${state.user?.stamina ?? 0} actuellement).`, 'err'); return; }
+  // Soins et Meditation : clic droit dans le vide, sur soi ou sur un monstre → le sort part sur soi (le serveur
+  // ignorait un soin sans cible).
+  if ([2, 20].includes(m?.sort) && (!target || target.kind === 'monster' || target.kind === 'npc')) target = state.hero;
+  // Sorts sur soi (SummonGuard, Meditation…) : un clic droit n'importe où les lance.
+  if (m?.target === 2 && m.xp !== 1) target = state.hero;
   if (target && target !== state.hero) state.bossbar?.focus(target);
   const range = Math.max(1, m?.range ?? 8);
   const go = () => {
@@ -1084,6 +1144,7 @@ async function enterWorld(mapId, x, y, direction) {
     state.catalogs ??= await fetch('/c3/catalogs.json').then((r) => r.json());
     await effects.loading;
     state.catalogs.fx = effects.cat;
+    globalThis.__magicDesc = state.catalogs.magicdesc;   // descriptions des compétences (bulles, passifs)
     state.data ??= await fetch('/data/game.json').then((r) => r.json());
     state.ui ??= new UI({
       data: state.data,

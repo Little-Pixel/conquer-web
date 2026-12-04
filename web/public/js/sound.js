@@ -32,7 +32,8 @@ export class Sound {
 
   play(file, volume = 0.6) {
     if (!this.enabled || !file) return;
-    const a = new Audio(file.startsWith('/') ? file : `/${file}`);
+    // Les sons exportés sont en minuscules (MagicType.dat écrit « sound/Health.wav ») : le serveur web est sensible à la casse.
+    const a = new Audio((file.startsWith('/') ? file : `/${file}`).toLowerCase());
     a.volume = Math.max(0, Math.min(1, volume * this.sfx));
     a.play().catch(() => {});
   }
