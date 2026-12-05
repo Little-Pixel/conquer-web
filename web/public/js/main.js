@@ -745,6 +745,8 @@ function onInteract(p) {
     const t = actorById(p.target);
     if (p.sender === state.user?.id && t?.kind === 'monster') killOrb(t);
     if (t) t.die();
+    // Corps des monstres retirés au bout de 3 s même si le serveur tarde : ils s'empilaient et cachaient le butin.
+    if (t?.kind === 'monster') { const id = t.id; setTimeout(() => { if (actorById(id)?.dead) removeEntity(id, true); }, 3000); }
     if (p.target === state.user?.id) { state.ui?.setDead(true, isBlessed()); chat('Vous avez été vaincu.', 'sys'); }
     if (state.attackTarget === p.target) state.attackTarget = 0;
   }
@@ -822,6 +824,8 @@ function onAttributes(p) {
     const a = state.entities.get(p.id);
     for (const [type, v] of p.attrs) {
       if (type === 241 && Math.floor(v / 2 ** 32) === 4) blackSpot(a, v % 2 ** 32);
+      if (type === Attr.Level && a && a.kind === 'player' && a.level && v > a.level) effects.play('levelup', anchorOf(a));
+      if (type === Attr.Level && a) a.level = v;
       if (type === Attr.Hp && a) a.setHp(v);
       else if (type === Attr.Mesh && a && a.kind === 'player') a.setTransform(Math.floor(v / 1e7));
       else if (type === Attr.StatusFlag && a) a.setStatus(v);
@@ -856,7 +860,11 @@ function onAttributes(p) {
     else if (type === Attr.Exp) u.exp = v;
     else if (type === 7) { u.profession = v; u.className = professionName(v); }   // promotion
     else if (type === 22) u.reborn = v;
-    else if (type === Attr.Level) { if (v > u.level) { chat(`Niveau ${v} atteint !`, 'sys'); sound.play('sound/levelup.wav'); } u.level = v; }
+    else if (type === Attr.Level) {
+      // Montée de niveau : cône de lumière d'origine (« levelup ») autour du héros + son.
+      if (v > u.level && u.level) { chat(`Niveau ${v} atteint !`, 'sys'); sound.play('sound/levelup.wav'); if (state.hero) effects.play('levelup', anchorOf(state.hero)); }
+      u.level = v;
+    }
     else if (type === Attr.Strength) u.str = v;
     else if (type === Attr.Agility) u.agi = v;
     else if (type === Attr.Vitality) u.vit = v;

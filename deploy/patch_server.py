@@ -1081,3 +1081,41 @@ patch("States/Character.cs", [
      "        public async Task OnDisconnectAsync()\n        {\n            await Comet.Game.States.Magics.MagicData.DismissPetAsync(Identity);\n\n",
      "        public async Task OnDisconnectAsync()\n        {\n            await Comet.Game.States.Magics.MagicData.DismissPetAsync(Identity);\n"),
 ])
+
+# --- Lot K (05/12) ---
+# Plus d'usure : l'équipement ne perd plus de durabilité (combat, sorts) ; les objets tombés au sol sont neufs.
+patch("States/Character.cs", [
+    ("            if (!await Kernel.ChanceCalcAsync(Math.Clamp(15d * Rates.Get(\"USURE\"), 0d, 100d)))\n                return true;\n",
+     "            // Usure désactivée (05/12) : l'équipement garde toute sa durabilité.\n            if (true)\n                return true;\n"),
+])
+patch("States/Items/MapItem.cs", [
+    ("                if (m_itemtype?.AmountLimit > 100)\n                    m_itemInfo.Durability = (ushort) await Kernel.NextAsync(10, m_itemtype.AmountLimit/4);\n                else if (m_itemtype != null)\n",
+     "                if (m_itemtype != null)\n"),
+])
+# Cartes VIP : tombent très rarement de n'importe quel monstre, la carte 4 est la plus rare. Taux réglable (CARTES_VIP).
+patch("States/Monster.cs", [
+    ("            if (await Kernel.ChanceCalcAsync(Rates.Scale(50, \"SACS_CPS\"), 16500))\n",
+     "            int[] vipCardRange = { 0, 40_000, 120_000, 400_000, 1_200_000 };   // par monstre tué : 1/40 000 … 1/1 200 000\n"
+     "            for (int vipCard = 4; vipCard >= 1; vipCard--)\n            {\n"
+     "                if (!await Kernel.ChanceCalcAsync(Rates.Scale(1, \"CARTES_VIP\"), vipCardRange[vipCard]))\n                    continue;\n"
+     "                await DropItemAsync((uint) (723744 + vipCard), user);\n"
+     "                await Kernel.RoleManager.BroadcastMsgAsync($\"{attacker?.Name ?? Language.StrNone} a trouvé une Carte VIP {vipCard} ({attacker?.Map.Name ?? Language.StrNone}) !\", MsgTalk.TalkChannel.TopLeft);\n"
+     "                break;\n            }\n\n"
+     "            if (await Kernel.ChanceCalcAsync(Rates.Scale(50, \"SACS_CPS\"), 16500))\n",
+     "vipCardRange"),
+])
+# Action « svip = <niveau> <minutes> » : la durée donnée était toujours remplacée par 24 h.
+patch("States/GameAction.cs", [
+    ("                            if (string.IsNullOrEmpty(last) || int.TryParse(last, out var minutes))\n                                minutes = 1440; // 24 hours\n",
+     "                            if (string.IsNullOrEmpty(last) || !int.TryParse(last, out var minutes))\n                                minutes = 1440; // 24 hours\n"),
+])
+# Consommables empilés (potions, parchemins…) : en utiliser un retire une unité de la pile, pas la pile entière.
+patch("States/Items/UserPackage.cs", [
+    ("            if (item == null)\n                return false;\n\n            return item.Position == Item.ItemPosition.Inventory &&\n                   await RemoveFromInventoryAsync(item.Identity, RemovalType.Delete);\n",
+     "            if (item == null)\n                return false;\n\n"
+     "            if (item.Position == Item.ItemPosition.Inventory && item.IsCountable() && item.AccumulateNum > nNum)\n            {\n"
+     "                item.AccumulateNum -= (uint) Math.Max(1, nNum);\n                await item.SaveAsync();\n"
+     "                if (bSynchro)\n                    await m_user.SendAsync(new MsgItemInfo(item, MsgItemInfo.ItemMode.Update));\n"
+     "                return true;\n            }\n\n"
+     "            return item.Position == Item.ItemPosition.Inventory &&\n                   await RemoveFromInventoryAsync(item.Identity, RemovalType.Delete);\n"),
+])

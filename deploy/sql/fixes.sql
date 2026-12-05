@@ -383,3 +383,30 @@ UPDATE cq_monstertype SET view_range = 10 WHERE id BETWEEN 9000 AND 9003 AND vie
 -- Cannon Barrage : centré sur le point visé (ground 2 : ni « autour du lanceur » (1), ni « cible obligatoire » (0)),
 -- rayon de 5 pas comme le client récent, portée de lancer 10 pas.
 UPDATE cq_magictype SET ground = 2, `range` = 5, distance = 10 WHERE type = 11050;
+
+-- --- Lot K (05/12) ---
+-- Usure supprimée : l'équipement abîmé retrouve sa durabilité maximale (les nouveaux objets restent neufs).
+UPDATE cq_item SET amount = amount_limit WHERE type < 1000000 AND amount_limit > 0 AND amount < amount_limit;
+-- Consommables empilables par 50 : potions de vie / mana et parchemins de téléportation.
+UPDATE cq_itemtype SET accumulate_limit = 50
+  WHERE ((id BETWEEN 1000000 AND 1002059) OR id IN (1060020, 1060021, 1060022, 1060023, 1060024, 1060102))
+    AND accumulate_limit < 2;
+UPDATE cq_item i JOIN cq_itemtype t ON t.id = i.type SET i.accumulate_num = 1 WHERE i.accumulate_num = 0 AND t.accumulate_limit > 1;
+-- Cartes VIP 1 à 4 (anciens « n-Star VIP Pack », mêmes icônes) : drop ultra rare ; l'utiliser donne ce niveau VIP pour
+-- 30 jours (prolongé si on a déjà ce niveau). Refusée si le VIP actuel est plus élevé. Échangeables.
+UPDATE cq_itemtype SET name = CONCAT('VIPCard', id - 723744), id_action = 9902000 + (id - 723744) * 10, monopoly = 0,
+  price = 0, emoney_price = 0 WHERE id BETWEEN 723745 AND 723748;
+DELETE FROM cq_action WHERE id BETWEEN 9902010 AND 9902049;
+INSERT INTO cq_action (id, id_next, id_nextfail, type, data, param) VALUES
+  (9902010, 9902011, 9902015, 1001, 0, 'vip <= 1'), (9902011, 9902012, 0, 502, 723745, ''),
+  (9902012, 9902013, 0, 1001, 0, 'svip = 1 43200'), (9902013, 0, 0, 1010, 2005, 'Carte VIP 1 utilisee : VIP 1 pendant 30 jours.'),
+  (9902015, 0, 0, 1010, 2005, 'Ton VIP actuel est deja plus eleve que cette carte.'),
+  (9902020, 9902021, 9902025, 1001, 0, 'vip <= 2'), (9902021, 9902022, 0, 502, 723746, ''),
+  (9902022, 9902023, 0, 1001, 0, 'svip = 2 43200'), (9902023, 0, 0, 1010, 2005, 'Carte VIP 2 utilisee : VIP 2 pendant 30 jours.'),
+  (9902025, 0, 0, 1010, 2005, 'Ton VIP actuel est deja plus eleve que cette carte.'),
+  (9902030, 9902031, 9902035, 1001, 0, 'vip <= 3'), (9902031, 9902032, 0, 502, 723747, ''),
+  (9902032, 9902033, 0, 1001, 0, 'svip = 3 43200'), (9902033, 0, 0, 1010, 2005, 'Carte VIP 3 utilisee : VIP 3 pendant 30 jours.'),
+  (9902035, 0, 0, 1010, 2005, 'Ton VIP actuel est deja plus eleve que cette carte.'),
+  (9902040, 9902041, 9902045, 1001, 0, 'vip <= 4'), (9902041, 9902042, 0, 502, 723748, ''),
+  (9902042, 9902043, 0, 1001, 0, 'svip = 4 43200'), (9902043, 0, 0, 1010, 2005, 'Carte VIP 4 utilisee : VIP 4 pendant 30 jours.'),
+  (9902045, 0, 0, 1010, 2005, 'Ton VIP actuel est deja plus eleve que cette carte.');

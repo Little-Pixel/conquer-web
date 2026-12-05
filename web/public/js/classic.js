@@ -143,13 +143,14 @@ export class ClassicBar {
     this.popEl.addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('mousedown', (e) => { if (this.popEl.style.display === 'flex' && !e.target.closest('#cskpop, #cmagic')) this.toggleSkillPop(false); });
     // Barre F1–F10 configurable : glisser une compétence (fenêtre K) ou un objet (inventaire) sur une case,
-    // glisser une case vers une autre pour les échanger, hors de la barre ou clic droit pour la vider.
+    // glisser une case vers une autre pour les échanger, hors de la barre pour la vider.
     this.ui.onHotkey = (i) => this.activate(i);
     this.ui.onHotDrop = (i, it) => this.setHot(i, { k: 'i', t: it.itemtype });
     this.ui.hotDrag = (e, entry) => this.startHotDrag(e, entry);
+    // Clic droit = clic gauche (sélectionne / utilise) ; pour vider une case, la glisser hors de la barre.
     bar.addEventListener('contextmenu', (e) => {
       const s = e.target.closest('.cslot'); if (!s) return;
-      e.preventDefault(); this.setHot(Number(s.dataset.i), null);
+      e.preventDefault(); this.activate(Number(s.dataset.i));
     });
     bar.addEventListener('mousedown', (e) => {
       const s = e.target.closest('.cslot'); if (!s || e.button !== 0) return;
