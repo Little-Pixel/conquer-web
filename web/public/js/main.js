@@ -1,6 +1,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { Connection, signup } from './net.js';
 import { XpBar } from './xpbar.js';
+import { CreateScreen } from './create.js';
 import { T, Action, Interact, ItemAction, Attr, msgAction, msgRegister, msgTalk, msgWalk, msgInteract, msgNpc, msgDialogAnswer, msgTaskDialog, msgItem, msgItemEx, msgMapItem, professionName } from './packets.js';
 import { prefs } from './prefs.js';
 import { UI } from './ui.js';
@@ -310,9 +311,12 @@ async function onPacket(p) {
     case T.MsgTalk:
       state.npcWait = null;
       if (p.channel === 2100 || p.channel === 2101) {
-        if (p.message === 'NEW_ROLE') { show('create'); $('cname').focus(); }
+        if (p.message === 'NEW_ROLE') await openCreate();
         else if (p.message === 'ANSWER_OK' && p.channel === 2100) await connect(state.account, state.password);
-        else if (p.message !== 'ANSWER_OK') { $('create-error').textContent = p.message; $('create-btn').disabled = false; }
+        else if (p.message !== 'ANSWER_OK') {
+          if (state.createScreen?.el?.isConnected) state.createScreen.error(p.message);
+          else { $('create-error').textContent = p.message; $('create-btn').disabled = false; }
+        }
       } else if (/^Unhandled NPC\[/.test(p.message ?? '')) {
         // Aucun script ne correspond : ces PNJ de quête attendent en général un objet précis dans l'inventaire.
         chat('Ce personnage n\'a rien à te dire pour l\'instant (il attend peut-être un objet de quête).', 'sys');
@@ -1579,6 +1583,21 @@ for (const group of ['bodies', 'classes']) {
     const c = e.target.closest('.choice'); if (!c) return;
     for (const x of $(group).children) x.classList.toggle('on', x === c);
   });
+}
+
+/** Création de personnage : écran d'origine (parchemin, héros en défilement) si ses images ont été exportées,
+ *  sinon le formulaire simple. */
+async function openCreate() {
+  show('create');
+  if (!state.createScreen) {
+    const cs = new CreateScreen({
+      onCreate: (name, body, profession) => state.conn.send(msgRegister({ account: state.account, name, body, profession })),
+      onBack: () => location.reload(),
+    });
+    state.createScreen = (await cs.load()) ? cs : false;
+  }
+  if (state.createScreen) state.createScreen.mount($('create'));
+  else $('cname').focus();
 }
 
 $('create-form').addEventListener('submit', (e) => {

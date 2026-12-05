@@ -100,6 +100,7 @@ python3 "$APP/tools/export_c3.py" "$CLIENT" "$PUB" effects
 python3 "$APP/tools/export_db.py" "$PUB" -uroot
 python3 "$APP/tools/export_sound.py" "$CLIENT" "$PUB"
 python3 "$APP/tools/export_ui.py" "$CLIENT" "$PUB"
+python3 "$APP/tools/export_create.py" "$CLIENT" "$PUB" || true
 MAPS=$(python3 -c "import sys; sys.path.insert(0,'$APP/tools'); from coassets import Client, game_map_catalog; print(' '.join(str(k) for k in sorted(game_map_catalog(Client('$CLIENT')))))")
 for m in $MAPS; do python3 "$APP/tools/export_map.py" "$CLIENT" "$PUB" "$m" || echo "  carte $m ignorée"; done
 echo 4 > "$PUB/maps/.version"

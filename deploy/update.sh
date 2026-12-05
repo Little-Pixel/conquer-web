@@ -95,6 +95,8 @@ else
   [ "$rc" = 2 ] || { rm -rf "$OVER"; touch "$OVER.failed"; }
 fi
 python3 "$APP/tools/export_ui.py" "$APP/build/client/App_Executables" "$APP/web/public" || warn "export_ui a échoué (voir /var/log/conquer-update.log)"
+# Écran de création de personnage d'origine (images du Flash characterInAndOut.swf du client récent).
+[ -f "$APP/web/public/ui/create/create.json" ] || python3 "$APP/tools/export_create.py" "$APP/build/client/App_Executables" "$APP/web/public" || warn "export_create a échoué"
 python3 "$APP/tools/export_db.py" "$APP/web/public" -uroot || warn "export_db a échoué (voir /var/log/conquer-update.log)"
 python3 "$APP/tools/export_c3.py" "$APP/build/client/App_Executables" "$APP/web/public" effects || warn "effets a échoué (voir /var/log/conquer-update.log)"
 python3 "$APP/tools/export_c3.py" "$APP/build/client/App_Executables" "$APP/web/public" catalogs || warn "catalogues a échoué (voir /var/log/conquer-update.log)"
