@@ -1012,3 +1012,59 @@ patch("States/BattleSystem.cs", [
      "                await master.AwardBattleExpAsync(petExp, true);\n            }\n\n"
      "            if (!target.IsAlive)\n            {", "pet.PetOwner is Character master && master.IsAlive"),
 ])
+# Garde invoqué qui suit vraiment son maître : il court dès 3 pas, saute à côté de lui au-delà de 6 pas (et lâche sa
+# cible si le maître s'éloigne de plus de 8 pas). L'ancien saut (JumpBlockAsync) visait sa propre case : il ne
+# bougeait pas. Il disparaît si le maître change de carte, meurt ou se déconnecte.
+patch("States/Monster.cs", [
+    ("            int dist = GetDistance(owner.MapX, owner.MapY);\n            if (dist > 14)\n            {\n"
+     "                m_actTarget = m_moveTarget = null;\n                m_stage = AiStage.Idle;\n"
+     "                await JumpBlockAsync(owner.MapX, owner.MapY, Direction);\n                return false;\n            }\n\n"
+     "            if (m_stage == AiStage.Idle && (m_actTarget == null || !m_actTarget.IsAlive))\n            {\n"
+     "                if (await FindNewTargetAsync() && m_actTarget != null)\n                    return true;\n"
+     "                if (dist > 2 && FindPath(owner.MapX, owner.MapY))\n                    await PathMoveAsync(RoleMoveMode.Walk);\n"
+     "                return false;\n            }\n",
+     "            int dist = GetDistance(owner.MapX, owner.MapY);\n"
+     "            if (dist > 8 || (dist > 6 && (m_actTarget == null || !m_actTarget.IsAlive)))\n            {\n"
+     "                m_actTarget = m_moveTarget = null;\n                m_stage = AiStage.Idle;\n"
+     "                if (m_tPetJump.ToNextTime(600))\n                {\n"
+     "                    var (jx, jy) = PetCellNear(owner);\n"
+     "                    QueueAction(async () => await JumpPosAsync(jx, jy, true));\n                }\n"
+     "                return false;\n            }\n\n"
+     "            if (m_stage == AiStage.Idle && (m_actTarget == null || !m_actTarget.IsAlive))\n            {\n"
+     "                if (await FindNewTargetAsync() && m_actTarget != null)\n                    return true;\n"
+     "                if (dist > 2 && FindPath(owner.MapX, owner.MapY))\n                    await PathMoveAsync(dist > 3 ? RoleMoveMode.Run : RoleMoveMode.Walk);\n"
+     "                return false;\n            }\n",
+     "PetCellNear(owner)"),
+    ("        private async Task<bool> PetTickAsync()\n",
+     "        private readonly TimeOutMS m_tPetJump = new TimeOutMS();\n\n"
+     "        /// <summary>Case libre juste derrière le maître (sinon la plus proche autour de lui).</summary>\n"
+     "        private (int X, int Y) PetCellNear(Character owner)\n        {\n"
+     "            for (int r = 1; r <= 3; r++)\n                for (int i = 0; i < 8; i++)\n                {\n"
+     "                    int x = owner.MapX + GameMap.WalkXCoords[i] * r, y = owner.MapY + GameMap.WalkYCoords[i] * r;\n"
+     "                    if (Map.IsStandEnable(x, y) && !Map.IsSuperPosition(x, y))\n                        return (x, y);\n                }\n"
+     "            return (owner.MapX, owner.MapY);\n        }\n\n"
+     "        private async Task<bool> PetTickAsync()\n",
+     "private readonly TimeOutMS m_tPetJump"),
+])
+patch("States/Magics/MagicProcessing.cs", [
+    ("        private static readonly System.Collections.Concurrent.ConcurrentDictionary<uint, Monster> s_pets = new System.Collections.Concurrent.ConcurrentDictionary<uint, Monster>();\n",
+     "        private static readonly System.Collections.Concurrent.ConcurrentDictionary<uint, Monster> s_pets = new System.Collections.Concurrent.ConcurrentDictionary<uint, Monster>();\n\n"
+     "        /// <summary>Renvoie le garde invoqué du joueur (changement de carte, mort, déconnexion).</summary>\n"
+     "        public static async Task DismissPetAsync(uint ownerId)\n        {\n"
+     "            if (s_pets.TryRemove(ownerId, out var pet) && pet.Map != null)\n            {\n"
+     "                pet.PetOwner = null;\n                pet.QueueAction(pet.LeaveMapAsync);\n            }\n        }\n",
+     "public static async Task DismissPetAsync"),
+])
+patch("States/Character.cs", [
+    ("            if (idMap == 0)\n                idMap = MapIdentity;\n",
+     "            if (idMap == 0)\n                idMap = MapIdentity;\n\n"
+     "            if (idMap != MapIdentity)\n                await Comet.Game.States.Magics.MagicData.DismissPetAsync(Identity);\n",
+     "await Comet.Game.States.Magics.MagicData.DismissPetAsync(Identity);\n"),
+    ("        public override async Task BeKillAsync(Role attacker)\n        {\n            if (QueryStatus(StatusSet.GHOST) != null)\n                return;\n",
+     "        public override async Task BeKillAsync(Role attacker)\n        {\n            if (QueryStatus(StatusSet.GHOST) != null)\n                return;\n\n"
+     "            await Comet.Game.States.Magics.MagicData.DismissPetAsync(Identity);\n",
+     "                return;\n\n            await Comet.Game.States.Magics.MagicData.DismissPetAsync(Identity);\n"),
+    ("        public async Task OnDisconnectAsync()\n        {\n",
+     "        public async Task OnDisconnectAsync()\n        {\n            await Comet.Game.States.Magics.MagicData.DismissPetAsync(Identity);\n\n",
+     "        public async Task OnDisconnectAsync()\n        {\n            await Comet.Game.States.Magics.MagicData.DismissPetAsync(Identity);\n"),
+])
