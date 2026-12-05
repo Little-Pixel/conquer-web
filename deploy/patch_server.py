@@ -214,7 +214,7 @@ patch("States/Magics/MagicProcessing.cs", [
         }
 
         private async Task<bool> ProcessAttackAsync(Magic magic)
-"""),
+""", "private async Task<bool> ProcessCallPetAsync(Magic magic)"),
 ])
 
 patch("States/Monster.cs", [
@@ -279,7 +279,7 @@ patch("States/Monster.cs", [
 
         #region Socket
 
-        public override async Task BroadcastRoomMsgAsync"""),
+        public override async Task BroadcastRoomMsgAsync""", "private async Task<bool> PetTickAsync()"),
     # Butin d'un monstre tué par un familier : réservé à son maître.
     ("            Character user = attacker as Character;\n            int dieType",
      "            Character user = attacker as Character ?? (attacker as Monster)?.PetOwner;\n            int dieType"),

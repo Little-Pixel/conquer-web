@@ -116,6 +116,12 @@ if [ "$(cat "$APP/web/public/c3/eff/.version" 2>/dev/null)" != "$EFF_V" ]; then
   rm -rf "$APP/web/public/c3/eff"; mkdir -p "$APP/web/public/c3/eff"; echo "$EFF_V" > "$APP/web/public/c3/eff/.version"
 fi
 say "Recompilation du serveur de jeu (2-3 minutes)"
+# Sources Comet remises à neuf avant chaque application des correctifs : patch_server part toujours de l'original
+# (un correctif modifié après coup s'était réappliqué sur la copie déjà corrigée → définitions en double, échec).
+if [ -d "$APP/server-src/.git" ]; then
+  git -C "$APP/server-src" checkout -q -- . && git -C "$APP/server-src" clean -fdq -e bin -e obj \
+    || warn "remise à neuf des sources Comet impossible"
+fi
 python3 "$APP/deploy/patch_server.py" "$APP/server-src"
 KEEP="$(mktemp -d)"; cp "$APP"/server/*.config "$KEEP/"
 STAGE="$(mktemp -d)"
