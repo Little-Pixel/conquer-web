@@ -3,7 +3,20 @@
 Usage : patch_server.py <dossier server-src>"""
 import pathlib, shutil, sys
 
-src = pathlib.Path(sys.argv[1]) / "src" / "Comet.Game"
+root = pathlib.Path(sys.argv[1])
+# Préparation faite autrefois par install.sh (refaite ici : les sources sont remises à neuf à chaque mise à jour) :
+# cible .NET 8 (seul runtime installé sur le VPS) et compteurs de temps 64 bits.
+import re as _re
+for _f in root.glob("src/**/*.csproj"):
+    _t = _f.read_text(encoding="utf-8-sig")
+    if "net5.0" in _t:
+        _f.write_text(_t.replace("net5.0", "net8.0"), encoding="utf-8")
+for _f in root.glob("src/Comet.Core/TimeOut*.cs"):
+    _t = _f.read_text(encoding="utf-8-sig")
+    _n = _re.sub(r"Environment\.TickCount\b", "Environment.TickCount64", _t)
+    if _n != _t:
+        _f.write_text(_n, encoding="utf-8")
+src = root / "src" / "Comet.Game"
 here = pathlib.Path(__file__).resolve().parent
 shutil.copy(here / "server" / "Rates.cs", src / "Rates.cs")
 shutil.copy(here / "server" / "WeeklyPk.cs", src / "States" / "Events" / "WeeklyPk.cs")
