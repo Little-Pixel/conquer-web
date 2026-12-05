@@ -118,9 +118,12 @@ fi
 say "Recompilation du serveur de jeu (2-3 minutes)"
 # Sources Comet remises à neuf avant chaque application des correctifs : patch_server part toujours de l'original
 # (un correctif modifié après coup s'était réappliqué sur la copie déjà corrigée → définitions en double, échec).
-if [ -d "$APP/server-src/.git" ]; then
-  git -C "$APP/server-src" checkout -q -- . && git -C "$APP/server-src" clean -fdq -e bin -e obj \
-    || warn "remise à neuf des sources Comet impossible"
+# (safe.directory : le dossier appartient à l'utilisateur conquer, git refusait d'y travailler en root.)
+CGIT=(git -c safe.directory='*' -C "$APP/server-src")
+if ! { [ -d "$APP/server-src/.git" ] && "${CGIT[@]}" checkout -q -- . && "${CGIT[@]}" clean -fdq -e bin -e obj; }; then
+  warn "sources Comet re-téléchargées"
+  rm -rf "$APP/server-src"
+  git clone -q --depth 1 https://gitlab.com/felipevendramini/comet.git "$APP/server-src"
 fi
 python3 "$APP/deploy/patch_server.py" "$APP/server-src"
 KEEP="$(mktemp -d)"; cp "$APP"/server/*.config "$KEEP/"
