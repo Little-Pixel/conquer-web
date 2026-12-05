@@ -380,3 +380,6 @@ UPDATE cq_lottery l JOIN (
 SET l.prize_item = m.i, l.prize_name = m.n;
 -- Gardes invoqués (SummonGuard) : vue de 4 pas seulement, ils restaient plantés à côté des monstres ; 10 pas.
 UPDATE cq_monstertype SET view_range = 10 WHERE id BETWEEN 9000 AND 9003 AND view_range < 10;
+-- Cannon Barrage : centré sur le point visé (ground 2 : ni « autour du lanceur » (1), ni « cible obligatoire » (0)),
+-- rayon de 5 pas comme le client récent, portée de lancer 10 pas.
+UPDATE cq_magictype SET ground = 2, `range` = 5, distance = 10 WHERE type = 11050;

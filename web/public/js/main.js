@@ -416,6 +416,23 @@ async function onPacket(p) {
         if (!shown && tfx && (p.x || p.y) && ![4, 14, 16, 61].includes(state.data.magic[p.magic]?.sort)) effects.play(tfx, anchorAt(p.x, p.y), topt);
         if (fx[5] && (att === state.hero || p.targets.some((t) => t.id === state.user?.id))) sound.play(fx[5], 0.5);
       }
+      // Cannon Barrage : pluie de boulets sur la zone visée (rayon 5) — tapis d'impacts « nag_bom_ass » au centre et
+      // explosions « nag_bom_acc » qui tombent un peu partout pendant ~1,5 s.
+      if (p.magic === 11050) {
+        const t0 = actorById(p.targets[0]?.id);
+        const cx = p.x || t0?.cell[0] || att?.cell[0], cy = p.y || t0?.cell[1] || att?.cell[1];
+        if (cx != null) {
+          effects.play('nag_bom_ass', anchorAt(cx, cy), { scale: 1.6 });
+          for (let i = 0; i < 24; i++) {
+            const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * 5;
+            const x = Math.round(cx + Math.cos(a) * r), y = Math.round(cy + Math.sin(a) * r);
+            setTimeout(() => {
+              effects.play('nag_bom_acc', anchorAt(x, y));
+              if (i % 3 === 0) sound.play('sound/gunfirebombardmenthit.wav', 0.25);
+            }, 60 + i * 80 + Math.random() * 120);
+          }
+        }
+      }
       // Soins (Cure, SpiritHealing…) et Meditation : chiffre « soigné » dans la couleur du sort, pas de recul.
       const healSort = state.data.magic[p.magic]?.sort;
       if (healSort === 2 || healSort === 20) {
