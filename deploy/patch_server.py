@@ -1119,3 +1119,9 @@ patch("States/Items/UserPackage.cs", [
      "                return true;\n            }\n\n"
      "            return item.Position == Item.ItemPosition.Inventory &&\n                   await RemoveFromInventoryAsync(item.Identity, RemovalType.Delete);\n"),
 ])
+# Objet ajouté entièrement fusionné dans une pile existante : c'est un succès (renvoyer false coupait les scripts —
+# le sac débutant était consommé sans rien donner dès que les potions s'empilaient).
+patch("States/Items/UserPackage.cs", [
+    ("                    if (item.AccumulateNum == 0)\n                    {\n                        await RemoveFromInventoryAsync(item, RemovalType.Delete);\n                        return false;\n                    }\n",
+     "                    if (item.AccumulateNum == 0)\n                    {\n                        await RemoveFromInventoryAsync(item, RemovalType.Delete);\n                        return true;\n                    }\n"),
+])

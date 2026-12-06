@@ -330,7 +330,8 @@ export class ClassicBar {
     this.skills();
   }
 
-  bagCount(type) { let n = 0; for (const it of this.ui.items.values()) if (it.position === 0 && it.itemtype === type) n++; return n; }
+  /** Nombre d'unités dans l'inventaire (une pile de 30 potions compte pour 30). */
+  bagCount(type) { let n = 0; for (const it of this.ui.items.values()) if (it.position === 0 && it.itemtype === type) n += Math.max(1, it.stack || 1); return n; }
 
   activate(i) {
     const e = this.hotList()[i];
@@ -392,12 +393,12 @@ export class ClassicBar {
       }
       if (e.k === 's') {
         const name = this.data.magic[e.t]?.n ?? `Compétence ${e.t}`;
-        s.title = `F${i + 1} · ${this.ui.skillInfo(e.t).text}\nClic : sélectionner · clic droit sur la case : vider`;
+        s.title = `F${i + 1} · ${this.ui.skillInfo(e.t).text}\nClic ou clic droit : sélectionner · glisser hors de la barre : vider`;
         s.innerHTML = `<img src="${U('skill/' + e.t)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{textContent:${JSON.stringify(name.slice(0, 10)).replace(/&/g, '&amp;').replace(/"/g, '&quot;')}}))">`;
       } else {
         const n = this.bagCount(e.t);
         s.classList.toggle('empty', !n);
-        s.title = `F${i + 1} : ${this.ui.itemName(e.t)} (${n} dans l'inventaire)\nClic : utiliser · clic droit sur la case : vider`;
+        s.title = `F${i + 1} : ${this.ui.itemName(e.t)} (${n} dans l'inventaire)\nClic ou clic droit : utiliser · glisser hors de la barre : vider`;
         s.innerHTML = `<img src="/icon/${e.t}.webp" alt=""><b>${n}</b>`;
       }
     });

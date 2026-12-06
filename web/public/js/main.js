@@ -959,6 +959,22 @@ function attack(target) {
   });
 }
 
+/** Coût de la compétence au niveau appris : { mp, ep } (mana, endurance). */
+function skillCost(type) {
+  const m = state.data.magic[type], lv = state.ui.skills.get(type)?.level ?? 0;
+  const at = (a) => a?.[Math.min(lv, a.length - 1)] ?? 0;
+  return { mp: m?.xp ? 0 : at(m?.mp), ep: at(m?.ep), xp: m?.xp === 1 };
+}
+
+/** La compétence peut-elle partir maintenant (mana, endurance) ? `margin` : multiplie les coûts (reprise après pause). */
+function skillReady(type, margin = 1) {
+  const c = skillCost(type), u = state.user ?? {};
+  if (c.xp) return false;
+  const needMp = Math.max(c.mp, Math.min(c.mp * margin, u.maxMp || Infinity));
+  const needEp = Math.max(c.ep, Math.min(c.ep * margin, 100));
+  return (u.mp ?? 0) >= needMp && (u.stamina ?? 0) >= needEp;
+}
+
 function castSkill(type, target, cell) {
   if (state.hero?.ghost) return;
   const m = state.data.magic[type];
@@ -1243,7 +1259,7 @@ async function enterWorld(mapId, x, y, direction) {
       });
       // Chasse automatique : panneau dans les fenêtres classiques, bouton latéral et touche H.
       state.hunt = new AutoHunt({
-        state, chat, attack, castSkill, pickUp, walkTo, stopBattle,
+        state, chat, attack, castSkill, skillReady, pickUp, walkTo, stopBattle,
         useItem: (it) => state.ui.onUse(it, 0),
       });
       state.windows.addHunt(state.hunt);

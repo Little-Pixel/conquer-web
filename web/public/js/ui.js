@@ -250,6 +250,7 @@ export class UI {
     if (d.hp && !equip) L.push(`Rend ${d.hp} PV`);
     if (d.mp && !equip) L.push(`Rend ${d.mp} PM`);
     if (equip && it.amountLimit > 1 && sub !== 1050) L.push(`Durabilité : ${Math.ceil(it.amount / 100)}/${Math.ceil(it.amountLimit / 100)}`);
+    else if (it.stack > 1 || this.data.items[it.itemtype]?.pile > 1) L.push(`Quantité : ${Math.max(1, it.stack || 1)} / ${this.data.items[it.itemtype]?.pile ?? '?'} (pile)`);
     else if (it.amountLimit > 1 && it.amount) L.push(`Quantité : ${it.amount}`);
     if (equip && (it.plus ?? 0) < 12 && sub !== 1050) {
       const need = [20, 20, 80, 240, 720, 2160, 6480, 19440, 58320, 2700, 5500, 9000][it.plus ?? 0];
@@ -274,7 +275,7 @@ export class UI {
       cell.className = 'slot';
       if (it) {
         cell.innerHTML = `<img src="/icon/${it.itemtype}.webp" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{textContent:'?'}))">`
-          + (it.stack > 1 ? `<b class="stk">${it.stack}</b>` : '');
+          + (it.stack > 1 ? `<b class="stk">×${it.stack}</b>` : '');
         if ((this.data.items[it.itemtype]?.lv ?? 0) > (this.u?.level ?? 999)) cell.classList.add('locked');
         const hook = this.itemHook?.(it, true);   // fenêtre ouverte (entrepôt, forge) qui veut l'objet
         cell.title = this.tooltip(it) + (hook ? `\n\nClic : ${hook}`

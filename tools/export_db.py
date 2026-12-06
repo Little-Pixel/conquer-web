@@ -25,10 +25,10 @@ items = {r[0]: {'n': r[1], 'lv': int(r[2]), 'hp': int(r[3]), 'mp': int(r[4]), 'p
                 **opt(cp=int(r[9]), mat=int(r[10]), mdef=int(r[11]), dodge=int(r[12]),
                       # exigences et bonus affichés dans la bulle d'objet (comme le client d'origine)
                       prof=int(r[13]), ws=int(r[14]), sex=int(r[15]), rstr=int(r[16]), ragi=int(r[17]), rvit=int(r[18]), rspi=int(r[19]),
-                      dex=int(r[20]), rng=int(r[21]))}
+                      dex=int(r[20]), rng=int(r[21]), pile=int(r[22]) if int(r[22]) > 1 else 0)}
          for r in query('select id,name,req_level,life,mana,price,attack_min,attack_max,defense,emoney_price,'
                         'magic_atk,magic_def,dodge,req_profession,req_weaponskill,req_sex,req_force,req_speed,req_health,req_soul,'
-                        'dexterity,atk_range from zf.cq_itemtype')}
+                        'dexterity,atk_range,accumulate_limit from zf.cq_itemtype')}
 
 # Bonus des objets « + » (cq_itemaddition) : « type de base.niveau » → [att min, att max, déf, att mag, déf mag, esquive, vie].
 addition = {f'{r[0]}.{r[1]}': [int(x) for x in r[2:]]

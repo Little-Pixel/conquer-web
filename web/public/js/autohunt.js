@@ -200,7 +200,13 @@ export class AutoHunt {
     if (now - this.since > 12000) { this.skip.set(t.id, now + 30000); this.target = 0; state.attackTarget = 0; return; }
 
     this.status(`Attaque ${t.name}`);
-    const skill = this.o.skill && state.ui.activeSkill;
+    // Compétence active : lancée tant que mana / endurance suffisent ; sinon attaques normales jusqu'à ce que
+    // les réserves remontent (3 fois le coût, plafonné au maximum), puis on enchaîne à nouveau les compétences.
+    let skill = this.o.skill && state.ui.activeSkill;
+    if (skill) {
+      if (this.resting) { if (this.api.skillReady?.(skill, 3)) this.resting = false; else skill = 0; }
+      else if (this.api.skillReady && !this.api.skillReady(skill)) { this.resting = true; skill = 0; }
+    }
     if (skill) {
       if (now - this.lastCast > 900) { this.api.castSkill(skill, t); this.lastCast = now; this.lastAct = now; }
     } else if (state.attackTarget !== t.id || now - this.lastAct > 2500) {
