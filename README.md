@@ -38,6 +38,21 @@ Voir NOTICE.md pour les crédits.
   s'il y a du nouveau. Le journal est dans `/var/log/conquer-update.log`.
   Pour désactiver : `sudo systemctl disable --now conquer-autoupdate.timer`.
 
+## Sauvegarde, mise en sommeil, restauration
+
+Le code est sur GitHub et le client 5187 se re-télécharge à l'installation : seuls les comptes, les personnages
+et les réglages du serveur sont à sauvegarder.
+
+1. **Sauvegarder** : `sudo bash /opt/conquer/deploy/backup.sh --lien`
+   Crée `/root/conquer-sauvegarde-AAAAMMJJ-HHMM.tar.gz` (bases `account_zf` et `zf`, fichiers `.config`,
+   `rates.conf`) et affiche un lien de téléchargement valable 30 minutes. Sans `--lien`, récupérer l'archive par
+   SFTP. L'archive contient les mots de passe : ne jamais la publier.
+2. **Mettre en sommeil** : `sudo bash /opt/conquer/deploy/stop.sh` arrête et désactive les services et les mises à
+   jour automatiques sans rien effacer. `stop.sh --suppr` efface aussi `/opt/conquer` et les bases (après avoir
+   récupéré la sauvegarde !).
+3. **Reprendre** sur un serveur neuf : installer (`deploy/install.sh`, voir plus haut), envoyer l'archive sur le
+   serveur, puis `sudo bash /opt/conquer/deploy/restore.sh /root/conquer-sauvegarde-….tar.gz`.
+
 ## Création de comptes
 
 Les joueurs créent leur compte depuis l'écran d'accueil (« Créer un compte ») : compte joueur normal,
